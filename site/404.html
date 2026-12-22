@@ -3,18 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#0d1020">
+  <meta name="description" content="Find the Raring home page or setup guide.">
+  <meta name="theme-color" content="#fff6e6">
+  <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="stylesheet" href="/style.css">
-  <title>Page not found · Raring</title>
+  <title>Page not found | Raring</title>
 </head>
 <body>
-  <main class="prose wrap">
-    <p class="eyebrow">404</p>
-    <h1>That page isn't here.</h1>
-    <p class="lead">Try the <a href="/">home page</a> or the <a href="/setup.html">set-up guide</a>.</p>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="container">
+      <a class="brand" href="/" aria-label="Raring home"><img src="/assets/icon.svg" width="36" height="36" alt="">Raring</a>
+      <nav aria-label="Main">
+        <a href="/setup.html">Get started</a>
+        <a href="/guide.html">User guide</a>
+        <a href="/privacy.html">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="cover lost">
+      <div class="container bill">
+        <div class="intro">
+          <h1><span>404</span> Page not found</h1>
+          <p>Check the address or go back to Raring.</p>
+        </div>
+        <a class="action" href="/">Return home</a>
+      </div>
+    </section>
   </main>
+  <footer>
+    <div class="container">
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/setup.html">Get started</a>
+        <a href="/guide.html">User guide</a>
+        <a href="/guide.html#devices">Watches</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="https://github.com/MotiveSite/raring">Source code</a>
+      </nav>
+      <p>Raring by MotiveSite. MIT licensed.<br>Not made or endorsed by Garmin.</p>
+    </div>
+  </footer>
 </body>
 </html>

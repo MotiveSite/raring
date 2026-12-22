@@ -3,77 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="What Raring keeps on your Garmin watch, what it asks Garmin for, and what this website does and does not collect.">
-  <meta name="theme-color" content="#0d1020">
+  <meta name="description" content="What Raring stores on your watch, what it reads from Garmin and how to stop access.">
+  <meta name="theme-color" content="#fff6e6">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="canonical" href="https://raring.app/privacy.html">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="stylesheet" href="style.css">
-  <title>Privacy · Raring</title>
+  <title>Privacy at Raring</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="40" height="40" alt="">Raring</a>
-    <nav aria-label="Main"><a href="./#shows">What it shows</a><a href="./#face">The face</a><a href="./#day">Day to day</a><a href="setup.html">Set up</a><a href="privacy.html" aria-current="page">Privacy</a><a href="https://github.com/MotiveSite/raring">Source</a></nav>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="container">
+      <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="36" height="36" alt="">Raring</a>
+      <nav aria-label="Main">
+        <a href="setup.html">Get started</a>
+        <a href="guide.html">User guide</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+      </nav>
+    </div>
   </header>
 
-  <main id="main" class="prose wrap">
-    <p class="eyebrow">Privacy</p>
-    <h1>Privacy, in plain words.</h1>
-    <p class="lead">Raring has no server, no account and no analytics. Your history and your Garmin key live on your watch, and the watch talks to Garmin, not to us.</p>
-
-    <section aria-labelledby="on-watch">
-      <h2 id="on-watch">What stays on your watch</h2>
-      <p>Raring keeps your weekly goals, your daily history (effort, overnight readings and the scores worked out from them) and your Garmin key in the app's own storage on the watch. The key is never written to the app's log, to a day's summary or to anything the face can read. Uninstalling Raring removes what it stored.</p>
-      <p>You enter the key in Raring's settings in Garmin's Connect IQ phone app, and that app hands it to the watch. That step is Garmin's software, under Garmin's terms; Raring has no server in the path.</p>
-      <p>The face shows only the summary the app publishes to it: Recovery, Exertion and the aim, each with a time. It does not read your history or your key, and it needs no network.</p>
-    </section>
-
-    <section aria-labelledby="garmin">
-      <h2 id="garmin">What Raring asks Garmin for</h2>
-      <p>With your own Personal API key, the watch asks Garmin for readings from your account: last night's HRV, sleep time, sleep need, sleep score and sleep window; your fitness age and VO₂ max; and your heart rate for the nights it needs to estimate resting heart rate from. When you first connect it reads the last 60 nights. After that it asks about once a morning, and for fitness age about once a week. Your phone's Garmin Connect connection carries the requests, but they go from the watch to Garmin, and the replies come straight back.</p>
-      <p>Your Garmin account's terms and privacy policy apply to what Garmin holds. Raring cannot read anything your key does not allow, and you can end its access any time by deleting the key on Garmin's key page.</p>
-    </section>
-
-    <section aria-labelledby="not">
-      <h2 id="not">What Raring does not do</h2>
-      <ul>
-        <li>It does not send your readings, history or key to Raring or to anyone but Garmin.</li>
-        <li>It has no analytics, advertising, telemetry or crash-reporting service.</li>
-        <li>It never asks for your Garmin password. You make the key yourself on Garmin's site.</li>
-        <li>It only reads your data. It changes nothing in your Garmin account.</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="notifications">
-      <h2 id="notifications">Notifications</h2>
-      <p>The bedtime reminder is a notification the watch schedules for itself from what is on the watch. Nothing is pushed from a Raring service, because there is none.</p>
-    </section>
-
-    <section aria-labelledby="website">
-      <h2 id="website">This website</h2>
-      <p>It is a static site. It has no scripts, cookies, forms, analytics or third-party content, and it serves its own fonts and images. Whoever hosts it may keep ordinary server logs of requests, as any web host does.</p>
-    </section>
-
-    <section aria-labelledby="medical">
-      <h2 id="medical">Not medical advice</h2>
-      <p>Raring's scores are estimates for training, not a diagnosis. If something feels wrong, trust that over a number on a watch.</p>
-    </section>
-
-    <section aria-labelledby="questions">
-      <h2 id="questions">Questions</h2>
-      <p>The <a href="https://github.com/MotiveSite/raring">source code</a> shows exactly what Raring does with your data.</p>
-    </section>
-
-    <a class="text-link back" href="./">← Back to Raring</a>
+  <main id="main" class="guide">
+    <div class="cover">
+      <div class="container bill">
+        <div class="intro">
+          <h1>Privacy</h1>
+          <p>We don’t collect your health data. MotiveSite receives neither your readings nor your Garmin key. Raring has no server or account.</p>
+        </div>
+        <a class="action" href="#garmin">What Garmin shares</a>
+      </div>
+    </div>
+    <div class="container">
+      <section id="on-watch">
+        <h2>On your watch</h2>
+        <div class="copy">
+          <p>Raring uses activity history, heart rate and steps on your watch. It stores your goals, history, readings, scores and Garmin key there. Uninstalling the app removes its local data.</p>
+          <p>The app shares timestamped scores and the daily aim with Raring Face on your watch. The face also shows native Garmin readings.</p>
+        </div>
+      </section>
+      <section id="garmin">
+        <h2>Garmin access</h2>
+        <div class="copy">
+          <p>Garmin’s Connect IQ app delivers your Personal API key to the watch under Garmin’s terms.</p>
+          <p>Raring uses your key to request readings from Garmin. Delete your key on <a href="https://connect.garmin.com/app/settings/personalApiToken">Garmin’s website</a> to stop access.</p>
+          <details>
+            <summary>Review the readings Raring requests</summary>
+            <p>Sleep times, duration, need and score, heart rate variability, heart rate, fitness age and running VO₂ max. Garmin can return a full day of heart rate readings. Raring uses readings during sleep to estimate resting heart rate.</p>
+            <p>Raring requests up to 60 days of overnight history. It checks for new overnight data in the morning and fitness age about weekly.</p>
+          </details>
+        </div>
+      </section>
+      <section id="not">
+        <h2>Limits on access</h2>
+        <p>Raring never requests passwords, changes your account, logs keys or sends readings beyond Garmin.</p>
+      </section>
+      <section id="notifications">
+        <h2>Notifications</h2>
+        <p>The watch schedules bedtime reminders locally. No Raring service pushes them.</p>
+      </section>
+      <section id="website">
+        <h2>This website</h2>
+        <p>This site has no cookies, forms or analytics. The fonts, images and viewer script come from this site. Our host may keep ordinary request logs, such as your IP address and the pages you visit.</p>
+      </section>
+      <section id="medical">
+        <h2>Training estimates</h2>
+        <p>Raring’s scores are for training, not diagnosis or medical advice.</p>
+      </section>
+      <section id="questions">
+        <h2>Check how your data is handled</h2>
+        <p>Inspect how Raring handles your data in the <a href="https://github.com/MotiveSite/raring">source code</a>.</p>
+      </section>
+    </div>
   </main>
-
-  <footer class="site-footer wrap">
-    <span>Raring is a MotiveSite product, MIT licensed. Not made or endorsed by Garmin.</span>
-    <nav aria-label="Footer"><a href="./">Home</a><a href="setup.html">Set up</a><a href="https://github.com/MotiveSite/raring">Source code</a></nav>
+  <footer>
+    <div class="container">
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="setup.html">Get started</a>
+        <a href="guide.html">User guide</a>
+        <a href="guide.html#devices">Watches</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/MotiveSite/raring">Source code</a>
+      </nav>
+      <p>Raring by MotiveSite. MIT licensed.<br>Not made or endorsed by Garmin.</p>
+    </div>
   </footer>
 </body>
 </html>

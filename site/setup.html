@@ -3,101 +3,219 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How to install Raring from the Connect IQ Store, make your own Garmin Personal API key and enter it in Raring's settings on your phone.">
-  <meta name="theme-color" content="#0d1020">
+  <meta name="description" content="Install Raring and Raring Face, connect your Garmin account, check your first sync and fix missing watch readings.">
+  <meta name="theme-color" content="#fff6e6">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self'; worker-src 'none'">
   <link rel="canonical" href="https://raring.app/setup.html">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="stylesheet" href="style.css">
-  <title>Set up Raring</title>
+  <link rel="stylesheet" href="story.css">
+  <script defer src="viewer.js"></script>
+  <title>Get started with Raring on your Garmin</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="40" height="40" alt="">Raring</a>
-    <nav aria-label="Main"><a href="./#shows">What it shows</a><a href="./#face">The face</a><a href="./#day">Day to day</a><a href="setup.html" aria-current="page">Set up</a><a href="privacy.html">Privacy</a><a href="https://github.com/MotiveSite/raring">Source</a></nav>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="container">
+      <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="36" height="36" alt="">Raring</a>
+      <nav aria-label="Main">
+        <a href="setup.html" aria-current="page">Get started</a>
+        <a href="guide.html">User guide</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </div>
   </header>
 
-  <main id="main" class="prose wrap">
-    <p class="eyebrow">Install and set up</p>
-    <h1>Set up Raring.</h1>
-    <p class="lead">You install the app from the Connect IQ Store, make a key on Garmin's website and enter the key in Raring's settings on your phone. It takes a few minutes, once.</p>
-
-    <section aria-labelledby="need">
-      <h2 id="need">What you need</h2>
-      <ul>
-        <li>A supported Garmin watch: the <strong>fēnix 9 Pro Solar 47 mm</strong> is the one that has been tried on a real watch. AMOLED watches, starting with the Forerunner 970, are simulator-checked only. See <a href="./#devices">the watches</a>.</li>
-        <li>The <strong>Garmin Connect IQ</strong> app and the <strong>Garmin Connect</strong> app on your phone, with the watch paired and syncing. Raring reaches Garmin through your phone. There is no Raring phone app.</li>
-        <li>A <strong>Garmin account</strong> that can make a Personal API key (see step 4).</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="install">
-      <h2 id="install">The steps</h2>
-      <ol class="steps-long">
-        <li>
-          <p><strong>Install Raring from the Connect IQ Store</strong></p>
-          <p>Search for <strong>Raring</strong> in the Connect IQ app on your phone, choose your watch and tap Install. The watch picks the app up the next time it syncs. <a href="https://apps.garmin.com/#STORE-LINK-PLACEHOLDER">Raring Store listing</a> <span class="status soon">Link placeholder</span></p>
-          <p>If you want the optional watch face, search for <strong>Raring Face</strong> in the same store and install it separately. Once it syncs, select Raring Face in the watch's face picker.</p>
-        </li>
-        <li>
-          <p><strong>Open Raring and choose your week</strong></p>
-          <p>A new install opens on "Set your week", your weekly goals for strength sessions, Zone 2 minutes and Zone 4–5 minutes. Press Down to the button at the bottom and press Start. It reads "Keep this week" while the goals are the defaults and "Save this week" once you have changed one. To change a goal first, highlight it, press Start, change it with Up and Down and press Start again.</p>
-          <p>The dashboard opens and says "Connect Garmin". That is expected: it has no overnight readings until you give it a key.</p>
-        </li>
-        <li>
-          <p><strong>Start connecting</strong></p>
-          <p>On the dashboard press Start, choose <strong>Garmin account</strong>, read the warning and choose Connect. The watch says to save the key in Raring's settings on your phone. You can close Raring now; the key can arrive later.</p>
-        </li>
-        <li>
-          <p><strong>Make your Garmin key</strong></p>
-          <p>Raring reads your own Garmin data through Garmin's <strong>Personal API</strong>, with a key that only you can make. On your phone, open <a href="https://connect.garmin.com/app/settings/personalApiToken">Garmin's key page</a>, sign in and create a key. Choose one year if Garmin offers a choice. Keep the page open so you can copy the key; Garmin shows the whole key only there.</p>
-          <p>Raring warns on the watch that making a new key may stop Garmin sync until the new key works, so make one only when you are ready to give it to Raring.</p>
-        </li>
-        <li>
-          <p><strong>Enter the key in Raring's settings</strong></p>
-          <p>In the Connect IQ app on your phone, open Raring's settings, paste the key into the <strong>Garmin Personal API key</strong> field and save. Let the watch sync with your phone, then open Raring.</p>
-        </li>
-        <li>
-          <p><strong>Open Raring and wait for the check</strong></p>
-          <p>Raring shows "Checking key", then "Key saved" with the key's last four characters. It then reads your last 60 nights from Garmin, counting as it goes ("25 of 60 days") until it says "All 60 days read". Keep the app open while it reads. If you close it, it carries on from where it stopped next time. A night without sleep data is named, not counted as zero.</p>
-        </li>
-      </ol>
-    </section>
-
-    <section aria-labelledby="morning">
-      <h2 id="morning">Your first morning</h2>
-      <p>Garmin has last night only after the watch has synced to Garmin Connect. Raring asks Garmin when you open the app after 04:00 and as you start walking, then every half hour until noon. Until the night arrives it says "Waiting for Garmin", and opening Garmin Connect on your phone speeds it up. Recovery needs 14 comparable nights before it scores, and Raring reads the last 60 on connecting, so an account with a few weeks of sleep data usually has enough from the first morning. Exertion and your goals work from the first day.</p>
-      <p>In the first week, Exertion is labelled as an estimate while Raring learns from days it tracked itself, and the aim reads "learning".</p>
-    </section>
-
-    <section aria-labelledby="trouble">
-      <h2 id="trouble">If something is off</h2>
-      <ul>
-        <li><strong>"Key rejected"</strong>: Garmin did not accept the key. Check what you pasted, or make a new key, then enter it in Raring's settings again. Raring keeps the key it already had.</li>
-        <li><strong>"Check didn't finish"</strong>: the check was cut off. Enter the same key again.</li>
-        <li><strong>"Garmin is busy"</strong>: wait for the time shown, then enter the same key again.</li>
-        <li><strong>Nothing happens when you open Raring</strong>: the key has probably not reached the watch. Check the watch is connected to your phone and let the Connect IQ app sync, then open Raring again. Saving the same key Raring already has changes nothing, and Raring ignores it without asking Garmin.</li>
-        <li><strong>The dashboard shows dashes</strong>: that is a reading Raring could not get, shown as missing rather than as zero. Use Start → Sync now, then check again.</li>
-      </ul>
-      <p>A failed check never loses your goals, baselines or history.</p>
-    </section>
-
-    <section aria-labelledby="renew">
-      <h2 id="renew">Renewing or removing the key</h2>
-      <p>Garmin keys expire. Before yours does, make a new one and enter it in Raring's settings after choosing Start → Garmin account; Raring keeps its history. Start → Garmin account names the key in use by its last four characters, so you can tell which one the watch has. To stop Raring reading your data at all, delete the key on Garmin's key page.</p>
-    </section>
-
-    <div class="notice"><strong>Still a beta.</strong> Some of the above, such as how quickly the night arrives and how the face receives the app's numbers, has been checked less on real watches than on the simulator screens. <a href="./#beta">What is not finished.</a></div>
-
-    <a class="text-link back" href="./">← Back to Raring</a>
+  <main id="main" class="guide">
+    <div class="cover">
+      <div class="container bill">
+        <div class="intro">
+          <h1>Get started</h1>
+          <p>Install Raring and Raring Face, then connect Garmin so you can see your overnight recovery.</p>
+        </div>
+        <div class="actions">
+          <a class="action" href="#need">Start setup</a>
+          <a href="#trouble">Troubleshooting</a>
+        </div>
+      </div>
+    </div>
+    <div class="container">
+      <section id="need">
+        <h2>Before you start</h2>
+        <div class="copy">
+          <p>Pair a <a href="guide.html#devices">supported watch</a> in Garmin Connect. Install Connect IQ on your phone. You’ll need your own Garmin account with Personal API access.</p>
+          <p>There’s no separate Raring account or phone app. <a href="privacy.html#garmin">What Raring reads</a></p>
+        </div>
+      </section>
+      <section id="install">
+        <div class="steps">
+          <h2>Set up your watch</h2>
+          <nav aria-label="Skip to a setup step">
+            <a href="#key">Garmin key</a>
+            <a href="#sync">First sync</a>
+            <a href="#activate">Watch face</a>
+          </nav>
+        </div>
+        <ol>
+          <li id="beta">
+            <h3>Install the app and face</h3>
+            <div class="downloads">
+              <div class="copy">
+                <p>Choose your watch in the <a href="https://apps.garmin.com/#STORE-LINK-PLACEHOLDER">Connect IQ Store</a> on your phone. Install <strong>Raring</strong>, then <strong>Raring Face</strong> on the same watch. Sync your watch.</p>
+                <p>The app works on its own, but you need both downloads to see Raring scores on the face.</p>
+                <p>Direct listing links are pending.</p>
+              </div>
+              <div class="installs">
+                <div class="comparison">
+                  <figure>
+                    <a class="shot" id="app" href="assets/watch/fenix-dashboard-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring app"
+                       data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring app"
+                       data-reading="Open Raring from your apps. Its dashboard shows your effort, recovery and weekly goals after setup.">
+                      <img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="Dashboard with Recovery, Exertion and weekly goals">
+                      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+                    </a>
+                    <figcaption><b>Raring</b>Watch app</figcaption>
+                  </figure>
+                  <figure>
+                    <a class="shot" id="wrist" href="assets/watch/fenix-face-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring Face"
+                       data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face"
+                       data-reading="Choose Raring Face in the watch-face picker. The time appears on the left, with readings from the watch and the app on the right.">
+                      <img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="Clock at 12:20 beside the latest Raring scores">
+                      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+                    </a>
+                    <figcaption><b>Raring Face</b>Watch face</figcaption>
+                  </figure>
+                </div>
+                <p class="example">Simulated screens · Tap to enlarge</p>
+              </div>
+            </div>
+            <p id="effort-key">The face’s <strong>brackets</strong> and the app’s <strong>outline</strong> mark today’s suggested Exertion range. The <strong>top of the fill</strong> shows effort so far. <a href="guide.html#day">Read the bar</a></p>
+          </li>
+          <li>
+            <h3>Open Raring and set your week</h3>
+            <p>Open <strong>Raring</strong> from the watch’s app list. On <strong>Set your week</strong>, scroll to <strong>Keep this week</strong> to accept the defaults. You can <a href="guide.html#week">adjust goals later</a>.</p>
+            <p>To change one now, highlight it with Up or Down, press Start, adjust with Up or Down and press Start again. Choose <strong>Save this week</strong> at the bottom.</p>
+          </li>
+          <li id="key">
+            <h3>Create your Garmin key</h3>
+            <p>On the Raring dashboard, press <strong>Start</strong> and choose <strong>Garmin account</strong>. Read the warning, then choose <strong>Connect</strong>. Creating a new key can interrupt an existing sync.</p>
+            <p>On your phone, open the Garmin notice or go directly to <a href="https://connect.garmin.com/app/settings/personalApiToken">Garmin’s Personal API key page</a>. Sign in to your paired account. Create and copy your key. Keep the page open because Garmin shows it only once.</p>
+          </li>
+          <li>
+            <h3>Save the key in Raring</h3>
+            <p>In Connect IQ on your phone, open your watch’s apps. Choose <strong>Raring</strong>, not Raring Face.</p>
+            <figure class="route">
+              <figcaption>Phone settings path in Connect IQ</figcaption>
+              <div class="path">
+                <span>Raring</span>
+                <span>Settings</span>
+                <strong>Garmin Personal API key</strong>
+              </div>
+            </figure>
+            <p>Paste your key into <strong>Garmin Personal API key</strong>, save and sync the watch.</p>
+          </li>
+          <li id="sync">
+            <h3>Check the connection</h3>
+            <p>Reopen Raring on your watch. Look for <strong>Key saved</strong>, or press <strong>Start → Garmin account</strong> on the dashboard. <strong>Connected</strong> and the last four characters confirm which key was accepted.</p>
+            <p>Keep Raring open while it reads up to 60 days of history. It can take a minute to start. If interrupted or setting up before 4 am, reopen the app later in the morning.</p>
+            <figure class="route">
+              <figcaption>First sync · Example watch messages</figcaption>
+              <div class="path">
+                <span>Key saved<small>Key accepted</small></span>
+                <span>Reading your nights<small>Import in progress</small></span>
+                <strong>All 60 days read<small>Import complete</small></strong>
+              </div>
+            </figure>
+            <p>The number of days can vary. A completed sync doesn’t mean every reading is available. <a href="#trouble">Check missing readings</a></p>
+          </li>
+          <li id="activate">
+            <h3>Make Raring Face active</h3>
+            <div class="activation">
+              <figure>
+                <a class="shot" id="active" href="assets/watch/fenix-face-light.png" aria-label="Enlarge Raring Face, light"
+                   data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face, light"
+                   data-reading="The large clock confirms the face is active. This example uses the light theme on a memory-in-pixel display. AMOLED watches always use black.">
+                  <img src="assets/watch/fenix-face-light.png" width="520" height="520" alt="Raring Face showing 12:20 in the light theme" loading="lazy">
+                  <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+                </a>
+                <figcaption>Simulated light theme</figcaption>
+              </figure>
+              <p>Open the watch-face picker on your Garmin. Select <strong>Raring Face</strong> and apply it. Return to the clock. Look for the large time on the left and readings on the right. AMOLED watches always use black. <a href="guide.html#face">Read and customize the face</a></p>
+            </div>
+          </li>
+        </ol>
+      </section>
+      <section id="morning">
+        <h2>Your first morning</h2>
+        <div class="copy">
+          <p>Wear your watch overnight, sync with Garmin Connect after waking and open Raring. Recovery needs last night’s sleep and heart rate variability (HRV), plus 14 comparable earlier nights. Imported nights count.</p>
+          <p>Exertion needs heart rate data. Your daily aim needs three usable completed days and may still say it’s learning. A dash means unavailable, never zero.</p>
+          <a class="action" href="guide.html#day">Follow a day in Raring</a>
+        </div>
+      </section>
+      <section id="trouble">
+        <h2>Fix missing readings</h2>
+        <div>
+          <details>
+            <summary>The app shows dashes or old readings</summary>
+            <p id="app-help">Check that Garmin Connect shows your latest sleep and HRV. Sync the watch with your phone. In Raring, press <strong>Start → Sync now</strong> from the dashboard. If history is incomplete, open <strong>Garmin account → Read again</strong> when connected. A sync can’t supply readings Garmin doesn’t have.</p>
+          </details>
+          <details>
+            <summary>The face is blank or out of date</summary>
+            <p id="face-help">Wake the display. Check that both downloads are installed and Raring Face is active. Open Raring, finish setup and check its dashboard first. Return to the face and allow a minute for a refresh. It uses summaries from today that are at most 30 minutes old.</p>
+            <p>If the app is current but the scores are still missing, check for updates to both downloads. The clock and other Garmin readings can work without Raring scores.</p>
+          </details>
+          <details>
+            <summary>Key rejected or check didn’t finish</summary>
+            <p>Reconnect your phone. Check the key you pasted in the app’s settings, save again and sync. If Garmin asks you to wait, try again after the time shown. Don’t share your key.</p>
+          </details>
+          <details>
+            <summary>History stopped loading</summary>
+            <p>Keep the paired phone nearby with Garmin Connect open. Reopen Raring and give it time to resume. If you see <strong>Start to try again</strong>, press Start once Garmin’s wait has passed.</p>
+          </details>
+        </div>
+      </section>
+      <section id="renew">
+        <h2>Replace a key</h2>
+        <p>If sync has stopped because Garmin rejected your saved key, open <strong>Start → Garmin account → Renew key</strong>. Repeat the <a href="#key">key setup</a> on your phone. To stop access, delete your key on <a href="https://connect.garmin.com/app/settings/personalApiToken">Garmin’s website</a>.</p>
+      </section>
+    </div>
   </main>
-
-  <footer class="site-footer wrap">
-    <span>Raring is a MotiveSite product, MIT licensed. Not made or endorsed by Garmin.</span>
-    <nav aria-label="Footer"><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="https://github.com/MotiveSite/raring">Source code</a></nav>
+  <footer>
+    <div class="container">
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="setup.html">Get started</a>
+        <a href="guide.html">User guide</a>
+        <a href="guide.html#devices">Watches</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/MotiveSite/raring">Source code</a>
+      </nav>
+      <p>Raring by MotiveSite. MIT licensed.<br>Not made or endorsed by Garmin.</p>
+    </div>
   </footer>
+  <dialog id="reader" aria-labelledby="reader-title" aria-describedby="reading">
+    <div class="viewer-layout">
+      <div class="viewer-title" aria-live="polite" aria-atomic="true">
+        <h2 id="reader-title">Screen</h2>
+        <p class="model"></p>
+      </div>
+      <button type="button" class="close">Close</button>
+      <div class="board" tabindex="0" role="region" aria-label="Watch image" aria-describedby="hint">
+        <img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="" draggable="false">
+      </div>
+      <div class="controls">
+        <button type="button" class="prev" aria-label="Previous screen">Previous</button>
+        <button type="button" class="zoom" autofocus>Zoom 2×</button>
+        <button type="button" class="next" aria-label="Next screen">Next</button>
+      </div>
+      <div class="reading" id="reading">
+        <p class="meaning" aria-live="polite"></p>
+        <p class="hint" id="hint" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

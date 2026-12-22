@@ -3,226 +3,121 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Raring is a Garmin watch app that shows how well you recovered, how much effort you have put in today and what is left of your aim, on the watch. No Raring phone app, no account, no cloud service. In beta.">
-  <meta name="theme-color" content="#0d1020">
+  <meta name="description" content="Balance effort with recovery, track weekly goals and follow changes in fitness and resting heart rate on your Garmin watch.">
+  <meta name="theme-color" content="#fff6e6">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta property="og:title" content="Raring: recovery, effort and today's aim on your Garmin watch">
-  <meta property="og:description" content="How well you recovered, how much you have done today and what is left of your aim, on the watch. No Raring phone app, no account, no cloud service. In beta.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self'; worker-src 'none'">
+  <link rel="canonical" href="https://raring.app/">
+  <meta property="og:title" content="Raring | Build fitness you can sustain">
+  <meta property="og:description" content="Balance effort with recovery, track weekly goals and follow changes in fitness and resting heart rate on your Garmin watch.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://raring.app/">
   <meta property="og:image" content="https://raring.app/assets/social.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The Raring dashboard and Raring Face on a Garmin fēnix, with sample readings.">
-  <link rel="canonical" href="https://raring.app/">
+  <meta property="og:image:alt" content="Raring Face, Dashboard and Bigger picture with sample Garmin readings.">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="stylesheet" href="style.css">
-  <title>Raring: recovery, effort and today's aim on your Garmin watch</title>
+  <link rel="stylesheet" href="story.css">
+  <script defer src="viewer.js"></script>
+  <title>Raring | Build fitness you can sustain</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="40" height="40" alt="">Raring</a>
-    <nav aria-label="Main"><a href="#shows">What it shows</a><a href="#face">The face</a><a href="#day">Day to day</a><a href="setup.html">Set up</a><a href="privacy.html">Privacy</a><a href="https://github.com/MotiveSite/raring">Source</a></nav>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="container">
+      <a class="brand" href="./" aria-label="Raring home"><img src="assets/icon.svg" width="36" height="36" alt="">Raring</a>
+      <nav aria-label="Main">
+        <a id="devices" href="guide.html#devices"><span id="devices-title">Watches</span></a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </div>
   </header>
 
-  <main id="main" class="wrap">
-    <section class="hero" aria-labelledby="headline">
-      <div class="hero-copy">
-        <p class="badge">Beta · Garmin Connect IQ</p>
-        <h1 id="headline">Recovery, effort and today's aim, on your wrist.</h1>
-        <p class="lead">Raring is a Garmin watch app that tells you how well you recovered overnight, how much effort you have already put in today, and how that compares with what suits you. It runs on the watch itself: no Raring phone app, no account with us, no cloud service.</p>
-        <div class="actions"><a class="button" href="setup.html#install">Install and set up</a><a class="text-link" href="#shows">What it shows <span aria-hidden="true">↓</span></a></div>
-        <p class="quiet">Garmin still records your workouts. Raring reads what they and your nights add up to.</p>
-      </div>
-      <div class="hero-art" aria-label="Raring's dashboard and watch face, with sample readings">
-        <span class="watch"><img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="Raring's dashboard on a fēnix: Exertion 12 with 43 to the aim, Recovery 72 Ready, HRV 48 (+4) and resting heart rate 52 (−2) against the usual, and what is left of three weekly goals. Sample readings." fetchpriority="high"></span>
-        <span class="watch"><img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="The optional Raring Face: the time 17:40, Exertion 68 inside its aim box, Recovery 67 Ready, stress, heart rate, steps and battery. Sample readings."></span>
-      </div>
-    </section>
-
-    <section id="why" class="section" aria-labelledby="why-title">
-      <p class="eyebrow">Why it exists</p>
-      <h2 id="why-title">Your watch has plenty of numbers. It doesn't tell you what to make of them.</h2>
-      <p class="section-intro">A Garmin records your sleep, heart rate, workouts and more, and shows you a lot of readings. What a wearer usually wants to know is simpler: <em>Should I push today, or ease off? Have I done enough? Am I on track for the week I chose?</em> Raring answers those three questions, with one number for each, and nothing else competing with them.</p>
-      <ul class="questions">
-        <li><span class="ask">How recovered am I?</span><h3><span class="num recovery">Recovery</span></h3><p>A score from 0 to 100 for this morning, built from last night's HRV, how long you slept against how long you needed, and your resting heart rate, each compared with your own usual.</p></li>
-        <li><span class="ask">How much have I done today?</span><h3><span class="num exertion">Exertion</span></h3><p>A score from 0 to 100 for the effort so far today: workouts Garmin recorded, everyday movement and strength training.</p></li>
-        <li><span class="ask">Is that about right?</span><h3><span class="num aim">Daily aim</span></h3><p>A range, learned from your own days, that today's Exertion should land in. Lower Recovery moves the range down, so a rough night asks for less.</p></li>
-      </ul>
-    </section>
-
-    <section id="shows" class="section" aria-labelledby="shows-title">
-      <p class="eyebrow">What it shows</p>
-      <h2 id="shows-title">One number for each question.</h2>
-      <p class="section-intro">The app opens on a dashboard and has five pages. Up and Down move through them and wrap around; dots at the edge show where you are. Back returns to the dashboard. Every screen here is from the Connect IQ simulator with made-up readings.</p>
-
-      <div class="numbers">
-        <article class="number">
-          <div class="watch-col"><span class="watch"><img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="The dashboard: Exertion's column with the aim box and 43 to aim, Recovery 72 Ready, HRV and resting heart rate against the usual, and three weekly goal bars. Sample readings." loading="lazy"></span></div>
+  <main id="main">
+    <section class="opening" id="why" aria-labelledby="headline">
+      <div class="container">
+        <div class="opening-line">
+          <h1 id="headline">Build fitness you can sustain.</h1>
           <div>
-            <h3>The dashboard answers "what now?"</h3>
-            <p>On the left, Exertion's column with the aim drawn as a box and what is left to reach it ("43 to aim", then "In aim", then "8 past"). On the right, Recovery with its word, and last night's HRV and resting heart rate with how far each is from your usual: green when better, amber when worse. Underneath, what is left of each weekly goal, and "Done" in green once it is met.</p>
-            <ul class="ticks">
-              <li>Tap Exertion for Today, Recovery or its readings for Last night, the goals for Week.</li>
-              <li>Start opens a menu: Sync now, I'm sick, a bedtime reminder switch and the Garmin account.</li>
-            </ul>
-          </div>
-        </article>
-
-        <article class="number">
-          <div class="watch-col"><span class="watch"><img src="assets/watch/fenix-lastnight-dark.png" width="520" height="520" alt="Last night: Recovery 72, resting heart rate 52 bpm, HRV 68 ms, sleep 7 hours 21 and sleep score 81. Sample readings." loading="lazy"></span></div>
-          <div>
-            <h3>Recovery: how you did last night</h3>
-            <p>Raring compares last night's HRV, resting heart rate and sleep time with your own medians over the nights before, so a reading is judged against you, not against a population. HRV counts most; sleep is scored against the sleep Garmin says you need. Resting heart rate is Raring's own estimate: the quietest half hour of your watch's heart rate inside Garmin's sleep window.</p>
-            <div class="bands"><span class="good">67–100 Ready</span><span class="amber">34–66 Steady</span><span class="bad">0–33 Low</span></div>
-            <ul class="ticks">
-              <li>It needs 14 comparable nights before it scores. Until then you see the individual readings, not a guess.</li>
-              <li>A reading it cannot get is a dash, never a zero, and a missing night is not a bad night.</li>
-            </ul>
-          </div>
-        </article>
-
-        <article class="number">
-          <div class="watch-col"><span class="watch"><img src="assets/watch/fenix-today-dark.png" width="520" height="520" alt="Today: Exertion 74, 4 past aim, a bar split into four workouts and everyday moving with the aim box over it. Sample readings." loading="lazy"></span></div>
-          <div>
-            <h3>Exertion and the aim: how much, and is it enough</h3>
-            <p>Exertion is how much effort you have put in so far today. It counts time at a working heart rate, steps and lifting, on a scale that climbs quickly at first and slowly near the top, and it caps at 100. Today shows the number, where it stands against your aim, and a bar split into each saved workout and everyday moving. Start or a tap opens what made it.</p>
-            <ul class="ticks">
-              <li>The aim is a range of 7 points either side of a centre learned from your recent days, matched to how a day like this one usually goes: rest, light, a shorter workout or a long, hard one.</li>
-              <li>A new install starts from a typical ladder and says "aim learning" until your own days teach it.</li>
-              <li>Low Recovery lowers the aim. It never lowers the effort you already recorded, and a little extra past the aim is not a warning.</li>
-            </ul>
-          </div>
-        </article>
-
-        <article class="number">
-          <div class="watch-col"><span class="watch"><img src="assets/watch/fenix-week-dark.png" width="520" height="520" alt="This week: Strength 1 of 3, Zone 2 62 of 150 minutes and Zone 4 to 5 9 of 20 minutes, each with a progress bar. Sample readings." loading="lazy"></span></div>
-          <div>
-            <h3>Goals and history</h3>
-            <p>Pick up to three weekly goals: strength sessions, Zone 2 minutes and Zone 4–5 minutes. Week shows how each is going. When a week closes you see how it went before anything new, and confirm next week's goals.</p>
-            <ul class="ticks">
-              <li><strong>Trends</strong> shows seven days of Exertion as bars with each next morning's Recovery as a line over them.</li>
-              <li><strong>Bigger picture</strong> shows running VO₂ max over six months, resting heart rate and HRV as seven-night averages over eight weeks, and Garmin's own fitness age with its change over 30 days.</li>
-              <li>Colour means green for good or in range, amber for a bit out and red for well out. The words and marks say the same without it.</li>
-            </ul>
-          </div>
-        </article>
-      </div>
-
-      <h3 class="subhead">More pages</h3>
-      <ul class="gallery">
-        <li><span class="watch"><img src="assets/watch/fenix-made-dark.png" width="520" height="520" alt="What made 74: rowing +14, a run +24 and strength +16, with times and lengths." loading="lazy"></span><h3>What made it</h3><p>Opened from Today: each saved workout, its time, its length and the Exertion it added.</p></li>
-        <li><span class="watch"><img src="assets/watch/fenix-trends-dark.png" width="520" height="520" alt="Last 7 days: Exertion bars with Recovery points joined by a line, and the numbers under each day." loading="lazy"></span><h3>Trends</h3><p>Seven days of Exertion, with the following morning's Recovery over them.</p></li>
-        <li><span class="watch"><img src="assets/watch/fenix-bigger-dark.png" width="520" height="520" alt="Bigger picture: VO2 max 53 with six monthly bars, resting heart rate, HRV and Garmin's fitness age with 8 week lines." loading="lazy"></span><h3>Bigger picture</h3><p>VO₂ max, resting heart rate, HRV and fitness age over months.</p></li>
-        <li><span class="watch"><img src="assets/watch/fenix-review-dark.png" width="520" height="520" alt="Last week: 2 of 3 goals met, with each goal's result and a Next button." loading="lazy"></span><h3>Weekly review</h3><p>How last week went, then you confirm next week's goals.</p></li>
-      </ul>
-      <p class="gallery-note quiet">The app also has a Garmin glance for the widget list, with Recovery, Exertion and what is left to the aim. Pages are shown in the dark theme; watches with a memory-in-pixel screen, like the fēnix, also have a light one.</p>
-    </section>
-
-    <section id="face" class="section" aria-labelledby="face-title">
-      <div class="face">
-        <div>
-          <p class="eyebrow">The optional face</p>
-          <h2 id="face-title">Raring Face: the same two numbers, at a glance.</h2>
-          <p>The Raring watch face puts the clock on the left, stacked, and Exertion in a column beside it with the aim drawn as a box. On the right are the date, Recovery and the readings you choose from the watch itself: heart rate, steps, battery, weather, stress and more. It is a clock first, and keeps working as one without the app.</p>
-          <ul class="ticks">
-            <li>It shows what the app calculates. It never works out a second score of its own and needs no phone.</li>
-            <li>Hold Recovery or the Exertion column to open Raring. Hold another reading to open its Garmin glance.</li>
-            <li>A score older than half an hour, or one that has not arrived, shows as a dash with a short status. It never shows an old number as if it were current.</li>
-            <li>Top-of-screen indicators for LTE, phone, notifications, Do Not Disturb and alarms appear only when they are on.</li>
-          </ul>
-        </div>
-        <div class="face-art">
-          <span class="watch"><img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="Raring Face in its dark theme. Sample readings." loading="lazy"></span>
-          <span class="watch"><img src="assets/watch/fenix-face-light.png" width="520" height="520" alt="Raring Face in its light theme. Sample readings." loading="lazy"></span>
-        </div>
-      </div>
-    </section>
-
-    <section id="day" class="section" aria-labelledby="day-title">
-      <p class="eyebrow">Day to day</p>
-      <h2 id="day-title">You don't operate it. You glance at it.</h2>
-      <p class="section-intro">Garmin records the workout, as it always has. Raring watches what the day adds up to.</p>
-      <ol class="day">
-        <li><span class="when">Morning</span><p>Look at the face or open the app. Recovery appears once your watch has synced last night to Garmin Connect; until then Raring says it is waiting for Garmin, and opening Garmin Connect on your phone speeds it up.</p><p>Open Last night to see what it was built from.</p></li>
-        <li><span class="when">During the day</span><p>Exertion rises as you move and train. Check the face to see how far into your aim you are, or open Today to see which workouts made it.</p></li>
-        <li><span class="when">Evening</span><p>Is Exertion in the aim, short of it, or past it? That is the answer to "have I done enough?". A bedtime reminder an hour before bed is on by default and can be switched off in the Start menu.</p></li>
-        <li><span class="when">Each week</span><p>When the week closes, Raring shows how it went first and asks you to confirm next week's goals. Trends and Bigger picture show whether effort and recovery are moving the right way over time.</p></li>
-      </ol>
-    </section>
-
-    <section id="setup" class="section" aria-labelledby="setup-title">
-      <p class="eyebrow">Install and set up</p>
-      <h2 id="setup-title">Four steps, once.</h2>
-      <p class="section-intro">Raring reads your Garmin data through Garmin's Personal API, using a key you make yourself on Garmin's website. The key goes into Raring's one setting in the Connect IQ app. Nothing passes through us.</p>
-      <ol class="steps">
-        <li><h3>Install</h3><p>Find Raring in the Connect IQ Store and install it on your watch. Raring Face is a second, optional install.</p></li>
-        <li><h3>Choose your week</h3><p>Open Raring and pick your three weekly goals, or keep the defaults.</p></li>
-        <li><h3>Make your key</h3><p>On Garmin's website, create a Personal API key. Choose one year if Garmin offers it.</p></li>
-        <li><h3>Give Raring the key</h3><p>Paste it into Raring's settings in the Connect IQ app on your phone. Raring checks it, then reads your last 60 nights.</p></li>
-      </ol>
-      <p><a class="button" href="setup.html">Full set-up guide</a></p>
-    </section>
-
-    <section id="devices" class="section" aria-labelledby="devices-title">
-      <p class="eyebrow">Watches</p>
-      <h2 id="devices-title">Built for the fēnix, adapting to AMOLED.</h2>
-      <div class="devices">
-        <div>
-          <h3>Garmin fēnix 9 Pro Solar 47 mm <span class="tag">Main target</span></h3>
-          <p>A memory-in-pixel (MIP) screen. The app and face were designed for this watch and have run on a real one.</p>
-          <div class="device-shots">
-            <span class="watch"><img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="The dashboard on a fēnix." loading="lazy"></span>
-            <span class="watch"><img src="assets/watch/fenix-today-dark.png" width="520" height="520" alt="Today on a fēnix." loading="lazy"></span>
-            <span class="watch"><img src="assets/watch/fenix-trends-dark.png" width="520" height="520" alt="Trends on a fēnix." loading="lazy"></span>
+            <p id="why-title">Raring is a free Garmin watch app. Balance effort with recovery and track weekly goals, fitness and resting heart rate.</p>
+            <div class="actions" id="setup">
+              <a class="action" id="setup-title" href="setup.html">Get started</a>
+              <a href="guide.html">User guide</a>
+            </div>
           </div>
         </div>
-        <div>
-          <h3>AMOLED watches <span class="tag">Simulator-checked</span></h3>
-          <p>Raring is being adapted to AMOLED screens, with a black background and the dark theme only, starting with the Forerunner 970. So far these have been checked in Garmin's Connect IQ simulator, not on real AMOLED watches. The screens below are from that simulator, before the layout work; expect them to change.</p>
-          <div class="device-shots">
-            <span class="watch"><img src="assets/watch/fr970-dashboard-dark.png" width="454" height="454" alt="The dashboard on a Forerunner 970 in the simulator, still in the fēnix layout." loading="lazy"></span>
-            <span class="watch"><img src="assets/watch/fr970-today-dark.png" width="454" height="454" alt="Today on a Forerunner 970 in the simulator." loading="lazy"></span>
-            <span class="watch"><img src="assets/watch/fr970-trends-dark.png" width="454" height="454" alt="Trends on a Forerunner 970 in the simulator." loading="lazy"></span>
-          </div>
+        <div class="samples">
+          <span id="shows-title">Simulated readings · Tap to enlarge</span>
+          <span id="effort-key"><span><b>Brackets:</b> today’s suggested range.</span> <span><b>Top of fill:</b> Exertion so far.</span></span>
         </div>
-      </div>
-    </section>
-
-    <section id="beta" class="section" aria-labelledby="beta-title">
-      <p class="eyebrow">Honestly</p>
-      <h2 id="beta-title">This is a beta.</h2>
-      <div class="beta">
-        <h3>What is not finished or not proven</h3>
-        <ul>
-          <li>Only the fēnix 9 Pro Solar 47 mm has been tried on a real watch. AMOLED support, starting with the Forerunner 970, is simulator-checked only, and other watches are not supported yet.</li>
-          <li>The scores are Raring's own calculations, not Garmin's. They are new and still being tuned, so treat early numbers with care. Raring is not a medical device and gives no medical advice.</li>
-          <li>Recovery depends on Garmin having your night. The watch has to sync to Garmin Connect first, and Garmin can be slow or ask Raring to wait.</li>
-          <li>The simulator cannot prove everything. Background collection, the face's hand-over from the app and the fēnix's LTE indicator have been checked less on real watches than on the screen.</li>
-          <li>Garmin keys expire. Make a new one from Start → Garmin account before the old one lapses; goals, baselines and history are kept.</li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="faq" class="section" aria-labelledby="faq-title">
-      <p class="eyebrow">Questions</p>
-      <h2 id="faq-title">Short answers.</h2>
-      <div class="faq">
-        <details><summary>Does it need a phone app or an account?</summary><p>No Raring phone app and no Raring account. Your phone needs Garmin Connect so the watch can reach Garmin, and the Garmin Connect IQ app to install Raring and hold your key in its settings.</p></details>
-        <details><summary>Where does my data go?</summary><p>Your goals, history and key stay on the watch. The watch asks Garmin for your own sleep, HRV and a few other readings, about once a morning. There is no Raring server to send anything to. <a href="privacy.html">The details are on the privacy page.</a></p></details>
-        <details><summary>Does it replace Garmin's workout tracking?</summary><p>No. Garmin owns the workout: you start and save activities the usual way. Raring counts what Garmin recorded.</p></details>
-        <details><summary>Why not show Garmin's own readiness or sleep scores beside it?</summary><p>So each question has one answer. Raring uses Garmin's readings, such as HRV, sleep time and sleep need, as inputs, then gives you its own Recovery and doesn't set a second score next to it.</p></details>
-        <details><summary>What does it cost?</summary><p>Raring is free, and its source is open under the MIT licence. Nothing is for sale.</p></details>
+        <div class="course" id="shows" role="group" aria-labelledby="shows-title">
+          <figure id="face">
+            <a class="shot" id="wrist" href="assets/watch/fenix-face-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring Face on fēnix 9 Pro Solar 47 mm"
+               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face"
+               data-reading="Recovery is 72. The brackets mark today’s suggested Exertion range of 55–69 points. The top of the fill shows 12 so far, below the range. Pulse is 78.">
+              <img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="Raring Face on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption><strong id="face-title">Today at a glance</strong>Recovery and effort on the optional Raring Face.</figcaption>
+          </figure>
+          <figure id="day">
+            <a class="shot" id="app" href="assets/watch/fenix-dashboard-dark.png" aria-describedby="effort-key" aria-label="Enlarge Dashboard on fēnix 9 Pro Solar 47 mm"
+               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Dashboard"
+               data-reading="The outline marks today’s suggested range, 55–69 points. The fill reaches 12, still 43 points below it. The 88 Zone 2 minutes are for the week.">
+              <img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="Dashboard on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption><strong id="week-title">Make room for rest</strong>88 Zone 2 minutes left this week.</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" id="longer" href="assets/watch/fenix-bigger-dark.png" aria-label="Enlarge Bigger picture on fēnix 9 Pro Solar 47 mm"
+               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Bigger picture"
+               data-reading="Resting heart rate (RHR) fell from 55 to 52 beats a minute across eight weeks of seven-night averages. The bars above show six months of running VO₂ max.">
+              <img src="assets/watch/fenix-bigger-dark.png" width="520" height="520" alt="Bigger picture on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption><strong>See gradual changes</strong>Eight weeks of resting heart rate.</figcaption>
+          </figure>
+        </div>
+        <p class="privacy-line"><a href="privacy.html">We don’t collect your health data.</a></p>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer wrap">
-    <span>Raring is a MotiveSite product, MIT licensed. Garmin, fēnix, Forerunner and Connect IQ are trademarks of Garmin Ltd. or its subsidiaries; Raring is not made or endorsed by Garmin.</span>
-    <nav aria-label="Footer"><a href="setup.html">Set up</a><a href="privacy.html">Privacy</a><a href="https://github.com/MotiveSite/raring">Source code</a></nav>
+  <footer>
+    <div class="container">
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="setup.html">Get started</a>
+        <a href="guide.html">User guide</a>
+        <a id="faq" href="setup.html#trouble"><span id="faq-title">Troubleshooting</span></a>
+        <a id="beta" href="setup.html#beta"><span id="beta-title">Store availability</span></a>
+        <a href="https://github.com/MotiveSite/raring">Source code</a>
+      </nav>
+      <p>Raring by MotiveSite. Free, MIT licensed.<br>Not made or endorsed by Garmin.</p>
+    </div>
   </footer>
+  <dialog id="reader" aria-labelledby="reader-title" aria-describedby="reading">
+    <div class="viewer-layout">
+      <div class="viewer-title" aria-live="polite" aria-atomic="true">
+        <h2 id="reader-title">Screen</h2>
+        <p class="model"></p>
+      </div>
+      <button type="button" class="close">Close</button>
+      <div class="board" tabindex="0" role="region" aria-label="Watch image" aria-describedby="hint">
+        <img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="" draggable="false">
+      </div>
+      <div class="controls">
+        <button type="button" class="prev" aria-label="Previous screen">Previous</button>
+        <button type="button" class="zoom" autofocus>Zoom 2×</button>
+        <button type="button" class="next" aria-label="Next screen">Next</button>
+      </div>
+      <div class="reading" id="reading">
+        <p class="meaning" aria-live="polite"></p>
+        <p class="hint" id="hint" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

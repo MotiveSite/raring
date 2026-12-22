@@ -3,9 +3,9 @@
 
     python3 -I scripts/check-site.py [site-dir]
 
-Every page must keep the site's promises: no scripts, inline styles or third-party
-resources (a strict Content-Security-Policy says so), local links and #anchors that
-resolve and images with alt text and dimensions. Set RARING_SITE_BLOCKLIST to
+Only home, setup and the guide load the local image viewer. Every page must have a strict
+Content-Security-Policy, no inline code or third-party resources, local links and
+#anchors that resolve and images with alt text and dimensions. Set RARING_SITE_BLOCKLIST to
 also check against a local list of case-insensitive regular expressions, one
 per line. Exits 1 if it finds a problem.
 """
@@ -21,6 +21,8 @@ ALLOWED_HOSTS = {"github.com", "connect.garmin.com", "apps.garmin.com"}
 # Marks the Connect IQ Store link until the listing exists; the check reports it but does not fail.
 PLACEHOLDER = "STORE-LINK-PLACEHOLDER"
 CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+VIEWER_CSP = CSP + "; script-src 'self'; worker-src 'none'"
+
 
 def forbidden_words():
     path = os.environ.get("RARING_SITE_BLOCKLIST")
@@ -37,7 +39,8 @@ class Page(HTMLParser):
         super().__init__()
         self.ids, self.links, self.sources, self.problems = set(), [], [], []
         self.csp = self.canonical = None
-        self.in_title = self.in_script = False
+        self.in_script = False
+        self.scripts = 0
         self.text = []
 
     def handle_starttag(self, tag, attrs):
@@ -48,8 +51,15 @@ class Page(HTMLParser):
             self.problems.append(f"inline style on <{tag}>")
         if any(k.startswith("on") for k in a):
             self.problems.append(f"event handler on <{tag}>")
-        if tag in ("script", "iframe", "form", "object", "embed"):
+        if tag in ("style", "iframe", "form", "object", "embed"):
             self.problems.append(f"<{tag}> is not allowed")
+        if tag == "script":
+            self.in_script = True
+            self.scripts += 1
+            if self.csp != VIEWER_CSP or len(attrs) != 2 or a != {"src": "viewer.js", "defer": None}:
+                self.problems.append("only the deferred local viewer.js after the viewer CSP is allowed")
+            else:
+                self.sources.append(a["src"])
         if tag == "meta" and (a.get("http-equiv") or "").lower() == "content-security-policy":
             self.csp = a.get("content")
         if tag == "a" and "href" in a:
@@ -67,7 +77,13 @@ class Page(HTMLParser):
             if not (a.get("width") and a.get("height")):
                 self.problems.append(f"image {a.get('src')} has no width and height")
 
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
     def handle_data(self, data):
+        if self.in_script and data.strip():
+            self.problems.append("inline script is not allowed")
         self.text.append(data)
 
 
@@ -92,15 +108,18 @@ def main() -> int:
         found = [f"{name}: {m}" for m in p.problems]
         if p.canonical is not None and not p.canonical.startswith("https://raring.app/"):
             found.append(f"{name}: canonical link {p.canonical} is not on raring.app")
-        if p.csp != CSP:
+        viewer = name in {"index.html", "setup.html", "guide.html"}
+        if p.csp != (VIEWER_CSP if viewer else CSP):
             found.append(f"{name}: Content-Security-Policy is missing or changed")
+        if p.in_script or p.scripts != (1 if viewer else 0):
+            found.append(f"{name}: expected one viewer script on home, setup and the guide, none elsewhere")
         for href in p.links + p.sources:
             if href.startswith(("mailto:", "tel:")):
                 found.append(f"{name}: {href} is not allowed")
                 continue
             url = urlparse(href)
             if url.scheme or url.netloc:
-                if href in p.sources and href not in p.links:
+                if href in p.sources:
                     found.append(f"{name}: third-party resource {href}")
                 elif url.scheme != "https" or url.netloc not in ALLOWED_HOSTS:
                     found.append(f"{name}: link to {href} is not on the allowed list")
@@ -120,8 +139,15 @@ def main() -> int:
         if hit:
             found.append(f"{name}: matches an entry in RARING_SITE_BLOCKLIST")
         problems += found
+    for script in root.glob("*.js"):
+        if script.name != "viewer.js":
+            problems.append(f"{script.name}: unexpected script")
+        if forbidden and forbidden.search(script.read_text(encoding="utf-8")):
+            problems.append(f"{script.name}: matches an entry in RARING_SITE_BLOCKLIST")
     for css in sorted(root.glob("*.css")):
         text = css.read_text(encoding="utf-8")
+        if forbidden and forbidden.search(text):
+            problems.append(f"{css.name}: matches an entry in RARING_SITE_BLOCKLIST")
         for m in re.finditer(r"url\(['\"]?([^)'\"]+)", text):
             ref = m.group(1)
             if re.match(r"[a-z]+:|//", ref) or not (root / ref).exists():
