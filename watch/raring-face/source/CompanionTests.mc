@@ -256,6 +256,8 @@ function faceEnforcesAgeDayAndFutureBoundaries(logger as Test.Logger) as Boolean
         DEMO["midnight"] = stamp - 7200;
         Test.assert("UPDATE".equals(Data.snapshot(stamp - 1)["status"]));
         DEMO["publications"][1] = "2|1800000000|45|40|64|—|—|—|—|—|—|—|true";
+        Test.assert("STALE".equals(Data.snapshot(stamp + 1801)["status"]));
+        DEMO["publications"][0] = null;
         Test.assert("UPDATE".equals(Data.snapshot(stamp + 1801)["status"]));
         return true;
     } finally { DEMO = old; }
