@@ -866,7 +866,7 @@ class PageView extends WatchUi.View {
         } else if (which == :menu) {
             Menu.open();
         } else {
-            PersonalAppHost.openAccount();
+            PersonalAppHost.openAccount(null);
         }
     }
 

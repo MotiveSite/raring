@@ -8,11 +8,11 @@ Look for **Raring** in the [Garmin Connect IQ Store](https://apps.garmin.com/). 
 
 1. Open Raring. On **Set your week**, choose your weekly goals or keep the defaults.
 2. On the dashboard, press **Start → Garmin account → Connect**.
-3. On your phone, follow the Garmin notice or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken). Create a key and keep the page open: Garmin only shows the key once.
-4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste the key into **Garmin Personal API key** and save.
-5. Open Raring on the watch. **Key saved** includes the last four characters, so you can check that the watch has the right key. Keep the app open while it reads your last 60 nights. The import can take up to a minute to start and resumes if interrupted.
+3. On your phone, follow the Garmin notice. If it doesn't open, use the address under **Create a key on Garmin** in **Raring → Settings**, or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken) directly. Create a key and keep the page open: Garmin only shows the key once.
+4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste the key into **Garmin Personal API key** and save. Garmin delivers the setting to the watch; Raring uses the key to read data from Garmin, not to change your account. MotiveSite receives neither the key nor your readings.
+5. If Raring is closed, reopen it after the setting syncs to the watch. Raring checks the key and shows its last four characters once accepted. Keep Raring open while it reads the last 60 days and shows its progress. It starts on its own once Garmin can be asked and returns to the app when done. If interrupted, the import resumes on the next open. There's no need to press **Sync now** or back out of setup after a successful import.
 
-If Garmin rejects a replacement key, Raring keeps the old one. Check what you pasted and try again. If Garmin asks you to wait, retry after the time shown.
+If the check didn't finish, reconnect your phone and save the key again. If Garmin rejects a replacement key, Raring keeps the old one. Check what you pasted and try again. If Garmin asks you to wait, retry after the time shown.
 
 ## Use Raring
 

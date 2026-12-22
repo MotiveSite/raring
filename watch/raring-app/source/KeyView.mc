@@ -7,6 +7,8 @@ class KeyView extends WatchUi.View {
     private var _actions;
     private var _pick = 0;
     private var _reading = false;
+    private var _firstImport = false;
+    var setupMenu = null;
 
     static function open(flow, actions) {
         var view = new KeyView(flow, actions);
@@ -24,19 +26,20 @@ class KeyView extends WatchUi.View {
         var dc = Draw.begin(screen);
         Draw.centre(dc, 40, "Garmin account", 14, Draw.grey);
         var state = _flow.state;
-        if (state == :idle) {
-            if (reading()) {
-                var status = _actions.historyStatus();
-                heading(dc, status[0], 21, Draw.ink);
-                lines(dc, 114, status.slice(1, null), Draw.grey);
-                if (_actions has :historyRetry && _actions.historyRetry()) {
-                    Draw.centre(dc, 203, "Start to try again", 14, Draw.grey);
-                } else if (_actions has :historyDone && _actions.historyDone()) {
-                    Draw.centre(dc, 203, "Back to account", 14, Draw.grey);
-                }
-            } else {
-                account(dc);
+        var importing = showFirstImport();
+        if (importing || (state == :idle && reading())) {
+            var status = _actions.historyStatus();
+            heading(dc, status[0], 21, Draw.ink);
+            lines(dc, 114, status.slice(1, null), Draw.grey);
+            if (_actions has :historyRetry && _actions.historyRetry()) {
+                Draw.centre(dc, 203, "Start to try again", 14, Draw.grey);
+            } else if (importing) {
+                Draw.centre(dc, 203, "Key " + keyName() + " saved", 14, Draw.grey);
+            } else if (_actions has :historyDone && _actions.historyDone()) {
+                Draw.centre(dc, 203, "Back to account", 14, Draw.grey);
             }
+        } else if (state == :idle) {
+            account(dc);
         } else if (state == :phone) {
             phone(dc);
         } else {
@@ -84,7 +87,7 @@ class KeyView extends WatchUi.View {
 
     private function phone(dc) {
         heading(dc, "Look at your phone", 21, Draw.ink);
-        lines(dc, 108, ["Open the Garmin notice.", "Choose a year if offered.", "Then save the key in", "Raring’s settings."], Draw.grey);
+        lines(dc, 108, ["Open the Garmin notice", "or find the key page in", "Raring’s phone settings.", "Paste and save the key", "in those settings."], Draw.grey);
         Draw.centre(dc, 203, "Back to account", 14, Draw.grey);
     }
 
@@ -130,6 +133,24 @@ class KeyView extends WatchUi.View {
         Draw.centre(dc, hintY, hint, 14, Draw.grey);
     }
 
+    function followFirstImport() { _firstImport = true; }
+
+    function showFirstImport() {
+        return _firstImport && _flow.state == :saved && _actions.connection() == :connected;
+    }
+
+    // Only unwind the account and the specific menu that opened this setup.
+    function finishFirstImport(code) {
+        if (!_firstImport || _flow.state != :saved) { return; }
+        if (code != 200) {
+            if (_actions.connection() == :stopped) { _flow.cancel(); }
+            return;
+        }
+        _flow.cancel();
+        if (setupMenu != null) { setupMenu.setupComplete = true; }
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+    }
+
     private function reading() {
         var connected = _actions.connection() == :connected;
         if (_actions has :historyVisible) { return connected && _actions.historyVisible(); }
@@ -144,8 +165,7 @@ class KeyView extends WatchUi.View {
     }
 
     function start() {
-        if (_flow.state != :idle) { return true; }
-        if (reading()) {
+        if (showFirstImport() || (_flow.state == :idle && reading())) {
             var retry = _actions has :historyRetry && _actions.historyRetry();
             if (retry && _actions has :retryHistory) {
                 _actions.retryHistory();
@@ -153,6 +173,7 @@ class KeyView extends WatchUi.View {
             }
             return true;
         }
+        if (_flow.state != :idle) { return true; }
         if (_actions.connection() == :connected && _pick == 0) {
             _reading = true;
             _actions.readAgain();

@@ -1,6 +1,10 @@
 <strings>
     <string id="AppName">Raring</string>
+    <string id="PersonalKeyCreate">Create a key on Garmin</string>
+    <string id="PersonalKeyUse">What the key allows</string>
+    <string id="PersonalKeyPrivacy">Where your data goes</string>
     <string id="PersonalKeyField">Garmin Personal API key</string>
+    <string id="PersonalKeyPrompt">Paste the key from Garmin, not your password. Save, then open Raring on your watch.</string>
     <string id="Recovery">Raring Recovery</string>
     <string id="Exertion">Raring Exertion</string>
     <string id="Sleep">Raring Sleep</string>

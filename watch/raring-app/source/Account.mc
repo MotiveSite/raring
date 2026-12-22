@@ -28,18 +28,33 @@ module PersonalAppHost {
         _showLaunchResult = flow.state != :idle;
     }
 
-    // A save can arrive on any screen; its result shows on the account screen.
+    // Do not cover the weekly goals screen with a delivered key's result.
     function settingsChanged() {
         if (flow == null) { return; }
         var before = flow.state;
         flow.consume();
-        if (flow.state != before && !(WatchUi.getCurrentView()[0] instanceof KeyView)) { openAccount(); }
+        if (flow.state == before) { return; }
+        var view = WatchUi.getCurrentView()[0];
+        if (view instanceof ReviewView) {
+            _showLaunchResult = true;
+        } else if (!(view instanceof KeyView)) {
+            openAccount(null);
+        }
     }
     function exit() {
         if (_retry != null) { _retry.stop(); }
         if (flow != null) { flow.exit(); }
     }
-    function openAccount() { return KeyView.open(flow, actions); }
+    function openAccount(menu) {
+        var view = KeyView.open(flow, actions);
+        if (firstImport() && (connection() == :unconnected || (flow.state == :saved && flow.revision() == 1))) {
+            view.followFirstImport();
+        }
+        view.setupMenu = menu;
+        return view;
+    }
+
+    function firstImport() { return !(Store.get(PersonalReads.IMPORTED) instanceof Dictionary); }
 
     function clearPriorStop() {
         var record = PersonalReads.record();
@@ -50,8 +65,14 @@ module PersonalAppHost {
 
     function saved() as Void {
         clearPriorStop();
-        if (_opened && PersonalForegroundReads.historyDue(Nav.now())) {
-            flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening));
+        var now = Nav.now();
+        if (_opened && PersonalForegroundReads.historyDue(now)) {
+            var deferred = flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening));
+            if (firstImport()) {
+                // A competing request can invalidate the validation's continuation.
+                if (deferred) { resumeSoon(); }
+                else { actions.resume(now); }
+            }
         }
         Menu.refresh();
     }
@@ -76,7 +97,9 @@ module PersonalAppHost {
         if (_showLaunchResult) {
             _showLaunchResult = false;
             var view = WatchUi.getCurrentView()[0];
-            if (view instanceof PageView && view.id == :dashboard) { openAccount(); }
+            if (view instanceof PageView && (view.id == :dashboard || view.id == :evening) && !view.pushed && flow.state != :idle) {
+                openAccount(null);
+            }
         }
         // A fill that was cut short still owes Recovery its settlement, whether or not a request is due.
         if (!PersonalForegroundReads.fillNights(now).settle(now, new Lang.Method(PersonalAppHost, :startReads))) { startReads(); }
@@ -84,9 +107,12 @@ module PersonalAppHost {
 
     function startReads() as Void {
         var now = Nav.now();
-        var due = PersonalForegroundReads.historyDue(now) || PersonalReads.due(now, true) != null ||
+        var historyDue = PersonalForegroundReads.historyDue(now);
+        var due = historyDue || PersonalReads.due(now, true) != null ||
             (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
-        if (due && !flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening))) { continueOpening(); }
+        if (!due) { return; }
+        if (!flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening))) { continueOpening(); }
+        else if (historyDue && firstImport()) { resumeSoon(); }
     }
 
     // Takes up the first read again once the gate may let it through.
@@ -101,15 +127,16 @@ module PersonalAppHost {
 
     function resume() as Void {
         var now = Nav.now();
-        if (PersonalForegroundReads.historyDue(now) && Clock.secondOf(now, Clock.offset(now)) >= Connect.MORNING) {
+        if (PersonalForegroundReads.historyDue(now) && (firstImport() || Clock.secondOf(now, Clock.offset(now)) >= Connect.MORNING)) {
             actions.resume(now);
         }
     }
 
     function continueOpening() as Void {
         var now = Nav.now();
-        if (Clock.secondOf(now, Clock.offset(now)) < Connect.MORNING) { return; }
-        if (PersonalForegroundReads.historyDue(now)) {
+        var historyDue = PersonalForegroundReads.historyDue(now);
+        if (Clock.secondOf(now, Clock.offset(now)) < Connect.MORNING && !(historyDue && firstImport())) { return; }
+        if (historyDue) {
             actions.resume(now);
         } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)) &&
                 !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
@@ -197,6 +224,8 @@ class PersonalAccountActions {
             _again = true;
             PersonalAppHost.resumeSoon();
         }
+        var view = WatchUi.getCurrentView()[0];
+        if (view instanceof KeyView) { view.finishFirstImport(code); }
         Menu.refresh();
     }
 
@@ -217,6 +246,7 @@ class PersonalAccountActions {
         if (_history == :wait) { return ["Garmin is busy", "Your saved data is safe."]; }
         if (_history == :failed) { return ["Couldn't read your nights", _again ? "Trying again shortly." : "Your saved data is safe."]; }
         if (_history == :done) { return done(); }
+        if (_history == :idle || _history == :pending) { return ["Waiting to read", "Starting automatically."]; }
         var stage = PersonalForegroundReads.stage;
         if (stage == null || stage[0] == 0) {
             return ["Reading your nights", stage != null && stage[1] > 0 ? stage[1] + " of " + stage[2] + " days" : "One moment."];

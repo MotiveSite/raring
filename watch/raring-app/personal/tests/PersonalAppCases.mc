@@ -92,6 +92,7 @@ module PersonalAppCases {
     function gate(i) { return PersonalFixture.scenario().equals("gate-and-results") && _phase == i; }
     function competition(i) { return PersonalFixture.scenario().equals("gate-competition") && _phase == i; }
     function coldSave() { return PersonalFixture.scenario().equals("first-save-closed") && _phase == 1; }
+    function firstSetup() { return coldSave() || history(0) || PersonalFixture.scenario().equals("first-save-open"); }
     function arm() { return (PersonalFixture.scenario().equals("first-save-closed") && _phase == 0); }
 
     function phoneIntent(url) {
@@ -478,28 +479,26 @@ module PersonalAppCases {
                 prior["rh"] == 69 && prior["hv"] == 50 && prior["sl"] == 420,
                 "renewal did not fill only the missed night and keep saved history");
             mark("caught-up");
-        } else if (_stage == 4 && !history(2) && !missed() && flow.state == :idle && view instanceof KeyView && PersonalAppHost.actions.historyVisible()) {
+        } else if (_stage == 4 && firstSetup() && view instanceof KeyView && view.showFirstImport() && PersonalAppHost.actions.historyVisible()) {
             _stage = 5;
-            require(Store.get(PersonalReads.CURSOR) != null && posts == 2 && gets <= 1, "Back did not reveal live import progress");
+            require(Store.get(PersonalReads.CURSOR) != null && posts == 2 && gets <= 1, "first import did not show progress on its own");
             mark("progress");
         } else if (_stage == 5 && !_progressCount && !history(0) && gets == 2) {
             _progressCount = true;
             require("5 of 60 days".equals(PersonalAppHost.actions.historyStatus()[1]), "history progress copy or count differs");
             mark("history-count");
-        } else if (_stage == 5 && Store.get(PersonalReads.IMPORTED) != null && Store.get("gh") == null &&
-                PersonalAppHost.actions.historyDone()) {
+        } else if (_stage == 5 && view instanceof PageView && Store.get(PersonalReads.IMPORTED) != null &&
+                Store.get("gh") == null && PersonalAppHost.actions.historyDone()) {
             _stage = 6;
-            require(flow.state == :idle && view instanceof KeyView, "history changed account focus");
+            require(flow.state == :idle && view.id == :dashboard && Menu._menu == null,
+                "first import did not return directly to the dashboard");
+            require(posts == 2 && PersonalReads.record()["revision"] == 1, "duplicate save started another check or import");
             require(Store.get(PersonalReads.CURSOR) == null && Store.get(PersonalReads.IMPORTED)["end"] == PersonalReads.today(NOW),
                 "full history did not complete");
             checkHistory();
             require(PersonalAppHost.actions.historyVisible() && "All 60 days read".equals(PersonalAppHost.actions.historyStatus()[0]),
                 "completed import did not say it read all 60 days");
             mark("all-read");
-        } else if (_stage == 6 && !missed() && view instanceof KeyView && flow.state == :idle && !PersonalAppHost.actions.historyVisible()) {
-            _stage = 7;
-            require(PersonalAppHost.actions.connection() == :connected, "Back from the finished import did not return to Connected");
-            mark("connected");
         }
     }
 
@@ -854,8 +853,14 @@ module PersonalAppCases {
         if (_stage != 3 || arm() || coldSave() || evt.getKey() != WatchUi.KEY_DOWN) { return false; }
         _stage = 4;
         var key = history(2) || missed() || syncStopRenewal() ? PersonalFixture.renewal() : PersonalFixture.key();
+        if (firstSetup()) {
+            Properties.setValue(KeyStorage.PROPERTY, "");
+            Application.getApp().onSettingsChanged();
+            require(posts == 0 && PersonalAppHost.flow.state == :phone, "an empty save started a check or left setup");
+        }
         Properties.setValue(KeyStorage.PROPERTY, key);
         Application.getApp().onSettingsChanged();
+        if (firstSetup()) { Application.getApp().onSettingsChanged(); }
         require("".equals(Properties.getValue(KeyStorage.PROPERTY)) && PersonalAppHost.flow.state == :checking,
             "save did not clear setting and begin validation");
         mark("checking");
@@ -870,7 +875,15 @@ module PersonalAppCases {
             var flow = PersonalAppHost.flow;
             var saves = history(2) || syncStopRenewal() ? 2 : 1;
             require(flow.state == :saved && posts == saves && gets == 0, "validation did not commit before reads");
-            mark("saved");
+            if (firstSetup()) {
+                var view = WatchUi.getCurrentView()[0];
+                require(view instanceof KeyView && view.showFirstImport() &&
+                    PersonalAppHost.actions.historyStatus()[0].equals("Waiting to read"), "first key did not advance to automatic import");
+                Properties.setValue(KeyStorage.PROPERTY, PersonalFixture.key());
+                Application.getApp().onSettingsChanged();
+                require(posts == saves && flow.revision() == 1, "resaving the accepted key started a check");
+                mark("key-accepted");
+            } else { mark("saved"); }
             var base = history(2) ? 460 : syncStopRenewal() ? 61 : 0;
             advance(base + 59);
             flow.tick();
@@ -880,8 +893,8 @@ module PersonalAppCases {
             flow.tick();
             flow.tick();
             require(posts == saves + 1, "no history import after verified save at 60 seconds");
-            require(flow.state == :saved && WatchUi.getCurrentView()[0] instanceof KeyView, "import stole Key saved focus");
-            if (!history(2)) { mark("import"); }
+            require(flow.state == :saved && WatchUi.getCurrentView()[0] instanceof KeyView, "import changed the account view before completing");
+            if (!history(2) && !firstSetup()) { mark("import"); }
         }
     }
 

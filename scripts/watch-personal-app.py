@@ -103,7 +103,7 @@ def phases(case):
     if case in INSTALL:
         return [(phase, ()) for phase in INSTALL[case]]
     arm = ('dashboard:start', 'menu:account', 'unconnected:start', 'phone:close')
-    complete = ('checking:reply', 'saved', 'import:back', 'progress', 'history-count', 'all-read:back', 'connected:close')
+    complete = ('checking:reply', 'key-accepted', 'progress', 'history-count', 'all-read:close')
     if case == 'fresh-install':
         return [('fresh-install', ('goals:keep', 'dashboard:start', 'menu:account', 'unconnected:close'))]
     if case == 'first-save-open':
@@ -111,7 +111,7 @@ def phases(case):
     if case == 'first-save-closed':
         return [('arm', arm), ('cold-save', complete)]
     if case == 'history-and-renewal':
-        return [('interrupt-import', (*arm[:-1], 'phone:deliver', *complete[:4], 'history-point:kill')),
+        return [('interrupt-import', (*arm[:-1], 'phone:deliver', *complete[:3], 'history-point:kill')),
                 ('resume-import', ('dashboard:start', 'menu:account', 'history-error:start', 'retry-age:start', 'history-stopped:close')),
                 ('renew-import', ('dashboard:start', 'menu:account', 'stopped:start', 'phone:deliver', 'checking:reply',
                                   'rejected:back', 'stopped-again:start', 'phone:deliver', 'checking:reply', 'saved:back',

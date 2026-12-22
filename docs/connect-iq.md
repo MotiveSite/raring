@@ -28,3 +28,12 @@ Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the
 A sideloaded app logs only if a matching file already exists under `GARMIN/APPS/LOGS`. Create `NAME.TXT` using the basename the watch assigned the app. `RUN` marks a background or catch-up pass, and `NET personal` reports the last reply type, status and free memory. An HTTP 200 says Garmin replied, not that Raring could use the body. Match any `CIQ_LOG.YAML` record by app name and time. Keep raw logs private.
 
 The simulator cannot prove physical on-watch delivery, background scheduling or the firmware's LTE overlay.
+
+## Check first setup on a Store beta
+
+Use a Store-installed test build on a paired physical watch; the simulator cannot check how Garmin's phone app renders the settings or when it delivers a save. Don't uninstall an existing copy just to test setup: use a separate test watch or installation with no saved Raring key and history.
+
+1. Open Raring, keep or edit the weekly goals, and go to **Start → Garmin account → Connect**. In Raring's phone settings, check that the key's purpose and privacy text are readable. If the notice didn't open a browser, copy or type the address shown under **Create a key on Garmin**. It should lead to Garmin sign-in or the Personal API key page.
+2. Save with the watch on the phone-instructions screen. After delivery, watch for **Checking key**, the last four characters once accepted, and import progress. Leave it open. It should return to the dashboard without pressing Back or **Sync now**. Saving the same key again should not start another import.
+3. On a fresh test installation, repeat with Raring closed when saving, then reopen it. Close it after several days have been read and reopen; the import should resume rather than restart. Goals should remain unchanged.
+4. Try an empty field and an invalid key. Neither should connect the app or replace a working key. Turn off the phone connection during a separate check or import: watch for a retry or reconnect message, not a success. Reconnect; re-save if the key check did not finish, or reopen Raring to resume an accepted key's import.

@@ -5911,6 +5911,24 @@ function anImportCutOffByTheAppClosingStartsAgainByItselfWhenTheGateOpens(logger
     return true;
 }
 
+(:test)
+function aFirstImportDoesNotWaitForTheRoutineMorningRead(logger as Test.Logger) as Boolean {
+    fresh();
+    var now = local(PersonalReads.today(T0), 3, 0);
+    connected(now);
+    var net = new Stalled();
+    Connect.transport = net;
+    PersonalAppHost.enter();
+    PersonalAppHost.retryPace = new QueuedPace();
+    PersonalAppHost.opening(now);
+    PersonalAppHost.resume();
+    Test.assertEqual(1, net.calls);
+    Test.assert(Store.get(PersonalReads.CURSOR) != null && PersonalReads.due(now, true) == null);
+    net.reply.invoke(500, null);
+    Test.assert(PersonalAppHost.actions.historyRetry() && PersonalAppHost.retryPace.queue.size() == 1);
+    return true;
+}
+
 // An import at its heart-rate phase for the nights d - 3 and d - 1, the date d - 4 failing with `code` and the
 // Garmin account screen's own actions driving it.
 (:debug)

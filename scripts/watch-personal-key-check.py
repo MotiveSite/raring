@@ -323,12 +323,14 @@ def assert_fixture_manifest(fixture):
     resources = [ElementTree.parse(APP / 'resources/settings/settings.xml').getroot()]
     properties = [node for tree in resources for node in tree.iter('property')]
     settings = [node for tree in resources for node in tree.iter('setting')]
-    require(len(properties) == len(settings) == 1 and properties[0].get('id') == PROPERTY and
-            properties[0].get('type') == 'string' and properties[0].text in ('', None) and
-            settings[0].get('propertyKey') == '@Properties.' + PROPERTY,
-            'product must declare one empty setting')
-    field = settings[0].find('settingConfig')
-    require(field is not None and field.get('type') == 'password' and field.get('maxLength') == '265',
+    # The sideload file still supplies property 0; all other settings are help text.
+    require(properties[0].get('id') == PROPERTY and properties[0].get('type') == 'string' and
+            properties[0].text in ('', None), 'product must declare the empty key property first')
+    editable = [setting for setting in settings if setting.find('settingConfig').get('readonly') != 'true']
+    require(len(editable) == 1 and editable[0].get('propertyKey') == '@Properties.' + PROPERTY,
+            'product must declare one writable setting')
+    field = editable[0].find('settingConfig')
+    require(field.get('type') == 'password' and field.get('maxLength') == '265',
             'product must declare one bounded password field')
     return manifest
 
@@ -354,7 +356,7 @@ def walk_source(directory, manifest, walk):
     replace_host(source / 'RaringApp.mc', 'function onAppInstall()', 'function wasInstalled()')
     replace_host(source / 'RaringApp.mc', 'function onAppUpdate() as Void { onAppInstall(); }',
                  'function wasUpdated() as Void { wasInstalled(); }')
-    replace_host(source / 'Menu.mc', 'function garmin() { return PersonalAppHost.openAccount(); }',
+    replace_host(source / 'Menu.mc', 'function garmin() { return PersonalAppHost.openAccount(_menu); }',
                  'function garmin() { return KeyWalk.current.openAccount(); }')
     replace_host(source / 'MainView.mc', '                PersonalAppHost.opening(now());\n',
                  '                KeyWalk.current.arbitrate();\n')
@@ -544,17 +546,27 @@ def store_path(root, suffix):
 def setting_value(data):
     if not data:
         return b''
-    # SDK 9.3.0 .SET: a length-delimited name/string pair followed by metadata.
+    # SDK 9.3.0 .SET: length-delimited name/string pairs followed by metadata.
     # Bytes beyond those active records may still contain a previous value.
     end = 8 + int.from_bytes(data[4:8], 'big')
-    name = (PROPERTY + '\0').encode()
-    value = data[8 + 2 + len(name):end]
+    error = 'unknown fixture settings file format'
     require(data[:4] == bytes.fromhex('abcdabcd') and data[end:end + 4] == bytes.fromhex('da7ada7a') and
-            end + 8 + int.from_bytes(data[end + 4:end + 8], 'big') <= len(data) and
-            data[8:10] == len(name).to_bytes(2, 'big') and data[10:10 + len(name)] == name and
-            len(value) >= 3 and int.from_bytes(value[:2], 'big') == len(value) - 2 and value[-1] == 0,
-            'unknown fixture settings file format')
-    return value[2:-1]
+            end + 8 + int.from_bytes(data[end + 4:end + 8], 'big') <= len(data), error)
+    pairs = {}
+    pos = 8
+    while pos < end:
+        pair = []
+        for _ in range(2):
+            size = int.from_bytes(data[pos:pos + 2], 'big')
+            pos += 2
+            require(size > 0 and pos + size <= end and data[pos + size - 1] == 0, error)
+            pair.append(data[pos:pos + size - 1])
+            pos += size
+        key, value = pair
+        require(key not in pairs, error)
+        pairs[key] = value
+    require(PROPERTY.encode() in pairs, error)
+    return pairs[PROPERTY.encode()]
 
 
 def stores_written(root, phase, values):

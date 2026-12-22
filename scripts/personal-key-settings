@@ -3,8 +3,8 @@
 
     scripts/personal-key-settings OUTPUT.SET
 
-Raring's one settings property holds the key. Garmin Connect shows no settings
-for a sideloaded app, so this writes the same value in the format Connect IQ
+Raring's writable setting holds the key. Garmin Connect shows no settings for a
+sideloaded app, so this writes the same value in the format Connect IQ
 SDK 9.3.0 uses for a settings file. Copy the file to
 GARMIN/APPS/SETTINGS/RARING-APP.SET on the watch.
 

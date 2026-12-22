@@ -29,7 +29,7 @@ module Menu {
     var _menu = null;
     // The menu, with every line as it stands at `now`.
     function build(now) {
-        var m = new WatchUi.Menu2({:title => "Raring"});
+        var m = new RaringMenu();
         m.addItem(new WatchUi.MenuItem("Sync now", line(now), :sync, null));
         m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
         m.addItem(new WatchUi.ToggleMenuItem("Bedtime reminder", {:enabled => "On", :disabled => "Off"}, :remind, Remind.enabled(), null));
@@ -159,7 +159,22 @@ module Menu {
         Snap.refresh(now, false);
     }
 
-    function garmin() { return PersonalAppHost.openAccount(); }
+    function garmin() { return PersonalAppHost.openAccount(_menu); }
+}
+
+class RaringMenu extends WatchUi.Menu2 {
+    var setupComplete = false;
+
+    function initialize() { Menu2.initialize({:title => "Raring"}); }
+
+    function onShow() {
+        // The account's pop must finish before this menu can leave the stack.
+        if (setupComplete) {
+            setupComplete = false;
+            Menu.shut();
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
 }
 
 class MenuSync {
