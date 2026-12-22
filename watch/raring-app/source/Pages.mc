@@ -330,7 +330,15 @@ module Pages {
             dc.drawRectangle(x - 4, yh, w + 8, yl - yh);
             dc.setPenWidth(1);
         }
-        Draw.text(dc, 66, 120, e == null ? "--" : e.toString(), 42, e == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_RIGHT);
+        var score = e == null ? "--" : e.toString();
+        var scoreSize = 42;
+        // Keep the three-digit score clear of the page dots with the wider AMOLED font.
+        if (Draw.amoled && e == 100) {
+            while (scoreSize > Draw.LEAST && Draw.width(dc, score, scoreSize) > 66 - Draw.inset(120, scoreSize)) {
+                scoreSize--;
+            }
+        }
+        Draw.text(dc, 66, 120, score, scoreSize, e == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_RIGHT);
         var left = t[:left];
         if (t[:sick]) {
             // "Sick" in ink, then the usual band under it in grey, over three lines.
