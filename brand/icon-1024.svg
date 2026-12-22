@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+  <path fill="#272C66" filter="url(#shadow)" d="M100 285A185 185 0 0 1 285 100L739 100A185 185 0 0 1 924 285L924 739A185 185 0 0 1 739 924L285 924A185 185 0 0 1 100 739Z"/>
+  <g>
+    <path fill="#F6F5EF" d="M355.89 319.23A263.4 263.4 0 0 0 404.87 772.01A263.4 263.4 0 0 0 774.12 505.44A228.9 228.9 0 0 1 471.9 621.45A228.9 228.9 0 0 1 355.89 319.23Z"/>
+    <path fill="#9CF0C2" d="M381.88 412.34A183.12 183.12 0 1 1 748.13 412.34A183.12 183.12 0 1 1 381.88 412.34Z"/>
+  </g>
+</svg>

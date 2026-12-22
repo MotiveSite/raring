@@ -1,0 +1,1115 @@
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.StringUtil;
+import Toybox.System;
+import Toybox.Timer;
+
+(:background)
+module PersonalReads {
+    // A verified key handoff commits this record; reading jobs never replace it.
+    const KEY = "personalKey";
+    const STOPPED = "personalStopped";
+    const CURSOR = "personalHistory";
+    const IMPORTED = "personalThrough";
+    // [lease, "Bearer …"] for the job holding that lease.
+    const BEARER = "personalBearer";
+    const HOST = "https://personal.connectapi.garmin.com";
+    const TOKEN = "/personalapitoken-service/personal-api/personal-api-key/token";
+    const INVALID = Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE;
+
+    function record() {
+        var r = Store.get(KEY);
+        return r instanceof Dictionary && r["version"] == 1 && r["revision"] instanceof Number &&
+            r["key"] instanceof String && r["key"].length() > 0 ? r : null;
+    }
+
+    function stopped() {
+        var r = record();
+        return r != null && Store.get(STOPPED) == r["revision"];
+    }
+
+    function ready(now, held) {
+        var r = record();
+        if (r == null || Connect.backedOff(now)) { return null; }
+        var marker = Store.get(STOPPED);
+        if (marker == r["revision"]) { return null; }
+        if (held ? !(Store.get("gh") instanceof Number) : !Connect.admit(now)) { return null; }
+        if (marker != null) { Store.drop(STOPPED); }
+        return r;
+    }
+
+    function token(body) {
+        if (!(body instanceof String) || body.length() > 8192 || body.length() < 5) { return false; }
+        var b = StringUtil.convertEncodedString(body, {:fromRepresentation => StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
+            :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY, :encoding => StringUtil.CHAR_ENCODING_UTF8});
+        var parts = 1;
+        var segment = 0;
+        for (var i = 0; i < b.size(); i++) {
+            var c = b[i];
+            if (c == 46) {
+                parts++;
+                if (segment == 0 || parts > 3) { return false; }
+                segment = 0;
+            } else if (c == 45 || c == 95 || (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+                segment++;
+            } else { return false; }
+        }
+        return parts == 3 && segment > 0;
+    }
+
+    function today(now) { return Clock.day(now, Clock.offset(now)); }
+
+    function due(now, opened) {
+        if (record() == null || stopped()) { return null; }
+        var sec = Clock.secondOf(now, Clock.offset(now));
+        var d = today(now);
+        if (sec < Connect.MORNING || (Store.get("personalMorning") == d && Connect.hasHrv(Store.readDay(Store.dayKey(d))))) { return null; }
+        var asked = Connect.askedToday(now);
+        var since = asked ? now - Store.get("ga") : now;
+        if (opened) { return since >= Connect.OPENED ? :opened : null; }
+        if (sec >= Connect.LATEST) { return null; }
+        // A walk is MOVED steps since the last event, or today's first MOVED steps before any request
+        // other than an open: an open leaves no baseline, so what the events see doesn't change.
+        var steps = Source.steps();
+        var base = asked ? Store.get("gs") : null;
+        var moved = steps != null && steps - (base == null ? 0 : base) >= Connect.MOVED;
+        if (!moved && base != null && steps != null) { Store.put("gs", steps); }
+        if (!Connect.hasHrv(Store.day(d)) && since >= Connect.MOVING) {
+            var w = Store.get("gv");
+            if (asked && w instanceof Number && now - w < Connect.WINDOW) { return :window; }
+            if (moved && Connect.moves(now) < Connect.MOVES) { return :moved; }
+        }
+        return sec >= Connect.FIRST_WAKE && since >= Connect.RETRY ? :slow : null;
+    }
+
+    function morning(now, done, opened, own) {
+        var r = admitMorning(now, opened);
+        if (r == null) { return false; }
+        new PersonalMorning(now, r, done, own, true, !opened).start(r["key"]);
+        return true;
+    }
+
+    function admitMorning(now, opened) {
+        var why = due(now, opened);
+        if (why == null) { return null; }
+        var r = ready(now, false);
+        if (r == null) { return null; }
+        var first = !Connect.askedToday(now);
+        Store.put("gm", Connect.moves(now) + (why == :moved ? 1 : 0));
+        if (why == :moved) { Store.put("gv", now); }
+        Store.put("ga", now);
+        // An open doesn't use up a walk: the next event still counts the steps since the last one.
+        // A missing step reading keeps today's baseline, or leaves none to count from zero.
+        var steps = Source.steps();
+        if (why != :opened && steps != null) { Store.put("gs", steps); } else if (first) { Store.drop("gs"); }
+        return r;
+    }
+
+    const UNCHANGED = 0;
+    const CHANGED = 1;
+    const RECOVERY_CHANGED = 2;
+
+    // Prepare the day in memory; callers journal the changes before writing it.
+    function merge(dd, fields) {
+        var keys = fields.keys();
+        var change = UNCHANGED;
+        for (var i = 0; i < keys.size(); i++) {
+            var k = keys[i];
+            if (dd[k] == fields[k]) { continue; }
+            dd[k] = fields[k];
+            if (k.equals("hv") || k.equals("rh") || k.equals("sl") || k.equals("nd")) { change = RECOVERY_CHANGED; }
+            else if (change == UNCHANGED) { change = CHANGED; }
+        }
+        return change;
+    }
+
+    function settle(d, quiet, rescore) {
+        var dd = Store.day(d);
+        if (dd != null) {
+            var saved = dd["rc"];
+            if (rescore) { dd.remove("rc"); }
+            Collect.settle(d, dd, quiet);
+            // Rolling retention can remove the baseline that supported a saved score.
+            if (dd["rc"] == null && saved != null) { dd["rc"] = saved; }
+            Store.putDay(d, dd);
+        }
+    }
+
+}
+
+// Only the foreground opens these jobs; the temporal image needs the morning reader alone.
+module PersonalForegroundReads {
+    // Where the steps of a job's own work are scheduled, for tests: an object with invoke(callback).
+    // Null means a timer.
+    var pace = null;
+
+    // Where the running import is, for the account screen: [phase, days read, days to read]; null when none runs.
+    var stage = null;
+
+    // Runs `callback` in a callback of its own, on `timer` (made here the first time) and returned.
+    function later(timer, callback) {
+        if (pace != null) {
+            pace.invoke(callback);
+            return timer;
+        }
+        if (timer == null) { timer = new Timer.Timer(); }
+        timer.start(callback, 50, false);
+        return timer;
+    }
+
+    var _watchedJob = null;
+    var _expiryTimer = null;
+
+    function watchExpiry(job) {
+        if (_watchedJob != null) { _watchedJob.discard(); }
+        _watchedJob = job;
+        scheduleExpiry();
+    }
+
+    function unwatchExpiry(job) {
+        if (_watchedJob != job) { return; }
+        _watchedJob = null;
+        if (_expiryTimer != null) { _expiryTimer.stop(); _expiryTimer = null; }
+    }
+
+    // The SDK promises a callback when a request returns, not that every request returns.
+    function expire() as Void {
+        var job = _watchedJob;
+        if (job == null) { return; }
+        if (job.current()) { scheduleExpiry(); }
+        else { job.discard(); }
+    }
+
+    function scheduleExpiry() {
+        if (Connect.clock != null) { return; }
+        if (_expiryTimer == null) { _expiryTimer = new Timer.Timer(); }
+        var delay = (_watchedJob.expiresAt() - Connect.stamp()) * 1000;
+        _expiryTimer.start(new Lang.Method(PersonalForegroundReads, :expire), delay > 0 ? delay : 50, false);
+    }
+
+    // The opening chain may add one due Fitness Age read without a second token.
+    function opening(now, done) {
+        var r = PersonalReads.admitMorning(now, true);
+        if (r == null) { return false; }
+        new PersonalOpening(now, r, done).start(r["key"]);
+        return true;
+    }
+
+    function sync(now, done, held, own) {
+        var r = PersonalReads.ready(now, held);
+        if (r == null) { return false; }
+        var job = new PersonalSync(now, r, done, own);
+        watchExpiry(job);
+        job.start(r["key"]);
+        return true;
+    }
+
+    function age(job, d) { job.get(:age, "/fitnessage-service/fitnessage/v2/" + Clock.iso(d)); }
+    function running(job, a, b) { job.get(:vo2, "/metrics-service/metrics/maxmet/daily/" + Clock.iso(a) + "/" + Clock.iso(b) + "?sport=RUNNING"); }
+
+    function ageDue(now) {
+        var last = Store.get("fx");
+        return !(last instanceof Number && last <= now && now - last < Reads.WEEK);
+    }
+
+    function saveAge(now, body) {
+        var d = PersonalReads.today(now);
+        var v = PersonalFitness.age(body, d);
+        if (v != null) { Reads.putAge(d, v); }
+        Store.put("fx", now);
+    }
+
+    function weekly(now, done, held, own) {
+        if (!ageDue(now)) { return false; }
+        var r = PersonalReads.ready(now, held);
+        if (r == null) { return false; }
+        new PersonalWeekly(now, r, done, own).start(r["key"]);
+        return true;
+    }
+
+    const FILL_DAYS = 14;
+
+    function fillNights(now) {
+        var d = PersonalReads.today(now);
+        return new PersonalAllDay(d - FILL_DAYS + 1, d, Clock.offset(now));
+    }
+
+    function fillDue(now) {
+        return PersonalReads.record() != null && !PersonalReads.stopped() && fillNights(now).wanted(0) != null;
+    }
+
+    // Fills the estimate of a recent night that has a sleep window and none: oldest first, once per window.
+    function fill(now, done, held, own) {
+        if (!fillDue(now)) { return false; }
+        var r = PersonalReads.ready(now, held);
+        if (r == null) { return false; }
+        var job = new PersonalFill(now, r, done, own);
+        watchExpiry(job);
+        job.start(r["key"]);
+        return true;
+    }
+
+    function historyDue(now) {
+        var r = PersonalReads.record();
+        if (r == null || PersonalReads.stopped()) { return false; }
+        if (Store.get(PersonalReads.CURSOR) instanceof Dictionary) { return true; }
+        var imported = Store.get(PersonalReads.IMPORTED);
+        return !(imported instanceof Dictionary) ||
+            (imported["revision"] != r["revision"] && imported["end"] < PersonalReads.today(now));
+    }
+
+    // `held` skips admission after a caller has acquired the shared gate;
+    // `own` releases it on completion. The caller owns the gate otherwise.
+    // History and morning completion are (code, nights); weekly is (code).
+    // History and manual sync report a discarded job with a null code.
+    function history(now, done, progress, held, own, again) {
+        var d = PersonalReads.today(now);
+        var q = Store.get(PersonalReads.CURSOR);
+        var r = PersonalReads.record();
+        if (r == null) { return false; }
+        if (again || !(q instanceof Dictionary)) {
+            var first = d - Store.KEEP_DAYS + 1;
+            var imported = Store.get(PersonalReads.IMPORTED);
+            if (!again && imported instanceof Dictionary) {
+                if (imported["revision"] == r["revision"] || imported["end"] >= d) { return false; }
+                var through = imported["end"];
+                var morning = Store.get("personalMorning");
+                if (morning instanceof Number && morning < d && morning > through) { through = morning; }
+                if (through >= first) { first = through + 1; }
+            }
+            // Read again replaces request progress, not settlement owed for saved days.
+            var dirty = q instanceof Dictionary ? q["dirty"] : null;
+            var recovery = q instanceof Dictionary ? q["recovery"] : null;
+            q = {"end" => d, "first" => first, "next" => first, "phase" => 0, "width" => 5, "dirty" => dirty,
+                "recovery" => recovery, "revision" => r["revision"]};
+        }
+        r = PersonalReads.ready(now, held);
+        if (r == null) { return false; }
+        // Read again takes every night again, including those tried before without an estimate.
+        if (again) { Store.drop("pt"); }
+        var job = new PersonalHistory(now, r, done, progress, own, q);
+        watchExpiry(job);
+        job.start(r["key"]);
+        return true;
+    }
+}
+
+(:background)
+class PersonalReply {
+    var t0;
+    private var _job;
+    var kind;
+
+    function initialize(job, source) { _job = job; kind = source; }
+
+    function onReply(code, body) as Void {
+        if (_job == null) { return; }
+        var job = _job;
+        _job = null;
+        job.reply(self, code, body);
+    }
+}
+
+(:background)
+class PersonalReadJob {
+    hidden var _now;
+    hidden var _revision;
+    hidden var _done;
+    hidden var _own;
+    hidden var _hold;
+    hidden var _lease;
+    hidden var _pending;
+    hidden var _active = true;
+    // The service reads sleep as text for PersonalJson; the foreground keeps the SDK decoder.
+    hidden var _text = false;
+    private var _transport;
+    private var _last;
+
+    function initialize(now, r, done, own) {
+        _now = now;
+        _revision = r["revision"];
+        _done = done;
+        _own = own;
+        _hold = Store.get("gh");
+        var last = Store.get("gr");
+        _last = last instanceof Number && last > _hold && last <= now ? last : _hold;
+        _transport = Connect.transport;
+        Store.flush();
+        var lease = Store.get("personalLease");
+        _lease = lease instanceof Number ? lease + 1 : 1;
+        Store.put("personalLease", _lease);
+        Store.drop(PersonalReads.BEARER);
+    }
+
+    function current() {
+        if (!_active || _transport != Connect.transport || _hold != Store.get("gh") || _lease != Store.get("personalLease")) { return false; }
+        var r = PersonalReads.record();
+        if (r == null || r["revision"] != _revision) { return false; }
+        var now = Connect.stamp();
+        return now >= _last && now < expiresAt();
+    }
+
+    function expiresAt() { return _last + Connect.HOLD + 1; }
+
+    function start(key) {
+        send(:token, PersonalReads.TOKEN, "ApiKey " + key);
+    }
+
+    // The bearer waits in storage between requests: a 4 KB reply needs the
+    // service's free memory more than the job needs a 1.2 KB copy.
+    function get(kind, path) {
+        var b = Store.get(PersonalReads.BEARER);
+        send(kind, path, b instanceof Array && b[0] == _lease ? b[1] : null);
+    }
+
+    function send(kind, path, authorization) {
+        if (!current()) { discard(); return; }
+        if (Connect.waiting()) { ended(429); return; }
+        if (!allowed()) { ended(Communications.UNKNOWN_ERROR); return; }
+        if (!(authorization instanceof String)) { ended(PersonalReads.INVALID); return; }
+        var tok = kind == :token;
+        var plain = tok || (kind == :sleep && _text);
+        var opts = {:method => tok ? Communications.HTTP_REQUEST_METHOD_POST : Communications.HTTP_REQUEST_METHOD_GET,
+            :headers => {"Authorization" => authorization},
+            :responseType => plain ? Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN : Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON};
+        _pending = new PersonalReply(self, kind);
+        _last = Connect.stamp();
+        Connect.request(PersonalReads.HOST + path, null, opts, _pending);
+    }
+
+    function sleep(a, b) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(a) + "&endDate=" + Clock.iso(b)); }
+    function hrv(a, b) { get(:hrv, "/hrv-service/hrv/daily/" + Clock.iso(a) + "/" + Clock.iso(b)); }
+
+    function reply(call, code, body) {
+        // A real 429 applies to the shared gate even after this lease expires.
+        if (code == 429) { Store.put("gb", Connect.stamp()); }
+        if (call != _pending) { return; }
+        _pending = null;
+        if (!current()) { discard(); return; }
+        Log.line("NET personal " + call.kind + " status=" + code + " ms=" + (System.getTimer() - call.t0) + " free=" + System.getSystemStats().freeMemory);
+        if (call.kind == :token) {
+            if (code == 401) { Store.put(PersonalReads.STOPPED, _revision); }
+            if (code != 200) { ended(code); return; }
+            if (!PersonalReads.token(body)) { ended(PersonalReads.INVALID); return; }
+            Store.put(PersonalReads.BEARER, [_lease, "Bearer " + body]);
+            next();
+        } else if (code == 204 && call.kind == :hrv) {
+            // Garmin answers 204, with no body, for dates it has no HRV for.
+            received(:hrv, 200, {"hrvSummaries" => []});
+        } else {
+            received(call.kind, code, body);
+        }
+    }
+
+    function forget() {
+        var b = Store.get(PersonalReads.BEARER);
+        if (b instanceof Array && b[0] == _lease) { Store.drop(PersonalReads.BEARER); }
+    }
+
+    function discard() {
+        forget();
+        _active = false;
+        _pending = null;
+        var done = _done;
+        _done = null;
+        if (done != null) { abandoned(done); }
+    }
+
+    function finish() {
+        if (!current()) { discard(); return null; }
+        var done = _done;
+        _done = null;
+        if (_own) { Connect.free(); }
+        discard();
+        return done;
+    }
+
+    function abandoned(done) {}
+    function allowed() { return true; }
+    function next() {}
+    function received(kind, code, body) {}
+    function ended(code) {}
+}
+
+(:background)
+class PersonalMorning extends PersonalReadJob {
+    private var _day;
+    private var _end;
+    private var _automatic;
+    private var _background;
+    private var _step = 0;
+    private var _fields = {};
+    private var _todaySummary = false;
+    hidden var _nights = 0;
+
+    function initialize(now, r, done, own, automatic, background) {
+        PersonalReadJob.initialize(now, r, done, own);
+        _text = background;
+        // Today first, then yesterday.
+        _end = PersonalReads.today(now);
+        _day = _end;
+        _automatic = automatic;
+        _background = background;
+    }
+
+    function allowed() {
+        var now = Connect.stamp();
+        var sec = Clock.secondOf(now, Clock.offset(now));
+        return !_automatic || (PersonalReads.today(now) == _end && sec >= Connect.MORNING && (!_background || sec < Connect.LATEST));
+    }
+
+    function next() {
+        if (_step == 0) { sleep(_day, _day); }
+        else { hrv(_day, _day); }
+    }
+
+    function received(kind, code, body) {
+        if (code != 200) { ended(code); return; }
+        var rows = kind == :sleep ? PersonalReadings.sleepRows(body, _day, _day) : PersonalReadings.hrv(body, _day, _day);
+        if (rows == null) { ended(PersonalReads.INVALID); return; }
+        var fields = rows[Store.dayKey(_day)];
+        if (fields != null) {
+            if (_day == _end && kind == :sleep) {
+                _todaySummary = fields.hasKey("nb") || fields.hasKey("nx") || fields.hasKey("be") || fields.hasKey("ab");
+            }
+            var keys = fields.keys();
+            for (var i = 0; i < keys.size(); i++) { _fields[keys[i]] = fields[keys[i]]; }
+        }
+        _step++;
+        // An automatic read stops at a night without sleep: until it is in, there is nothing more to ask for.
+        var empty = _automatic && !_fields.hasKey("sl");
+        if (_step == 2 || empty) {
+            save();
+            if (empty || _day < _end) {
+                Connect.heard();
+                ended(200);
+                return;
+            }
+            _step = 0;
+            _day--;
+        }
+        next();
+    }
+
+    private function save() {
+        if (_fields.size() == 0) { return; }
+        // Only this morning's window counts: a stored one may be older than a reply that had none.
+        var rh = Overnight.fromRing(_fields["ws"], _fields["we"]);
+        if (rh != null) { _fields["rh"] = rh; }
+        var dd = Store.dayOrNew(_day);
+        var change = PersonalReads.merge(dd, _fields);
+        if (change != PersonalReads.UNCHANGED) {
+            var pending = Store.get("personalSettle");
+            if (pending == null) { pending = [_day, null]; }
+            if (_day < pending[0]) { pending[0] = _day; }
+            if (change == PersonalReads.RECOVERY_CHANGED && (pending[1] == null || _day < pending[1])) { pending[1] = _day; }
+            Store.put("personalSettle", pending);
+        }
+        if (change != PersonalReads.UNCHANGED || Store.days().indexOf(_day) < 0) { Store.putDay(_day, dd); }
+        if (Connect.hasNight(_fields)) { _nights++; }
+        _fields = {};
+    }
+
+    function ended(code) {
+        if (current()) {
+            save();
+            var pending = Store.get("personalSettle");
+            if (pending != null) {
+                Store.flush();
+                var floor = _end - Store.KEEP_DAYS + 1;
+                for (var d = pending[0] < floor ? floor : pending[0]; d <= _end; d++) {
+                    PersonalReads.settle(d, false, pending[1] != null && d >= pending[1]);
+                }
+                Connect.bump();
+                Store.drop("personalSettle");
+                Snap.refresh(_now, _background);
+            }
+            if (code == 200 && _todaySummary && Connect.hasHrv(Store.day(_end))) { Store.put("personalMorning", _end); }
+        }
+        morningDone(code);
+    }
+
+    function morningDone(code) {
+        var done = finish();
+        if (done != null) { done.invoke(code, _nights); }
+    }
+}
+
+class PersonalSync extends PersonalMorning {
+    function initialize(now, r, done, own) { PersonalMorning.initialize(now, r, done, own, false, false); }
+
+    function discard() {
+        PersonalForegroundReads.unwatchExpiry(self);
+        PersonalMorning.discard();
+    }
+
+    function abandoned(done) { done.invoke(null, _nights); }
+}
+
+class PersonalOpening extends PersonalMorning {
+    private var _readingAge = false;
+
+    function initialize(now, r, done) { PersonalMorning.initialize(now, r, done, false, true, false); }
+
+    function morningDone(code) {
+        if (code == 200 && current() && PersonalForegroundReads.ageDue(_now)) {
+            _readingAge = true;
+            PersonalForegroundReads.age(self, PersonalReads.today(_now));
+        } else { PersonalMorning.morningDone(code); }
+    }
+
+    function received(kind, code, body) {
+        if (kind != :age) { PersonalMorning.received(kind, code, body); return; }
+        if (code == 200) { PersonalForegroundReads.saveAge(_now, body); }
+        PersonalMorning.morningDone(200);
+    }
+
+    function ended(code) {
+        if (_readingAge) { PersonalMorning.morningDone(200); }
+        else { PersonalMorning.ended(code); }
+    }
+}
+
+class PersonalWeekly extends PersonalReadJob {
+    function initialize(now, r, done, own) { PersonalReadJob.initialize(now, r, done, own); }
+    function next() { PersonalForegroundReads.age(self, PersonalReads.today(_now)); }
+    function received(kind, code, body) {
+        if (code == 200) { PersonalForegroundReads.saveAge(_now, body); }
+        ended(code);
+    }
+    function ended(code) {
+        var done = finish();
+        if (done != null) { done.invoke(code); }
+    }
+}
+
+class PersonalHistory extends PersonalReadJob {
+    private var _q;
+    private var _floor;
+    private var _from;
+    private var _to;
+    private var _progress;
+    private var _nights = 0;
+    private var _timer;
+    private var _status;
+    private var _heart;
+
+    function initialize(now, r, done, progress, own, cursor) {
+        PersonalReadJob.initialize(now, r, done, own);
+        _q = cursor;
+        _floor = PersonalReads.today(now) - Store.KEEP_DAYS + 1;
+        _progress = progress;
+        if (_q["nights"] instanceof Number) { _nights = _q["nights"]; }
+        if (_q["revision"] != _revision) {
+            // Journaled fields from an old revision have not advanced the cursor.
+            _q.remove("batch");
+            _q.remove("last");
+            _q.remove("fitness");
+            _q["rebound"] = true;
+            _q["revision"] = _revision;
+        }
+        saveCursor();
+    }
+
+    private function saveCursor() { Store.put(PersonalReads.CURSOR, _q); }
+
+    // Tells the account screen where the import is: its phase and how far through the 60 days it has read.
+    private function report() {
+        var days = _q["end"] - _q["first"] + 1;
+        var read = _q["next"] - _q["first"];
+        PersonalForegroundReads.stage = [_q["phase"], read < 0 ? 0 : read > days ? days : read, days];
+        if (_progress != null) { _progress.invoke(_nights); }
+    }
+
+    function start(key) {
+        report();
+        if (_q["phase"] == 4 && _q["next"] > Clock.month(_q["end"])) { ended(200); }
+        else { PersonalReadJob.start(key); }
+    }
+
+    function next() {
+        if (!current()) { discard(); return; }
+        var phase = _q["phase"];
+        var end = _q["end"];
+        if (phase < 2) {
+            if (_q["next"] < _floor) { _q["next"] = _floor; saveCursor(); }
+            _from = _q["next"];
+            if (_q.hasKey("batch")) { commitBatch(); return; }
+            if (_from > end) {
+                _q["phase"]++;
+                _q["next"] = _q["first"];
+                saveCursor();
+                report();
+                next();
+                return;
+            }
+            _to = _from + (phase == 0 ? _q["width"] : 30) - 1;
+            if (_to > end) { _to = end; }
+            if (phase == 0) { sleep(_from, _to); }
+            else { hrv(_from, _to); }
+        } else if (phase == 2) {
+            if (_heart == null) { _heart = new PersonalAllDay(_q["first"] > _floor ? _q["first"] : _floor, end, Clock.offset(_now)); }
+            _from = _heart.wanted(_q["next"]);
+            if (_from != null) { _heart.request(self, _from); return; }
+            _q["phase"] = 3;
+            _q["next"] = 0;
+            saveCursor();
+            report();
+            next();
+        } else if (phase == 3) {
+            _from = _q["next"] == 0 ? end : end - Reads.AGE_SPAN;
+            if (_q.hasKey("fitness")) { commitFitness(); }
+            else { PersonalForegroundReads.age(self, _from); }
+        } else {
+            var currentMonth = Clock.month(end);
+            _from = _q["next"];
+            if (_q.hasKey("fitness")) { commitFitness(); return; }
+            while (_from <= currentMonth && Reads.kept("vo", _from)) { _from++; }
+            if (_from > currentMonth) { ended(200); return; }
+            if (_q["next"] != _from) { _q["next"] = _from; saveCursor(); }
+            _to = _from == currentMonth ? end : Clock.firstOf(_from + 1) - 1;
+            PersonalForegroundReads.running(self, Clock.firstOf(_from), _to);
+        }
+    }
+
+    function received(kind, code, body) {
+        if (kind == :sleep && code == Communications.NETWORK_RESPONSE_TOO_LARGE && _to > _from) {
+            _q["width"] = _to - _from >= 2 ? 2 : 1;
+            saveCursor();
+            next();
+            return;
+        }
+        if (kind == :hr && _heart.refused(code, body)) {
+            // A date Garmin will never answer: its nights get no estimate and the import goes on.
+            _q["next"] = _heart.lose(_from) + 1;
+            saveCursor();
+            next();
+            return;
+        }
+        if (code != 200) { ended(code); return; }
+        if (kind == :age) {
+            _q["fitness"] = PersonalFitness.age(body, _from);
+        } else if (kind == :vo2) {
+            _q["fitness"] = PersonalFitness.running(body, Clock.firstOf(_from), _to);
+        } else if (kind == :hr) {
+            _heart.take(_from, body, _q["next"], method(:heartTaken));
+            return;
+        } else {
+            var batch = kind == :sleep ? PersonalReadings.sleepRows(body, _from, _to) :
+                PersonalReadings.hrv(body, _from, _to);
+            if (batch == null) { ended(PersonalReads.INVALID); return; }
+            _q["batch"] = batch;
+            _q["last"] = _to;
+        }
+        saveCursor();
+        next();
+    }
+
+    private function commitFitness() {
+        var value = _q["fitness"];
+        if (_q["phase"] == 3) {
+            if (value != null) { Reads.putAge(_from, value); }
+            if (_q["next"] == 0) { _q["next"] = 1; }
+            else { _q["phase"] = 4; _q["next"] = Clock.month(_q["end"]) - Reads.MONTHS + 1; Store.put("fx", _now); }
+        } else {
+            if (value != null && !Reads.kept("vo", _from)) { Reads.put("vo", _from, value, Reads.KEEP_VO2); }
+            _q["next"] = _from + 1;
+        }
+        _q.remove("fitness");
+        saveCursor();
+        report();
+        next();
+    }
+
+    function heartTaken(found) as Void {
+        if (!current()) { discard(); return; }
+        for (var i = 0; i < found.size(); i++) { commit(found[i][0], {"rh" => found[i][1]}); }
+        _q["next"] = _from + 1;
+        saveCursor();
+        report();
+        next();
+    }
+
+    // Journal the owed settlement in the cursor, then write the day.
+    private function commit(d, fields) {
+        var dd = Store.dayOrNew(d);
+        var change = PersonalReads.merge(dd, fields);
+        var mark = false;
+        if (change != PersonalReads.UNCHANGED && (_q["dirty"] == null || d < _q["dirty"])) {
+            _q["dirty"] = d;
+            mark = true;
+        }
+        if (change == PersonalReads.RECOVERY_CHANGED && (_q["recovery"] == null || d < _q["recovery"])) {
+            _q["recovery"] = d;
+            mark = true;
+        }
+        if (mark) { saveCursor(); }
+        if (change != PersonalReads.UNCHANGED || Store.days().indexOf(d) < 0) { Store.putDay(d, dd); }
+    }
+
+    function commitBatch() as Void {
+        if (!current()) { discard(); return; }
+        var d = _q["next"];
+        if (d <= _q["last"]) {
+            var batch = _q["batch"];
+            var k = Store.dayKey(d);
+            var fields = batch[k];
+            if (fields != null && fields.size() != 0) { commit(d, fields); }
+            _q["next"] = d + 1;
+            batch.remove(k);
+            var night = _q["phase"] == 0 && fields != null && fields.hasKey("sl");
+            if (night) {
+                _nights++;
+                _q["nights"] = _nights;
+            }
+            // A day Garmin answered for counts, with a night or without one.
+            if (_q["phase"] == 0) { _q["days"] = (_q["days"] instanceof Number ? _q["days"] : 0) + 1; }
+            saveCursor();
+            if (_q["phase"] == 0) { report(); }
+            if (d < _q["last"]) { timer(method(:commitBatch)); return; }
+        }
+        _q.remove("batch");
+        _q.remove("last");
+        saveCursor();
+        next();
+    }
+
+    private function timer(callback) { _timer = PersonalForegroundReads.later(_timer, callback); }
+
+    function ended(code) {
+        forget();
+        if (!current()) { discard(); return; }
+        _status = code;
+        if (_q["dirty"] != null) {
+            PersonalForegroundReads.stage = [5, 0, 0];
+            Store.flush();
+            _from = _q["dirty"] > _floor ? _q["dirty"] : _floor;
+            settleNext();
+        } else { completed(); }
+    }
+
+    function settleNext() as Void {
+        if (!current()) { discard(); return; }
+        if (_from <= PersonalReads.today(_now)) {
+            PersonalReads.settle(_from, true, _q["recovery"] != null && _from >= _q["recovery"]);
+            _from++;
+            timer(method(:settleNext));
+        } else {
+            _q["dirty"] = null;
+            _q.remove("recovery");
+            saveCursor();
+            Connect.bump();
+            Snap.refresh(_now, false);
+            completed();
+        }
+    }
+
+    function discard() {
+        PersonalForegroundReads.stage = null;
+        PersonalForegroundReads.unwatchExpiry(self);
+        PersonalReadJob.discard();
+    }
+
+    function abandoned(done) { done.invoke(null, _nights); }
+
+    private function completed() {
+        PersonalForegroundReads.stage = null;
+        if (_status == 200 && current()) {
+            var end = _q["end"];
+            var revision = _q["rebound"] == true && end < PersonalReads.today(_now) ? null : _revision;
+            // An import resumed from before days were counted answered all its days in its first phase.
+            var days = _q["days"] instanceof Number ? _q["days"] : end - _q["first"] + 1;
+            Store.put(PersonalReads.IMPORTED, {"end" => end, "revision" => revision, "days" => days, "nights" => _nights});
+            Store.drop(PersonalReads.CURSOR);
+            Connect.heard();
+        }
+        var done = finish();
+        if (done != null) { done.invoke(_status, _nights); }
+    }
+}
+
+// The all-day heart rate of the nights of days `first` to `last` that have a sleep window and no
+// estimate, read one local date at a time. A night's window touches one date or two, so the job
+// keeps the date it read last for the night that continues into the next.
+class PersonalAllDay {
+    private var _first;
+    private var _last;
+    private var _tz;
+    private var _held = null;
+    private var _values = null;
+    private var _found;
+    private var _todo;
+    private var _taken;
+    private var _night;
+    private var _state;
+    private var _at;
+    private var _scan;
+    private var _best;
+    private var _timer;
+    private var _tried = null;
+    private var _now;
+    private var _day;
+    private var _done;
+    // The readings binned and the windows searched in one callback.
+    const PAIRS = 240;
+    const WINDOWS = 80;
+
+    function initialize(first, last, tz) {
+        _first = first;
+        _last = last;
+        _tz = tz;
+    }
+
+    function request(job, d) { job.get(:hr, "/wellness-service/wellness/dailyHeartRate?date=" + Clock.iso(d)); }
+
+    // The nights of the last 14 whose all-day heart rate gave no estimate, as [night, window start, window end]:
+    // a foreground-only key, which the service never loads. A night is tried for the window it had, so a
+    // window that arrives late or is corrected is read again, and one that is unchanged is not.
+    private function record() {
+        if (_tried == null) {
+            var kept = Store.get("pt");
+            _tried = kept instanceof Array ? kept : [];
+        }
+        return _tried;
+    }
+
+    private function wasTried(d, ws, we) {
+        var kept = record();
+        for (var i = 0; i < kept.size(); i++) {
+            if (kept[i][0] == d) { return kept[i][1] == ws && kept[i][2] == we; }
+        }
+        return false;
+    }
+
+    private function note(d, ws, we) {
+        var old = record();
+        var kept = [];
+        for (var i = 0; i < old.size(); i++) {
+            if (old[i][0] != d && old[i][0] > _last - PersonalForegroundReads.FILL_DAYS) { kept.add(old[i]); }
+        }
+        kept.add([d, ws, we]);
+        _tried = kept;
+        Store.put("pt", kept);
+    }
+
+    // Whether a reply is Garmin's final word on a date: too large for the watch, not a heart rate reply at
+    // all, or HTTP 400 or 404. Anything else, 401, 403, 429, 5xx and network errors included, may pass, and
+    // the job ends to be tried again on a later open.
+    function refused(code, body) {
+        if (code == 200) { return !(body instanceof Dictionary); }
+        return code == Communications.NETWORK_RESPONSE_TOO_LARGE || code == 400 || code == 404;
+    }
+
+    // Gives up on `date`: the nights whose windows touch it get no estimate and are tried for the window
+    // they have. Returns the last date of those nights, which the caller reads past.
+    function lose(date) {
+        _held = null;
+        _values = null;
+        var last = date;
+        for (var d = _first; d <= _last; d++) {
+            var s = span(d);
+            if (s != null && s[0] <= date && date <= s[1]) {
+                if (s[1] > last) { last = s[1]; }
+                var dd = Store.day(d);
+                note(d, dd["ws"], dd["we"]);
+            }
+        }
+        return last;
+    }
+
+    // The first and last local dates of night `d`'s window; null when the night has an estimate, no window
+    // of at most two dates, or a window it is tried for.
+    private function span(d) {
+        var dd = Store.day(d);
+        if (dd == null || dd["rh"] != null) { return null; }
+        var ws = dd["ws"];
+        var we = dd["we"];
+        if (!(ws instanceof Number && we instanceof Number && we > ws) || wasTried(d, ws, we)) { return null; }
+        var a = Clock.day(ws, _tz);
+        var b = Clock.day(we - 1, _tz);
+        return b - a <= 1 ? [a, b] : null;
+    }
+
+    // The next date to read, for the nights whose windows end on or after the date `next`: the oldest
+    // date one of them still needs, which is the one before `next` for a night split across it when
+    // the job has lost that date. Null when no night needs a read.
+    function wanted(next) {
+        var best = null;
+        for (var d = _first; d <= _last; d++) {
+            var s = span(d);
+            if (s == null || s[1] < next) { continue; }
+            var c = s[0] == _held ? s[1] : s[0];
+            if (best == null || c < best) { best = c; }
+        }
+        return best;
+    }
+
+    // Takes the reply for `date`; `taken` is called with [night, estimate] for each night that ends on it and
+    // has an estimate. A night with no estimate is left out and recorded as tried for its window. The
+    // estimates take a callback or two each (`work`), so that one reply is never a watchdog's worth of
+    // binning: a 24 h window of heart rate every two minutes is 1,440 readings and 700 windows to search.
+    function take(date, body, next, taken) {
+        var values = body["heartRateValues"];
+        if (!(values instanceof Array)) { values = []; }
+        var before = _held == date - 1 ? _values : null;
+        _held = date;
+        _values = values;
+        _found = [];
+        _todo = [];
+        for (var d = _first; d <= _last; d++) {
+            var s = span(d);
+            if (s == null || s[1] != date || s[1] < next) { continue; }
+            var night = values;
+            if (s[0] != date) {
+                night = before == null ? null : before.slice(null, null);
+                if (night != null) { night.addAll(values); }
+            }
+            var dd = Store.day(d);
+            // Only whole bins count, so the window is cut to them: its first bin rounded up, its last down.
+            var ws = dd["ws"];
+            var we = dd["we"];
+            if (night != null) { _todo.add([d, night, (ws + Overnight.BIN - 1) / Overnight.BIN * Overnight.BIN, we / Overnight.BIN * Overnight.BIN, ws, we]); }
+        }
+        _taken = taken;
+        _night = null;
+        if (_todo.size() == 0) { taken.invoke(_found); } else { later(method(:work)); }
+    }
+
+    // One step of the estimates: a few hundred readings binned, or a few dozen windows searched.
+    function work() as Void {
+        if (_night == null) {
+            if (_todo.size() == 0) {
+                var taken = _taken;
+                _taken = null;
+                taken.invoke(_found);
+                return;
+            }
+            _night = _todo[0];
+            _todo = _todo.slice(1, null);
+            _state = [new [Overnight.BINS]b, _night[3] / Overnight.BIN - 1, 0, 0, 0];
+            _at = 0;
+            _scan = null;
+        }
+        var values = _night[1];
+        var ws = _night[2];
+        var we = _night[3];
+        var last = we / Overnight.BIN - Overnight.SPAN;
+        if (_scan == null) {
+            Overnight.binValues(_state, values, ws, we, _at, _at + PAIRS);
+            _at += PAIRS;
+            // The windows are searched in parts.
+            if (_at >= values.size()) {
+                _scan = ws / Overnight.BIN;
+                _best = null;
+            }
+        } else if (_scan <= last) {
+            var to = _scan + WINDOWS - 1 < last ? _scan + WINDOWS - 1 : last;
+            var rh = Overnight.low(_state[0], _state[1], _scan * Overnight.BIN, (to + Overnight.SPAN) * Overnight.BIN);
+            if (rh != null && (_best == null || rh < _best)) { _best = rh; }
+            _scan = to + 1;
+        }
+        if (_scan != null && _scan > last) {
+            if (_best != null) { _found.add([_night[0], _best]); }
+            else { note(_night[0], _night[4], _night[5]); }
+            _night = null;
+        }
+        later(method(:work));
+    }
+
+    private function later(step) { _timer = PersonalForegroundReads.later(_timer, step); }
+
+    // Settles what a fill owes, a day to a timer step: Recovery of every day from the first night it filled
+    // to the last. The journal ("fillSettle", the first of those nights) stays until the last day is done, so
+    // a fill cut short is finished by a later open. False when nothing is owed.
+    function settle(now, done) {
+        var first = Store.get("fillSettle");
+        if (!(first instanceof Number)) { return false; }
+        Store.flush();
+        var floor = _last - Store.KEEP_DAYS + 1;
+        _now = now;
+        _done = done;
+        _day = first < floor ? floor : first;
+        later(method(:settleNext));
+        return true;
+    }
+
+    function settleNext() as Void {
+        if (_day <= _last) {
+            PersonalReads.settle(_day, true, true);
+            _day++;
+            later(method(:settleNext));
+            return;
+        }
+        Store.drop("fillSettle");
+        Connect.bump();
+        Snap.refresh(_now, false);
+        if (_done != null) { _done.invoke(); }
+    }
+}
+
+class PersonalFill extends PersonalReadJob {
+    private var _heart;
+    private var _date;
+    private var _status;
+
+    function initialize(now, r, done, own) {
+        PersonalReadJob.initialize(now, r, done, own);
+        _heart = PersonalForegroundReads.fillNights(now);
+    }
+
+    function next() {
+        if (!current()) { discard(); return; }
+        _date = _heart.wanted(0);
+        if (_date == null) { ended(200); }
+        else { _heart.request(self, _date); }
+    }
+
+    function received(kind, code, body) {
+        if (_heart.refused(code, body)) {
+            _heart.lose(_date);
+            next();
+            return;
+        }
+        if (code != 200) { ended(code); return; }
+        _heart.take(_date, body, 0, method(:taken));
+    }
+
+    function taken(found) as Void {
+        if (!current()) { discard(); return; }
+        for (var i = 0; i < found.size(); i++) { commit(found[i][0], found[i][1]); }
+        next();
+    }
+
+    // Owe the settlement of the night in the fill's own journal, never the service's, before writing its estimate.
+    private function commit(d, rh) {
+        var first = Store.get("fillSettle");
+        if (!(first instanceof Number) || d < first) { Store.put("fillSettle", d); }
+        var dd = Store.day(d);
+        dd["rh"] = rh;
+        Store.putDay(d, dd);
+    }
+
+    function ended(code) {
+        forget();
+        if (!current()) { discard(); return; }
+        _status = code;
+        if (!_heart.settle(_now, method(:settled))) { completed(); }
+    }
+
+    function settled() as Void {
+        if (!current()) { discard(); return; }
+        completed();
+    }
+
+    function discard() {
+        PersonalForegroundReads.unwatchExpiry(self);
+        PersonalReadJob.discard();
+    }
+
+    function abandoned(done) { done.invoke(null); }
+
+    private function completed() {
+        var done = finish();
+        if (done != null) { done.invoke(_status); }
+    }
+}

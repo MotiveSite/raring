@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Regenerate the 260px watch-face bitmap font set. Run in nix develop .#watch.
+
+Each pixel's coverage is the share of its 8x8 supersamples that are ink,
+aligned to the integer baseline/pen. The fonts compile anti-aliased: the
+fenix's 64-colour panel blends their edges to its two greys.
+Unlike the design's Chromium SVG renderer, Pillow uses FreeType; compare against
+Chromium when updating either the source fonts or Pillow.
+
+A rotated font turns each glyph a quarter turn anticlockwise so the face can
+set a line reading upwards, one character per drawText, with the letters'
+tops to the left (baseline at x + ascent). Connect IQ clips a glyph to its
+xadvance, so a rotated glyph's xadvance is the line height, across the line;
+its advance along the line is its upright twin's (the same source and size)
+xadvance. A glyph drawn at (x, y) has its advance cell from y + LEAD, its
+line box from x across.
+"""
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = ROOT / 'watch/raring-face/font-sources'
+DEST = ROOT / 'watch/raring-face/resources/fonts'
+SCALE = 8
+# A rotated glyph's side bearing can run a pixel past its advance cell.
+LEAD = 2
+DIGITS = '0123456789'
+ASCII = ''.join(chr(c) for c in range(32, 127)) + '°·–'
+FONTS = {
+    'col_num': ('LeagueGothic-Regular.ttf', 108, DIGITS),
+    'col_exn': ('BarlowCondensed-Black.ttf', 30, DIGITS + '-'),
+    'col_rec': ('BarlowCondensed-Black.ttf', 40, DIGITS + '-'),
+    'col_val': ('BarlowCondensed-Bold.ttf', 24, ASCII),
+    'col_tag': ('BarlowCondensed-Bold.ttf', 22, DIGITS + '-'),
+    'col_word': ('BarlowCondensed-Bold.ttf', 16, ' ABCDEFGHIJKLMNOPQRSTUVWXYZ' + DIGITS + '-·°'),
+    'col_date': ('BarlowCondensed-Bold.ttf', 24, ' ABCDEFGHIJKLMNOPQRSTUVWXYZ' + DIGITS, True),
+}
+
+
+def glyph(font, char, baseline):
+    # Padding accommodates negative left bearings and antialiasing outside ink.
+    pad = 12 * SCALE
+    size = font.size * 2 + 24 * SCALE
+    im = Image.new('L', (size, size), 0)
+    ImageDraw.Draw(im).text((pad, pad + baseline * SCALE), char, font=font,
+                            anchor='ls', fill=255, stroke_width=0)
+    ink = im.point(lambda p: 255 if p >= 128 else 0)
+    bbox = ink.getbbox()
+    advance = round(font.getlength(char) / SCALE)
+    if bbox is None:
+        return None, 0, 0, max(1, advance)
+    x0 = (bbox[0] // SCALE) * SCALE
+    y0 = (bbox[1] // SCALE) * SCALE
+    x1 = ((bbox[2] + SCALE - 1) // SCALE) * SCALE
+    y1 = ((bbox[3] + SCALE - 1) // SCALE) * SCALE
+    samples = ink.crop((x0, y0, x1, y1))
+    small = samples.resize(((x1 - x0) // SCALE, (y1 - y0) // SCALE), Image.Resampling.BOX)
+    return small, x0 // SCALE - 12, y0 // SCALE - 12, max(1, advance)
+
+
+def rotate(bitmap, ox, oy, adv):
+    """A glyph's bitmap and offsets after a quarter turn anticlockwise (see the docstring)."""
+    if bitmap is None:
+        return None, 0, 0
+    w, h = bitmap.size
+    return bitmap.transpose(Image.Transpose.ROTATE_90), oy, LEAD + adv - ox - w
+
+
+def convert(name, source, size, charset, rotated=False):
+    font = ImageFont.truetype(SOURCES / source, size * SCALE)
+    ascent, descent = font.getmetrics()
+    base = round(ascent / SCALE)
+    line_height = round((ascent + descent) / SCALE)
+    chars = []
+    x = y = 1
+    row_height = 0
+    for ch in charset:
+        bitmap, ox, oy, adv = glyph(font, ch, base)
+        if rotated:
+            bitmap, ox, oy = rotate(bitmap, ox, oy, adv)
+            adv = line_height
+        w, h = bitmap.size if bitmap else (0, 0)
+        if x + w + 1 > 1024:
+            x, y = 1, y + row_height + 1
+            row_height = 0
+        chars.append((ch, bitmap, x, y, w, h, ox, oy, adv))
+        x += w + 1
+        row_height = max(row_height, h)
+    height = y + row_height + 1
+    assert height <= 1024, (name, height)
+    # The resource compiler reads coverage from each pixel's brightness and
+    # ignores alpha, so glyphs are grey levels on opaque black.
+    atlas = Image.new('L', (1024, height), 0)
+    lines = [f'info face="{name}" size={size} bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=0,0',
+             f'common lineHeight={line_height} base={base} scaleW=1024 scaleH={height} pages=1 packed=0',
+             f'page id=0 file="{name}.png"', f'chars count={len(chars)}']
+    for ch, bitmap, gx, gy, w, h, ox, oy, adv in chars:
+        if bitmap:
+            atlas.paste(bitmap, (gx, gy))
+        lines.append(f'char id={ord(ch)} x={gx} y={gy} width={w} height={h} xoffset={ox} yoffset={oy} xadvance={adv} page=0 chnl=15')
+    atlas.save(DEST / (name + '.png'), optimize=True)
+    (DEST / (name + '.fnt')).write_text('\n'.join(lines) + '\n')
+    print(f'{name}: {len(chars)} glyphs, {atlas.width}x{atlas.height}, {(DEST / (name + ".png")).stat().st_size} bytes')
+
+
+def main():
+    DEST.mkdir(parents=True, exist_ok=True)
+    for name, spec in FONTS.items():
+        convert(name, *spec)
+    (DEST / 'fonts.xml').write_text('<resources>\n' + ''.join(
+        f'    <font id="{name}" filename="{name}.fnt" antialias="true"/>\n'
+        # Keep study-only conversions reproducible without bundling unused fonts.
+        for name in FONTS if name != 'col_tag') + '</resources>\n')
+
+
+if __name__ == '__main__':
+    main()

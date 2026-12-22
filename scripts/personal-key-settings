@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Write the Garmin key as a Connect IQ settings file for a sideloaded watch.
+
+    scripts/personal-key-settings OUTPUT.SET
+
+Raring's one settings property holds the key. Garmin Connect shows no settings
+for a sideloaded app, so this writes the same value in the format Connect IQ
+SDK 9.3.0 uses for a settings file. Copy the file to
+GARMIN/APPS/SETTINGS/RARING-APP.SET on the watch.
+
+The key is read without echo, or from the first line of stdin when stdin is not
+a terminal. A terminal that cannot hide what is typed is refused, never echoed.
+Neither the key nor the file's contents are ever printed.
+"""
+
+import argparse
+import getpass
+import os
+from pathlib import Path
+import re
+import sys
+import warnings
+
+PROPERTY = 'personalKeySubmission'
+# The app treats a value of this many characters or more as possibly cut off by
+# the property's maxLength, so the usable total is one less.
+FIELD_LIMIT = 265
+MAGIC = bytes.fromhex('abcdabcd')
+END = bytes.fromhex('da7ada7a')
+
+
+def serialize(value):
+    """The SDK 9.3.0 settings file holding PROPERTY = value. It checks nothing."""
+    name = (PROPERTY + '\0').encode()
+    text = (value + '\0').encode()
+    props = len(name).to_bytes(2, 'big') + name + len(text).to_bytes(2, 'big') + text
+    # One entry mapping property 0 to the offset of its value within the records.
+    footer = (b'\x0b' + (1).to_bytes(4, 'big') + b'\x03' + (0).to_bytes(4, 'big') +
+              b'\x03' + (2 + len(name)).to_bytes(4, 'big'))
+    return MAGIC + len(props).to_bytes(4, 'big') + props + END + len(footer).to_bytes(4, 'big') + footer
+
+
+def submission(key):
+    """The key, or None with a reason that never quotes it."""
+    if not key:
+        return None, 'the key is empty'
+    if not re.fullmatch(r'[\x21-\x7e]+', key):
+        return None, 'the key has a space or a character that is not plain ASCII'
+    if len(key) >= FIELD_LIMIT:
+        return None, f'the key must be under {FIELD_LIMIT} characters'
+    return key, None
+
+
+def check_output(path):
+    """Refuse an unusable output path before anything is typed."""
+    if os.path.lexists(path):
+        raise SystemExit(f'{path} already exists; delete it first')
+    parent = path.parent
+    if not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+        raise SystemExit(f'{parent} is not a folder you can write to; create it first')
+
+
+def write_private(path, data):
+    """Create path with mode 0600 from the start, and never replace a file."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise SystemExit(f'{path} already exists; delete it first') from None
+    except OSError as error:
+        raise SystemExit(f'cannot write {path}: {error.strerror}') from None
+    try:
+        with os.fdopen(fd, 'wb') as file:
+            file.write(data)
+    except BaseException:
+        Path(path).unlink(missing_ok=True)
+        raise
+
+
+def hidden_key():
+    """The key typed without echo. getpass falls back to echoing it, with a warning, when it can't
+    control the terminal; that is an error here, raised before anything is read."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', getpass.GetPassWarning)
+        try:
+            return getpass.getpass('Garmin key (typing is hidden): ')
+        except getpass.GetPassWarning:
+            raise SystemExit('Nothing written: this terminal cannot hide what you type. '
+                             'Run the script in a normal terminal window.') from None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    check_output(args.output)
+    # Bytes that aren't text become a character the key check refuses.
+    sys.stdin.reconfigure(errors='replace')
+    if sys.stdin.isatty():
+        key = hidden_key()
+    else:
+        key = sys.stdin.readline()
+    value, problem = submission(key.strip())
+    if value is None:
+        raise SystemExit(f'Nothing written: {problem}.')
+    write_private(args.output, serialize(value))
+    print(f'Wrote {args.output}. Copy it to GARMIN/APPS/SETTINGS/RARING-APP.SET on the watch, '
+          'then delete it from this computer.')
+
+
+if __name__ == '__main__':
+    main()

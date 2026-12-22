@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Wait for a step started with scripts/bg, returning as soon as it ends.
+#
+#   scripts/await <name> [max_s]
+#
+# Blocks until the step ends; give the tool call a timeout long enough for it.
+# Then it prints the exit code, the failure lines of known runners (cargo,
+# nextest, vitest, svelte-check, run-ui, scripts/checks) and the log's last
+# lines, and exits with the step's code. With max_s it gives up after that
+# long, prints "still running" with the latest progress line and exits 75. Its
+# own waiter dies with it, whatever ends the wait.
+set -uo pipefail
+name=${1:?usage: scripts/await <name> [max_s]}; max=${2:-0}
+root=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel); dir="$root/.data/bg"; log="$dir/$name.log"
+[ -e "$dir/$name.start" ] || { echo "no step '$name' in $dir (start it with scripts/bg $name -- <cmd>)" >&2; exit 2; }
+for _ in $(seq 50); do [ -s "$dir/$name.pid" ] && break; sleep 0.1; done # no-sleeps: poll for the detached job PID, at most 50 tries
+pid=$(cat "$dir/$name.pid" 2>/dev/null)
+start=$(cat "$dir/$name.start")
+
+# The step's process, not a later one that reused its pid: the kernel's start
+# ticks for the pid (field 22 of /proc/<pid>/stat) must be the ones the runner
+# wrote to .ticks. Ticks, not a wall time: btime moves with the wall clock, so an
+# NTP step between the start and this wait moved a live pid's start time out of
+# a window around .start (a build host, 2026-11-08: -15.5 s at 03:27, +15.5 s back at
+# 04:35, and this check called two live steps dead).
+ours() {
+  [ -n "$pid" ] || return 1
+  local stat; stat=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+  local ticks; ticks=$(awk '{print $20}' <<<"${stat##*) }")
+  local want
+  if want=$(cat "$dir/$name.ticks" 2>/dev/null) && [ -n "$want" ]; then
+    [ "$ticks" = "$want" ]; return
+  fi
+  # A step started before .ticks existed: the old window, which a clock step
+  # can defeat.
+  local t=$(( $(awk '/^btime/{print $2}' /proc/stat) + ticks / $(getconf CLK_TCK) ))
+  [ "$t" -ge $(( start - 1 )) ] && [ "$t" -le $(( start + 10 )) ]
+}
+
+# tail --pid checks the process every half second and returns when it exits. It
+# is this shell's own child, recorded and stopped however this wait ends: a
+# `timeout 0` is no limit at all, so a waiter whose own max_s never fires (or
+# whose caller is killed) would otherwise leave a tail watching a step forever
+# (2026-11-17: two orphans from an await the caller timed out).
+waiter=''
+stop_waiter() { [ -n "$waiter" ] && kill -TERM "$waiter" 2>/dev/null; waiter=''; }
+trap 'stop_waiter; exit 130' INT
+trap 'stop_waiter; exit 143' TERM
+trap 'stop_waiter; exit 129' HUP
+trap 'stop_waiter' EXIT
+if [ ! -e "$dir/$name.rc" ] && ours; then
+  if [ "$max" = 0 ]; then
+    tail --pid="$pid" -s 0.5 -f /dev/null &   # no max_s: the step's own end is the limit
+  else
+    timeout "$max" tail --pid="$pid" -s 0.5 -f /dev/null &
+  fi
+  waiter=$!
+  # wait returns early on a trapped signal, so keep waiting; a second wait is
+  # not another waiter.
+  while :; do
+    wait "$waiter" 2>/dev/null
+    kill -0 "$waiter" 2>/dev/null || break
+  done
+  stop_waiter
+fi
+elapsed=$(( $(date +%s) - start ))
+
+clean() { tr '\r' '\n' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g'; }
+
+if [ ! -e "$dir/$name.rc" ]; then
+  if ours; then
+    progress=$(tail -c 8192 "$log" | clean | grep -v '^[[:space:]]*$' | tail -1)
+    echo "$name: still running, ${elapsed}s elapsed: ${progress:-<no output yet>}"
+    echo "($root/scripts/await $name again; log $log)"
+    exit 75
+  fi
+  echo "$name: died without an exit code after ${elapsed}s (killed?)"
+  tail -n 20 "$log" | clean
+  exit 125
+fi
+
+rc=$(cat "$dir/$name.rc")
+if [ "$rc" = 0 ]; then
+  echo "$name: ok after ${elapsed}s"
+  tail -n 8 "$log" | clean | grep -v '^\[bg\]'
+  exit 0
+fi
+echo "$name: FAILED (exit $rc) after ${elapsed}s; log $log"
+fails=$(clean < "$log" | grep -E \
+  -e '^error(\[E[0-9]+\])?:' -e '^[[:space:]]+--> ' \
+  -e '^[[:space:]]+(FAIL|TIMEOUT|SIGSEGV|SIGABRT|LEAK) \[' -e '^error: test run failed' \
+  -e '(^| )FAIL ' -e 'Test Files .* failed' -e '^[[:space:]]+Tests .* failed' \
+  -e 'svelte-check found [0-9]+ error' -e '^Error:' -e '^/.*:[0-9]+:[0-9]+$' \
+  -e '^FAILED:' -e '^  (FAIL|TIMEOUT) ' -e 'error during build' -e 'leaks found' \
+  -e '^\[checks\] .*(FAIL|SKIP)' -e '^SKIPPED ' \
+  | awk '!seen[$0]++' | head -40)
+[ -n "$fails" ] && printf -- '--- failures\n%s\n' "$fails"
+echo "--- last lines"
+tail -n 15 "$log" | clean
+exit "$rc"

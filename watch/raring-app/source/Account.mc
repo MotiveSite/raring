@@ -1,0 +1,257 @@
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+module PersonalAppHost {
+    // In the morning, until last night's HRV arrives from Garmin.
+    const WAITING = "Waiting for Garmin";
+    // While the app is open, a first read that could not start or stopped early tries again this often.
+    const AGAIN = 30;
+    var flow;
+    var actions;
+    // Where the next try is scheduled, for tests: an object with invoke(callback). Null means a timer.
+    var retryPace = null;
+    var _retry = null;
+    var _opened = false;
+    var _showLaunchResult = false;
+
+    function port() { return new PersonalAppPort(); }
+
+    function enter() {
+        _opened = false;
+        actions = new PersonalAccountActions();
+        flow = new KeyFlow(port());
+        flow.accepted = new Lang.Method(PersonalAppHost, :saved);
+        clearPriorStop();
+        flow.enter();
+        _showLaunchResult = flow.state != :idle;
+    }
+
+    // A save can arrive on any screen; its result shows on the account screen.
+    function settingsChanged() {
+        if (flow == null) { return; }
+        var before = flow.state;
+        flow.consume();
+        if (flow.state != before && !(WatchUi.getCurrentView()[0] instanceof KeyView)) { openAccount(); }
+    }
+    function exit() {
+        if (_retry != null) { _retry.stop(); }
+        if (flow != null) { flow.exit(); }
+    }
+    function openAccount() { return KeyView.open(flow, actions); }
+
+    function clearPriorStop() {
+        var record = PersonalReads.record();
+        if (record == null) { return; }
+        var stopped = Store.get(PersonalReads.STOPPED);
+        if (stopped != null && stopped != record["revision"]) { Store.drop(PersonalReads.STOPPED); }
+    }
+
+    function saved() as Void {
+        clearPriorStop();
+        if (_opened && PersonalForegroundReads.historyDue(Nav.now())) {
+            flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening));
+        }
+        Menu.refresh();
+    }
+
+    function connection() {
+        return PersonalReads.record() == null ? :unconnected : PersonalReads.stopped() ? :stopped : :connected;
+    }
+
+    function status(now) {
+        var state = connection();
+        if (state == :stopped) { return "Sync stopped"; }
+        if (state == :unconnected) { return "Connect Garmin"; }
+        if (Store.get(PersonalReads.CURSOR) instanceof Dictionary) { return "Reading your nights"; }
+        var tz = Clock.offset(now);
+        if (Connect.hasHrv(Store.day(Clock.day(now, tz))) || Clock.secondOf(now, tz) < Connect.MORNING) { return null; }
+        return WAITING;
+    }
+
+    function opening(now) {
+        if (_opened) { return; }
+        _opened = true;
+        if (_showLaunchResult) {
+            _showLaunchResult = false;
+            var view = WatchUi.getCurrentView()[0];
+            if (view instanceof PageView && view.id == :dashboard) { openAccount(); }
+        }
+        // A fill that was cut short still owes Recovery its settlement, whether or not a request is due.
+        if (!PersonalForegroundReads.fillNights(now).settle(now, new Lang.Method(PersonalAppHost, :startReads))) { startReads(); }
+    }
+
+    function startReads() as Void {
+        var now = Nav.now();
+        var due = PersonalForegroundReads.historyDue(now) || PersonalReads.due(now, true) != null ||
+            (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
+        if (due && !flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening))) { continueOpening(); }
+    }
+
+    // Takes up the first read again once the gate may let it through.
+    function resumeSoon() {
+        if (retryPace != null) {
+            retryPace.invoke(new Lang.Method(PersonalAppHost, :resume));
+            return;
+        }
+        if (_retry == null) { _retry = new Timer.Timer(); }
+        _retry.start(new Lang.Method(PersonalAppHost, :resume), AGAIN * 1000, false);
+    }
+
+    function resume() as Void {
+        var now = Nav.now();
+        if (PersonalForegroundReads.historyDue(now) && Clock.secondOf(now, Clock.offset(now)) >= Connect.MORNING) {
+            actions.resume(now);
+        }
+    }
+
+    function continueOpening() as Void {
+        var now = Nav.now();
+        if (Clock.secondOf(now, Clock.offset(now)) < Connect.MORNING) { return; }
+        if (PersonalForegroundReads.historyDue(now)) {
+            actions.resume(now);
+        } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)) &&
+                !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
+            PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
+        }
+    }
+
+    function openingDone(code, nights) as Void {
+        // The reader only invokes this callback for its current lease.
+        Connect.free();
+        Menu.refresh();
+    }
+
+    function weeklyDone(code) as Void { Menu.refresh(); }
+    function fillDone(code) as Void { Menu.refresh(); }
+}
+
+class PersonalAppPort extends KeyStorage {
+    function initialize() { KeyStorage.initialize(); }
+
+    function commitAccepted(record) {
+        var prior = KeyStorage.readAccepted();
+        try {
+            if (KeyStorage.commitAccepted(record)) { return true; }
+        } catch (e instanceof Lang.Exception) { }
+        if (prior == null) { Store.drop(KeyStorage.ACCEPTED); }
+        else { KeyStorage.writeAccepted(prior); }
+        return false;
+    }
+
+    function requestPhone() {
+        Communications.openWebPage(KeyFlow.KEY_PAGE, null, null);
+    }
+}
+
+class PersonalAccountActions {
+    private var _history = :idle;
+    private var _freshRevision = null;
+    // How many times a read that stopped early may start again by itself before the person is asked.
+    const AUTO = 3;
+    private var _auto = AUTO;
+    private var _again = false;
+
+    function connection() {
+        var record = PersonalReads.record();
+        var state = PersonalAppHost.connection();
+        if (_freshRevision != null && (state != :connected || _freshRevision != record["revision"])) {
+            _freshRevision = null;
+        }
+        return state;
+    }
+
+    function history(now, again) {
+        if (_history == :reading || connection() != :connected) { return false; }
+        var previous = _history;
+        _history = :reading;
+        _again = false;
+        if (PersonalForegroundReads.history(now, method(:completed), method(:progress), false, true, again || _freshRevision != null)) {
+            _freshRevision = null;
+            return true;
+        }
+        _history = previous;
+        return false;
+    }
+
+    // Starts the first read, or takes it up where it stopped. When the gate is closed (a job that was cut off
+    // still holds it for two minutes) it tries again shortly instead of waiting for the next open.
+    function resume(now) {
+        if (_history == :reading || history(now, false)) { return; }
+        if (connection() != :connected || !PersonalForegroundReads.historyDue(now)) { return; }
+        _history = Connect.backedOff(now) ? :throttled : :pending;
+        // A failure on screen gives way to the account's choices.
+        WatchUi.requestUpdate();
+        PersonalAppHost.resumeSoon();
+    }
+
+    function progress(nights) as Void { WatchUi.requestUpdate(); }
+
+    function completed(code, nights) as Void {
+        _history = code == 200 ? :done : code == 429 ? :throttled : :failed;
+        if (code == 200) {
+            _auto = AUTO;
+        } else if (_auto > 0 && PersonalForegroundReads.historyDue(Nav.now())) {
+            _auto--;
+            _again = true;
+            PersonalAppHost.resumeSoon();
+        }
+        Menu.refresh();
+    }
+
+    // Waiting for the gate to start again (:pending) keeps the account's choices on screen.
+    function historyVisible() { return _history == :reading || _history == :done || historyRetry(); }
+    function historyDone() { return _history == :done; }
+    function historyRetry() { return _history == :failed || _history == :throttled || _history == :wait; }
+
+    function dismissHistory() {
+        if (!historyRetry() && _history != :done) { return false; }
+        _freshRevision = null;
+        _history = :idle;
+        return true;
+    }
+
+    function historyStatus() {
+        if (_history == :throttled) { return ["Garmin asked to wait", "Your saved data is safe."]; }
+        if (_history == :wait) { return ["Garmin is busy", "Your saved data is safe."]; }
+        if (_history == :failed) { return ["Couldn't read your nights", _again ? "Trying again shortly." : "Your saved data is safe."]; }
+        if (_history == :done) { return done(); }
+        var stage = PersonalForegroundReads.stage;
+        if (stage == null || stage[0] == 0) {
+            return ["Reading your nights", stage != null && stage[1] > 0 ? stage[1] + " of " + stage[2] + " days" : "One moment."];
+        }
+        if (stage[0] == 1) { return ["Reading your nights", "Adding HRV."]; }
+        if (stage[0] == 2) { return ["Reading heart rate", "Day " + (stage[1] < stage[2] ? stage[1] + 1 : stage[2]) + " of " + stage[2] + "."]; }
+        if (stage[0] == 5) { return ["Finishing up", "Working out Recovery."]; }
+        return ["Reading your fitness", "Nearly there."];
+    }
+
+    // The finished import: every day Garmin answered for, those without sleep named without alarm, and when it ended.
+    private function done() {
+        var read = Store.get(PersonalReads.IMPORTED);
+        var days = read instanceof Dictionary && read["days"] instanceof Number ? read["days"] : 0;
+        var empty = read instanceof Dictionary && read["nights"] instanceof Number ? days - read["nights"] : 0;
+        var out = [days > 1 ? "All " + days + " days read" : "Up to date"];
+        if (empty > 0) { out.add(empty + " without sleep"); }
+        var z = Store.get("gz");
+        var t = Nav.now();
+        if (z instanceof Array && z[0] == Clock.day(t, Clock.offset(t))) { out.add("Last " + Clock.hhmm(z[1])); }
+        return out;
+    }
+
+    function readAgain() { requestHistory(Nav.now(), true); }
+
+    function retryHistory() {
+        var now = Nav.now();
+        requestHistory(now, !PersonalForegroundReads.historyDue(now));
+    }
+
+    private function requestHistory(now, again) {
+        if (connection() != :connected || _history == :reading) { return; }
+        if (!history(now, again)) {
+            if (again) { _freshRevision = PersonalReads.record()["revision"]; }
+            _history = Connect.backedOff(now) ? :throttled : :wait;
+        }
+    }
+}

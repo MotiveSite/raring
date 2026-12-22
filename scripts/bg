@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Start a long step detached, so a tool call can return while it runs; wait on
+# it with scripts/await.
+#
+#   scripts/bg <name> -- <cmd...>   start it in its own session
+#   scripts/bg --stop <name>        kill its process group
+#   scripts/bg --list               every step in this checkout and its state
+#
+# Files go to .data/bg/<name>.{log,pid,start,ticks,rc} in the checkout holding
+# this script, not the caller's, so a step run in another repo leaves nothing there;
+# the step itself runs in the caller's directory. It gets no stdin and none of
+# the caller's other descriptors: an inherited pipe would hold the caller's tool
+# call open, and an inherited flock fd would hold a heavy slot. Closing that fd
+# also ends the caller's slot for the step, so the step drops the slot's
+# environment too: scripts/heavy and test:ui inside it then queue for a slot of
+# their own, which lives exactly as long as the work, instead of running on a
+# slot nobody holds. Detached heavy work is `scripts/bg <name> -- scripts/heavy
+# <cmd...>` (or a script that takes its own slot, such as scripts/checks).
+set -euo pipefail
+root=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+dir="$root/.data/bg"; mkdir -p "$dir"
+
+# alive <name>: its step is still running. The pid must be the process the
+# runner recorded, not a later one that reused its pid: the kernel's own start
+# ticks for it (field 22 of /proc/<pid>/stat) must be the ones .ticks holds.
+# Ticks, not a wall time: btime in /proc/stat moves with the wall clock, so an
+# NTP step between the start and this check moved a live pid's start time out of
+# a window around .start (a build host, 2026-11-08: -15.5 s at 03:27, +15.5 s back at
+# 04:35, and scripts/await called two live steps dead).
+alive() {
+  local pid stat ticks want; pid=$(cat "$dir/$1.pid" 2>/dev/null) && [ -n "$pid" ] || return 1
+  stat=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+  ticks=$(awk '{print $20}' <<<"${stat##*) }")
+  if want=$(cat "$dir/$1.ticks" 2>/dev/null) && [ -n "$want" ]; then
+    [ "$ticks" = "$want" ]; return
+  fi
+  # A step started before .ticks existed: the old window, which a clock step
+  # can defeat.
+  local t=$(( $(awk '/^btime/{print $2}' /proc/stat) + ticks / $(getconf CLK_TCK) ))
+  local start; start=$(cat "$dir/$1.start" 2>/dev/null) || return 1
+  [ "$t" -ge $(( start - 1 )) ] && [ "$t" -le $(( start + 10 )) ]
+}
+
+case "${1:-}" in
+  --list)
+    for p in "$dir"/*.pid; do
+      [ -e "$p" ] || continue
+      n=$(basename "$p" .pid)
+      if [ -e "$dir/$n.rc" ]; then s="rc=$(cat "$dir/$n.rc")"
+      elif alive "$n"; then s="running $(( $(date +%s) - $(cat "$dir/$n.start") ))s"
+      else s="died (no rc)"; fi
+      printf '%-20s %s\n' "$n" "$s"
+    done
+    exit 0;;
+  --stop)
+    n=${2:?usage: scripts/bg --stop <name>}
+    [ -e "$dir/$n.rc" ] && { echo "$n already ended (rc=$(cat "$dir/$n.rc"))"; exit 0; }
+    alive "$n" || { echo "$n is not running"; exit 0; }
+    # The step leads its own process group (setsid), so this reaches only it.
+    pid=$(cat "$dir/$n.pid"); kill -TERM -- "-$pid" && echo "stopped $n (pgid $pid)"
+    exit 0;;
+esac
+
+name=${1:?usage: scripts/bg <name> -- <cmd...>}; shift
+[ "${1:-}" = -- ] && shift
+[ $# -gt 0 ] || { echo "usage: scripts/bg <name> -- <cmd...>" >&2; exit 2; }
+case "$name" in */*|.*) echo "bad name: $name" >&2; exit 2;; esac
+if [ ! -e "$dir/$name.rc" ] && alive "$name"; then
+  echo "$name is still running (pid $(cat "$dir/$name.pid")); scripts/await $name, or pick another name" >&2
+  exit 2
+fi
+rm -f "$dir/$name".{log,pid,start,ticks,ticks.tmp,rc,rc.tmp}
+date +%s > "$dir/$name.start"
+
+# The runner closes every inherited descriptor above 2, runs the step and
+# writes its exit code last (rename, so await never reads a partial file). It
+# records its own start ticks before its pid, so whoever reads the pid can tell
+# this process from a later one on the same pid without converting ticks to a
+# wall time.
+runner='
+  for fd in /proc/$$/fd/*; do fd=${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-"; done
+  stat=$(cat /proc/$$/stat); ticks=$(awk "{print \$20}" <<<"${stat##*) }")
+  echo "$ticks" > "$BG_DIR/$BG_NAME.ticks.tmp" && mv "$BG_DIR/$BG_NAME.ticks.tmp" "$BG_DIR/$BG_NAME.ticks"
+  echo $$ > "$BG_DIR/$BG_NAME.pid.tmp" && mv "$BG_DIR/$BG_NAME.pid.tmp" "$BG_DIR/$BG_NAME.pid"
+  echo "[bg] $BG_NAME: $(date "+%F %T") in $PWD: $*"
+  "$@"; rc=$?
+  echo "[bg] $BG_NAME: exit $rc after $(( $(date +%s) - $(cat "$BG_DIR/$BG_NAME.start") ))s"
+  echo $rc > "$BG_DIR/$BG_NAME.rc.tmp" && mv "$BG_DIR/$BG_NAME.rc.tmp" "$BG_DIR/$BG_NAME.rc"
+'
+# The runner goes in a systemd user scope of its own when the host has one, so
+# the step lives outside the caller's cgroup: a restart of the agent's service
+# can leave the detached step to write its exit code for await. A scope keeps the
+# caller's environment and directory; without one the runner is a plain session.
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+scope=()
+if [ -z "${BG_NO_SCOPE:-}" ] && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && command -v systemd-run >/dev/null; then
+  scope=(systemd-run --user --scope --quiet --collect --expand-environment=no --unit "bg-$(basename "$root")-$name-$(date +%s%N)")
+fi
+env -u RARING_HEAVY_SLOT -u RARING_HEAVY_EXCLUSIVE -u HEAVY_SLOTS_HELD -u HEAVY_SLOT_IDS \
+  BG_DIR=$dir BG_NAME=$name setsid -f "${scope[@]}" bash -c "$runner" bg-runner "$@" \
+  < /dev/null > "$dir/$name.log" 2>&1
+for _ in $(seq 50); do [ -s "$dir/$name.pid" ] && break; sleep 0.1; done # no-sleeps: poll for the detached job PID, at most 50 tries
+echo "started $name (pid $(cat "$dir/$name.pid" 2>/dev/null || echo '?')); log $dir/$name.log; $root/scripts/await $name"

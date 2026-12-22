@@ -1,0 +1,10 @@
+<strings>
+    <string id="AppName">Raring</string>
+    <string id="PersonalKeyField">Garmin Personal API key</string>
+    <string id="Recovery">Raring Recovery</string>
+    <string id="Exertion">Raring Exertion</string>
+    <string id="Sleep">Raring Sleep</string>
+    <string id="RecShort">REC</string>
+    <string id="ExeShort">EXE</string>
+    <string id="SleepShort">SLP</string>
+</strings>

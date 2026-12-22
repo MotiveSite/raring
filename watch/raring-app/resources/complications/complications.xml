@@ -1,0 +1,5 @@
+<complications>
+    <complication id="0" access="protected" longLabel="@Strings.Recovery" shortLabel="@Strings.RecShort" icon="@Drawables.ComplicationIcon"><faceIt defaultText="@Strings.Recovery"/></complication>
+    <complication id="1" access="protected" longLabel="@Strings.Exertion" shortLabel="@Strings.ExeShort" icon="@Drawables.ComplicationIcon"><faceIt defaultText="@Strings.Exertion"/></complication>
+    <complication id="2" access="protected" longLabel="@Strings.Sleep" shortLabel="@Strings.SleepShort" icon="@Drawables.ComplicationIcon"><faceIt defaultText="@Strings.Sleep"/></complication>
+</complications>

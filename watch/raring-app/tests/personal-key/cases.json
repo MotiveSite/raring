@@ -1,0 +1,181 @@
+{
+  "validation": [
+    {
+      "name": "open-save",
+      "phases": [
+        {"phase": "open-save", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "same-key-open",
+      "phases": [
+        {"phase": "same-key-open", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "closed-save-and-replay",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "closed-save", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]},
+        {"phase": "replay-same", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 0, "posts": [], "restore": true}
+      ]
+    },
+    {
+      "name": "exact-length",
+      "phases": [
+        {"phase": "boundary-save", "stop": "exit", "settings": "empty", "accepted": "boundaryKey", "logicalPosts": 1, "posts": [{"key": "boundaryKey", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "invalid-values",
+      "phases": [
+        {"phase": "invalid-values", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "clear-write-fails",
+      "phases": [
+        {"phase": "clear-write-fails", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "second-save-during-clear",
+      "phases": [
+        {"phase": "second-save-during-clear", "stop": "exit", "settings": "empty", "accepted": "additionalKey", "logicalPosts": 1, "posts": [{"key": "additionalKey", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "cancel-during-clear",
+      "phases": [
+        {"phase": "cancel-during-clear", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "closed-cancel-opening",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "closed-cancel-opening", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "save-during-check",
+      "phases": [
+        {"phase": "save-during-check", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "save-during-timeout",
+      "phases": [
+        {"phase": "save-during-timeout", "stop": "exit", "settings": "empty", "accepted": "additionalKey", "logicalPosts": 2, "posts": []}
+      ]
+    },
+    {
+      "name": "cancel-during-timeout",
+      "phases": [
+        {"phase": "cancel-during-timeout", "stop": "exit", "settings": "empty", "accepted": "additionalKey", "logicalPosts": 2, "posts": []}
+      ]
+    },
+    {
+      "name": "cancelled-reply",
+      "phases": [
+        {"phase": "cancelled-reply", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "restarted-reply",
+      "phases": [
+        {"phase": "restarted-reply", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "revision-before-reply",
+      "phases": [
+        {"phase": "revision-before-reply", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "late-after-timeout",
+      "phases": [
+        {"phase": "late-after-timeout", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "late-after-new-job",
+      "phases": [
+        {"phase": "late-after-new-job", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": []}
+      ]
+    },
+    {
+      "name": "busy-held",
+      "phases": [
+        {"phase": "busy-held", "stop": "exit", "settings": "empty", "accepted": "none", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "busy-gap",
+      "phases": [
+        {"phase": "busy-gap", "stop": "exit", "settings": "empty", "accepted": "none", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "response-results",
+      "phases": [
+        {"phase": "response-results", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 7, "posts": [{"key": "candidate", "reply": "malformed"}, {"key": "candidate", "reply": "forbidden"}, {"key": "candidate", "reply": "rejected"}, {"key": "candidate", "reply": "server-error"}, {"key": "candidate", "reply": "throttled"}]}
+      ]
+    },
+    {
+      "name": "commit-write-fails",
+      "phases": [
+        {"phase": "commit-write-fails", "stop": "exit", "settings": "empty", "accepted": "oldKey", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "restart-before-check",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "interrupt-before-consume", "stop": "kill", "settings": "residue", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "closed-save", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "lifecycle-keeps-save",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "passive-lifecycle", "stop": "exit", "settings": "residue", "accepted": "oldKey", "logicalPosts": 0, "posts": [], "lifecycle": ["service-start", "service-stop", "glance-start", "glance-stop"]},
+        {"phase": "resume-after-lifecycle", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "restart-after-clear",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "interrupt-after-clear", "stop": "kill", "settings": "residue", "accepted": "oldKey", "logicalPosts": 1, "posts": []},
+        {"phase": "recover-recheck", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "restart-before-response",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "interrupt-before-response", "stop": "kill", "settings": "residue", "accepted": "oldKey", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]},
+        {"phase": "recover-recheck", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]}
+      ]
+    },
+    {
+      "name": "restart-after-commit",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "interrupt-after-commit", "stop": "kill", "settings": "residue", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]},
+        {"phase": "recover-committed", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 0, "posts": []}
+      ]
+    },
+    {
+      "name": "restart-after-unconfirmed-commit",
+      "phases": [
+        {"phase": "seed-closed-save", "stop": "exit", "settings": "capture", "accepted": "oldKey", "logicalPosts": 0, "posts": []},
+        {"phase": "interrupt-unconfirmed-commit", "stop": "kill", "settings": "residue", "accepted": "candidate", "logicalPosts": 1, "posts": [{"key": "candidate", "reply": "ok"}]},
+        {"phase": "recover-committed", "stop": "exit", "settings": "empty", "accepted": "candidate", "logicalPosts": 0, "posts": []}
+      ]
+    }
+  ]
+}

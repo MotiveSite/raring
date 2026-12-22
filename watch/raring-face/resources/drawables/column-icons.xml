@@ -1,0 +1,19 @@
+<!-- Written by scripts/watch-icons.py from icons/column/*.svg. -->
+<drawables xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <bitmap id="Col_batt_w" filename="column-icons/batt-w.png" dithering="none" />
+    <bitmap id="Col_batt_k" filename="column-icons/batt-k.png" dithering="none" />
+    <bitmap id="Col_bell_w" filename="column-icons/bell-w.png" dithering="none" />
+    <bitmap id="Col_bell_k" filename="column-icons/bell-k.png" dithering="none" />
+    <bitmap id="Col_bolt_w" filename="column-icons/bolt-w.png" dithering="none" />
+    <bitmap id="Col_bolt_k" filename="column-icons/bolt-k.png" dithering="none" />
+    <bitmap id="Col_cal_w" filename="column-icons/cal-w.png" dithering="none" />
+    <bitmap id="Col_cal_k" filename="column-icons/cal-k.png" dithering="none" />
+    <bitmap id="Col_cloud_w" filename="column-icons/cloud-w.png" dithering="none" />
+    <bitmap id="Col_cloud_k" filename="column-icons/cloud-k.png" dithering="none" />
+    <bitmap id="Col_foot_w" filename="column-icons/foot-w.png" dithering="none" />
+    <bitmap id="Col_foot_k" filename="column-icons/foot-k.png" dithering="none" />
+    <bitmap id="Col_heart_w" filename="column-icons/heart-w.png" dithering="none" />
+    <bitmap id="Col_heart_k" filename="column-icons/heart-k.png" dithering="none" />
+    <bitmap id="Col_sun_w" filename="column-icons/sun-w.png" dithering="none" />
+    <bitmap id="Col_sun_k" filename="column-icons/sun-k.png" dithering="none" />
+</drawables>

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Checks the static website in site/ (no build step; the directory is what gets served).
+
+    python3 -I scripts/check-site.py [site-dir]
+
+Every page must keep the site's promises: no scripts, inline styles or third-party
+resources (a strict Content-Security-Policy says so), local links and #anchors that
+resolve and images with alt text and dimensions. Set RARING_SITE_BLOCKLIST to
+also check against a local list of case-insensitive regular expressions, one
+per line. Exits 1 if it finds a problem.
+"""
+import os
+import re
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urldefrag, urlparse
+
+# The only pages other than our own that a link may leave for.
+ALLOWED_HOSTS = {"github.com", "connect.garmin.com", "apps.garmin.com"}
+# Marks the Connect IQ Store link until the listing exists; the check reports it but does not fail.
+PLACEHOLDER = "STORE-LINK-PLACEHOLDER"
+CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+
+def forbidden_words():
+    path = os.environ.get("RARING_SITE_BLOCKLIST")
+    if not path:
+        return None
+    contents = Path(path).expanduser().read_text(encoding="utf-8")
+    lines = (line.strip() for line in contents.splitlines())
+    patterns = [line for line in lines if line and not line.startswith("#")]
+    return re.compile("|".join(patterns), re.IGNORECASE) if patterns else None
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids, self.links, self.sources, self.problems = set(), [], [], []
+        self.csp = self.canonical = None
+        self.in_title = self.in_script = False
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "id" in a:
+            self.ids.add(a["id"])
+        if "style" in a:
+            self.problems.append(f"inline style on <{tag}>")
+        if any(k.startswith("on") for k in a):
+            self.problems.append(f"event handler on <{tag}>")
+        if tag in ("script", "iframe", "form", "object", "embed"):
+            self.problems.append(f"<{tag}> is not allowed")
+        if tag == "meta" and (a.get("http-equiv") or "").lower() == "content-security-policy":
+            self.csp = a.get("content")
+        if tag == "a" and "href" in a:
+            self.links.append(a["href"])
+        if tag == "link" and "href" in a:
+            if a.get("rel") == "canonical":
+                self.canonical = a["href"]
+            else:
+                self.sources.append(a["href"])
+        if tag == "img":
+            if "src" in a:
+                self.sources.append(a["src"])
+            if not a.get("alt", "").strip() and a.get("alt") != "":
+                self.problems.append(f"image {a.get('src')} has no alt attribute")
+            if not (a.get("width") and a.get("height")):
+                self.problems.append(f"image {a.get('src')} has no width and height")
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+def main() -> int:
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else "site").resolve()
+    pages = sorted(root.glob("*.html"))
+    if not pages:
+        print(f"no pages in {root}", file=sys.stderr)
+        return 1
+    try:
+        forbidden = forbidden_words()
+    except (OSError, UnicodeError, re.error):
+        print("Cannot load the configured RARING_SITE_BLOCKLIST", file=sys.stderr)
+        return 1
+    parsed = {}
+    problems = []
+    for page in pages:
+        p = Page()
+        p.feed(page.read_text(encoding="utf-8"))
+        parsed[page.name] = p
+    for name, p in parsed.items():
+        found = [f"{name}: {m}" for m in p.problems]
+        if p.canonical is not None and not p.canonical.startswith("https://raring.app/"):
+            found.append(f"{name}: canonical link {p.canonical} is not on raring.app")
+        if p.csp != CSP:
+            found.append(f"{name}: Content-Security-Policy is missing or changed")
+        for href in p.links + p.sources:
+            if href.startswith(("mailto:", "tel:")):
+                found.append(f"{name}: {href} is not allowed")
+                continue
+            url = urlparse(href)
+            if url.scheme or url.netloc:
+                if href in p.sources and href not in p.links:
+                    found.append(f"{name}: third-party resource {href}")
+                elif url.scheme != "https" or url.netloc not in ALLOWED_HOSTS:
+                    found.append(f"{name}: link to {href} is not on the allowed list")
+                continue
+            target, fragment = urldefrag(href)
+            # Pages sit at the root, so a relative and a root-relative link name the same file.
+            path = root / target.lstrip("/") if target not in ("", "./", "/") else root / ("index.html" if target else name)
+            if not path.exists():
+                found.append(f"{name}: {href} does not exist")
+                continue
+            if fragment and path.suffix == ".html":
+                ids = parsed[path.name].ids if path.name in parsed else set()
+                if fragment not in ids:
+                    found.append(f"{name}: {href} has no #{fragment}")
+        text = " ".join(p.text)
+        hit = forbidden and forbidden.search(text + " " + (root / name).read_text(encoding="utf-8"))
+        if hit:
+            found.append(f"{name}: matches an entry in RARING_SITE_BLOCKLIST")
+        problems += found
+    for css in sorted(root.glob("*.css")):
+        text = css.read_text(encoding="utf-8")
+        for m in re.finditer(r"url\(['\"]?([^)'\"]+)", text):
+            ref = m.group(1)
+            if re.match(r"[a-z]+:|//", ref) or not (root / ref).exists():
+                problems.append(f"{css.name}: url({ref}) is external or missing")
+    for asset in sorted((root / "assets").rglob("*.png")):
+        if asset.stat().st_size > 150_000:
+            problems.append(f"{asset.relative_to(root)} is over 150 kB")
+    if problems:
+        print("\n".join(sorted(set(problems))), file=sys.stderr)
+        return 1
+    left = [name for name in parsed if PLACEHOLDER in (root / name).read_text(encoding="utf-8")]
+    print(f"site ok: {len(pages)} pages" + ("" if forbidden else "; no optional blocklist rules applied"))
+    if left:
+        print(f"notice: {PLACEHOLDER} is still in {', '.join(left)}; replace it with the Store link before the site goes live")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

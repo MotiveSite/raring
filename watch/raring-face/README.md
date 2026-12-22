@@ -1,0 +1,62 @@
+# Raring Face
+
+The face is optional. The Raring watch app does the tracking and computes Recovery,
+Exertion and the day's aim. The face reads those values from the app; it neither scores
+nor receives data from a phone. Garmin still provides the face's clock, weather, heart
+rate, stress and other native readings.
+
+## Install on the watch
+
+1. Build the two packages for the watch's device ID, for example
+   `nix develop .#watch -c scripts/heavy scripts/watch-build.sh raring-app fenix9prosolar47mm`
+   and the same command with `raring-face`. The two files are in `watch/build/fenix9prosolar47mm/`.
+2. Copy `RARING-APP.prg` into the watch's `GARMIN/APPS` over USB/MTP. Disconnect,
+   open Raring and finish setup so the app can start its background tracking.
+3. Copy `RARING-FACE.prg` into the same folder and select Raring Face in the watch-face
+   picker. Hold Recovery or the Exertion bar to open the app. Switching to another
+   face does not turn off the app's scheduled collector.
+
+Dashes are not zeros. Each of the app's two score publications now carries both
+scores and the aim. The face takes the newest usable publication from today, up
+to 30 minutes old, and never fills in a missing reading from another time. With
+an older app, it combines the two halves only when their timestamps match;
+otherwise it shows only the current half. If both sources briefly go missing,
+the face keeps the last complete app summary, including its aim, for the first
+60 seconds of the gap, but only while that summary is still from today and at
+most 30 minutes old. Without a usable summary it shows dashes and `LOADING`;
+after 60 seconds it shows `NO DATA` on the next full draw. Neither returning
+to the face nor restarting it extends the wait. A new live value takes over
+immediately and ends the gap.
+`UPDATE` (incompatible or future-dated) and `STALE` (expired) are never hidden.
+The clock and native readings still work.
+
+The face re-reads both sources on return and refreshes on callbacks and full
+minute draws. A transient lookup failure keeps the subscription and its hold
+target. If an ID is absent at the start of a gap, the next full draw can try
+finding it early once; ordinary discovery retries for missing or stuck expired
+sources and failed subscriptions are ten minutes apart. Partial ticks do not
+check app scores. On the fēnix, the top value leaves room for
+available LTE, phone, alert, Do Not Disturb and alarm indicators. The date runs
+down the left of the clock; change the top-right reading in **Complications** in
+the face settings.
+Hold a native reading to open its Garmin glance if the watch provides a launch
+target.
+
+## Verify
+
+`nix develop .#watch -c scripts/heavy --memory-gb 3 scripts/watch-isolated.sh scripts/watch-face-tests.sh`
+checks what the app attempts to send and what the face shows from those same strings,
+including either packet alone. It does not test Garmin delivery.
+The separate `watch/raring-face/tests/lte-pixels.py` check renders synthetic
+status states and checks that the top reading stays clear of a simulated Garmin
+overlay. It does not measure Garmin's real LTE indicator.
+
+On the physical fēnix 9 Pro inReach with matching builds, return immediately
+from the dashboard and watch both scores and the aim through the next minute.
+Compare them again after more than 30 minutes
+without reopening the app, and after saving an activity. If the face stays stale,
+use collector status, the app's send outcomes and the face's per-source freshness
+to distinguish collection, send and subscription failures without sharing readings.
+Check that holding Recovery opens the app and that the largest top values fit with
+and without the system LTE indicator. The simulator cannot verify those hardware
+checks.

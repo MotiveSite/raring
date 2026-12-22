@@ -1,0 +1,180 @@
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.WatchUi;
+
+// The menu Start opens on the dashboard, in Garmin's own menu style: Sync now,
+// I'm sick, Bedtime reminder and the Garmin account. Foreground only (Connect is (:background)
+// and the service has 64 KiB, so Sync now and its words live here).
+//
+// Sync now catches up what the watch kept, one pass per tick of Nav's timer,
+// and then asks Garmin for the last two nights at once, with their sleep summaries.
+// Its line reports the nights' request only. It asks only when
+// pressed and goes through the same gate as every other request
+// (Connect.admit): never beside another job, within a minute of any request,
+// or within 30 minutes of a 429. It leaves morning bookkeeping alone.
+//
+// Stored: sk 1 while I'm sick is on; gw [kind, day] for the last failed
+// Sync now, kind 1 a phone code and 2 anything else, so the line survives
+// closing the app; gz, set by Connect.heard, is when a night read last ended
+// with a 200.
+module Menu {
+    // A test sets this to a Method(what) that hears :shown, :sync, :sick and :remind
+    // when the menu opens and an item is chosen. Null in the app.
+    var probe = null;
+    // A Sync now is running: the catch-up, then Garmin's reply.
+    var syncing = false;
+    var _sync = null;
+    // The Sync now just pressed was turned away, until the menu closes.
+    var refused = false;
+    var _menu = null;
+    // The menu, with every line as it stands at `now`.
+    function build(now) {
+        var m = new WatchUi.Menu2({:title => "Raring"});
+        m.addItem(new WatchUi.MenuItem("Sync now", line(now), :sync, null));
+        m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
+        m.addItem(new WatchUi.ToggleMenuItem("Bedtime reminder", {:enabled => "On", :disabled => "Off"}, :remind, Remind.enabled(), null));
+        m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
+        return m;
+    }
+
+    function open() {
+        refused = false;
+        _menu = build(Nav.now());
+        var d = new MenuDelegate();
+        if (DEMO != null) {
+            _menu.setFocus(_menu.findItemById(:remind));
+            WatchUi.pushView(_menu, d, WatchUi.SLIDE_IMMEDIATE);
+        } else {
+            Nav.open(_menu, d);
+        }
+        refresh();
+        if (probe != null) { probe.invoke(:shown); }
+    }
+
+    // Back from the menu.
+    function shut() {
+        _menu = null;
+    }
+
+    // The current request, connection, gate refusal, or today's last result.
+    function line(now) {
+        if (syncing) { return "Syncing…"; }
+        var connection = PersonalAppHost.connection();
+        if (connection == :unconnected) { return "Connect Garmin"; }
+        if (connection == :stopped) { return "Sync stopped"; }
+        var wait = Connect.backedOff(now);
+        if (refused) { return wait ? "Garmin asked to wait" : "Just asked Garmin"; }
+        if (wait) { return "Garmin asked to wait"; }
+        var tz = Clock.offset(now);
+        var today = Clock.day(now, tz);
+        var w = Store.get("gw");
+        if (w instanceof Array && w[1] == today) { return w[0] == 1 ? "Waiting for phone" : "Couldn't sync"; }
+        var z = Store.get("gz");
+        if (z instanceof Array && z[0] == today) { return "Last " + Clock.hhmm(z[1]); }
+        return "Ask Garmin now";
+    }
+
+    function account(now) {
+        var connection = PersonalAppHost.connection();
+        return connection == :connected ? "Connected" : connection == :stopped ? "Sync stopped" : "Not connected";
+    }
+
+    // Starts Sync now: :signin when Garmin can't be asked yet, :wait when the
+    // gate turns it away, else :syncing, and `done` is invoked with the reply's
+    // code when it ends (null if discarded).
+    function sync(now, done) {
+        var connection = PersonalAppHost.connection();
+        if (connection == :unconnected) { return :signin; }
+        if (connection == :stopped || !Connect.admit(now)) { return :wait; }
+        _sync = new MenuSync(now, done);
+        syncing = true;
+        // The catch-up is Nav's: one pass a tick, and if the opening one is
+        // still running this waits for it.
+        Nav.after = new Lang.Method(Menu, :ask);
+        Nav.catchUp();
+        return :syncing;
+    }
+
+    // Read both nights after catch-up, even if last night is already in.
+    function ask(now) as Void {
+        var sync = _sync;
+        var held = Store.get("gh") == sync.hold;
+        if (held && PersonalForegroundReads.sync(now, new Lang.Method(sync, :ended), true, true)) { return; }
+        if (held) { Connect.free(); }
+        sync.ended(Connect.backedOff(now) ? 429 : Communications.UNKNOWN_ERROR, 0);
+    }
+
+    // A discarded reply only settles the UI for the Sync now that started it.
+    function ended(sync, code) {
+        if (sync != _sync) { return; }
+        _sync = null;
+        syncing = false;
+        if (code != null && code != 200) {
+            var t = Connect.stamp();
+            var phone = code < 0 && code != Communications.NETWORK_RESPONSE_TOO_LARGE && code != Communications.NETWORK_RESPONSE_OUT_OF_MEMORY;
+            Store.put("gw", [phone ? 1 : 2, Clock.day(t, Clock.offset(t))]);
+        }
+        if (sync.done != null) { sync.done.invoke(code); }
+    }
+
+    // The lines of an open menu follow what changed; only the top view draws.
+    function refresh() as Void {
+        if (_menu != null) {
+            var now = Nav.now();
+            var i = _menu.findItemById(:sync);
+            if (i >= 0) { _menu.getItem(i).setSubLabel(line(now)); }
+            i = _menu.findItemById(:garmin);
+            if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function changed(code) as Void { refresh(); }
+
+    function choose(item) {
+        var id = item.getId();
+        if (id == :sync) {
+            if (probe != null) { probe.invoke(:sync); }
+            var r = sync(Nav.now(), new Lang.Method(Menu, :changed));
+            refused = r == :wait;
+            if (r == :signin) { garmin(); } else { refresh(); }
+        } else if (id == :sick) {
+            if (probe != null) { probe.invoke(:sick); }
+            setSick(item.isEnabled());
+        } else if (id == :remind) {
+            Store.put("br", item.isEnabled() ? 1 : 0);
+            if (probe != null) { probe.invoke(:remind); }
+        } else if (id == :garmin) {
+            return garmin();
+        }
+        return null;
+    }
+
+    // Switches I'm sick on or off. Today's summary is marked either way (it
+    // was on for some of today), and the aim and the glance follow at once.
+    function setSick(on) {
+        var now = Nav.now();
+        Collect.markSick(now);
+        if (on) { Store.put("sk", 1); } else { Store.drop("sk"); }
+        Snap.refresh(now, false);
+    }
+
+    function garmin() { return PersonalAppHost.openAccount(); }
+}
+
+class MenuSync {
+    var hold;
+    var done;
+
+    function initialize(now, callback) { hold = now; done = callback; }
+    function ended(code, nights) as Void { Menu.ended(self, code); }
+}
+
+class MenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
+    function onSelect(item) as Void { Menu.choose(item); }
+    function onBack() as Void {
+        Menu.shut();
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}

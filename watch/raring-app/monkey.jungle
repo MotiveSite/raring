@@ -1,0 +1,6 @@
+project.manifest = manifest.xml
+base.sourcePath = source;gen;../shared
+# The fēnix 9 Pro Solar 47 mm preview clips the four-line title.
+fenix9prosolar47mm.excludeAnnotations = $(base.excludeAnnotations);multilineBedtimeReminder
+base.resourcePath = resources
+fr970.resourcePath = resources;resources-fr970

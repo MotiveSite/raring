@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Host-side checks of the Personal suite's case selection and spare-memory floor: no simulator needed."""
+import importlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+app = importlib.import_module('watch-personal-app')
+
+
+class Runner:
+    @staticmethod
+    def require(condition, message):
+        if not condition:
+            raise ValueError(message)
+
+
+def results(case, spare):
+    """What a measured case reports when its prober costs nothing and every measured reply has `spare`."""
+    return {turn.label: {'measured_spare': [spare], 'sampled_heap_bytes': [1000]}
+            for turn in app.CLOSED[case] if turn.measure}, {turn.label: {'sampled_heap_bytes': [1000]}
+                                                            for turn in app.CLOSED[case] if turn.measure}
+
+
+class SpareFloor(unittest.TestCase):
+    def settle(self, spare):
+        case = 'closed-structured-spare'
+        measured, twin = results(case, spare)
+        app.settle_spare(Runner, case, case, measured, twin)
+
+    def test_the_floor_itself_passes(self):
+        self.assertEqual(app.SPARE_FLOOR, 1024)
+        self.settle(1024)
+
+    def test_one_byte_under_the_floor_fails(self):
+        with self.assertRaisesRegex(ValueError, 'less than 1024 B spare'):
+            self.settle(1023)
+
+
+class Selection(unittest.TestCase):
+    def test_a_spare_case_alone_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'baseline closed-structured is not selected'):
+            app.expand(('closed-structured-spare',))
+
+    def test_a_spare_case_with_its_baseline_runs_once_after_it(self):
+        names = app.expand(('closed-structured', 'closed-structured-spare'))
+        self.assertEqual(names, ['closed-structured', 'closed-structured-spare'])
+
+    def test_a_baseline_brings_its_twins(self):
+        self.assertEqual(app.expand(('closed-faults',)), ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare'])
+
+    def test_a_spare_case_listed_before_its_baseline_still_runs_after_it(self):
+        self.assertEqual(app.expand(('closed-structured-spare', 'closed-structured')), ['closed-structured', 'closed-structured-spare'])
+        self.assertEqual(app.expand(('closed-faults-spare', 'closed-faults')),
+                         ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare'])
+
+    def test_a_spare_case_whose_baseline_has_no_result_fails_instead_of_being_skipped(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                mock.patch.object(app, 'expand', lambda cases: ['closed-structured-spare']), \
+                mock.patch.object(app, 'run_case', side_effect=AssertionError('measured without a baseline')):
+            (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+            (Path(home) / '.Garmin/ConnectIQ/simulator.ini').write_text('UseHttpsRequirements=0\n')
+            outcome = app.suite(Runner, Path(home), ('closed-structured-spare',))
+        self.assertEqual(outcome['closed-structured-spare-light'], {'passed': False})
+
+
+DEBUG = ('<annotationEntry annotation="background" class="Collect" module="globals" symbol="run"/>'
+         '<annotationEntry annotation="background" class="RaringApp" module="globals" symbol="wasInstalled"/>'
+         '<annotationEntry annotation="glance" class="Snap" module="globals" symbol="glance"/>'
+         '<functionEntry accessMode="public" endPc="109" name="run" parent="Collect" startPc="100"/>'
+         '<functionEntry accessMode="public" endPc="209" name="wasInstalled" parent="RaringApp" startPc="200"/>'
+         '<functionEntry accessMode="public" endPc="309" name="glance" parent="Snap" startPc="300"/>')
+
+
+class ImageParity(unittest.TestCase):
+    shipped = ({'code': 100, 'data': 50, 'total': 150},
+               {'Collect.run': 10, 'RaringApp.onAppInstall': 12, 'RaringApp.onAppUpdate': 5, 'Source.vo2': 51,
+                'RaringApp.getGlanceView': 28, 'RaringService.onTemporalEvent': 80})
+    built = {'code': 130, 'data': 90, 'total': 220}
+
+    def case(self, image=built, **changes):
+        functions = {'Collect.run': 10, 'RaringApp.wasInstalled': 12, 'RaringApp.wasUpdated': 5, 'Source.vo2': 12,
+                     'RaringService.onTemporalEvent': 104, 'Probe.begin': 40}
+        functions.update(changes)
+        return image, {name: size for name, size in functions.items() if size is not None}
+
+    def test_only_background_functions_count(self):
+        self.assertEqual(app.background_functions(DEBUG), {'Collect.run': 10, 'RaringApp.wasInstalled': 10})
+
+    def test_the_compiler_report_gives_the_sections(self):
+        report = '  Background:\n    Code: 7 bytes\n    Data: 8 bytes\n    Total: 15 bytes (1.0% of 65536 available)\n'
+        self.assertEqual(app.image_sizes(report), {'code': 7, 'data': 8, 'total': 15})
+
+    def test_a_larger_image_with_the_named_substitutions_passes(self):
+        parity = app.image_parity(self.shipped, self.case())
+        self.assertTrue(parity['renamed_handlers_equal'])
+        self.assertEqual(parity['replaced_functions'], {'Source.vo2': [51, 12]})
+        self.assertEqual(parity['left_out_functions'], {'RaringApp.getGlanceView': 28})
+        self.assertEqual(parity['larger_functions'], {'RaringService.onTemporalEvent': [80, 104]})
+        self.assertEqual(parity['test_only_function_bytes'], 40)
+
+    def test_an_image_equal_to_the_shipped_one_passes(self):
+        app.image_parity(self.shipped, self.case(self.shipped[0], **{'RaringService.onTemporalEvent': 80}))
+
+    def test_a_missing_section_report_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity(self.shipped, self.case(None))
+
+    def test_an_incomplete_section_report_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity(self.shipped, self.case({'code': 130, 'data': 90}))
+
+    def test_a_missing_shipped_report_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity((None, self.shipped[1]), self.case())
+
+    def test_a_missing_function_table_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity(self.shipped, (self.built, None))
+
+    def test_a_smaller_code_section_fails(self):
+        with self.assertRaisesRegex(ValueError, r'smaller than the shipped one.*code'):
+            app.image_parity(self.shipped, self.case({'code': 99, 'data': 90, 'total': 189}))
+
+    def test_a_smaller_data_section_fails(self):
+        with self.assertRaisesRegex(ValueError, r'smaller than the shipped one.*data'):
+            app.image_parity(self.shipped, self.case({'code': 130, 'data': 49, 'total': 179}))
+
+    def test_a_smaller_on_temporal_event_fails(self):
+        with self.assertRaisesRegex(ValueError, 'RaringService.onTemporalEvent'):
+            app.image_parity(self.shipped, self.case(**{'RaringService.onTemporalEvent': 79}))
+
+    def test_a_missing_function_fails(self):
+        with self.assertRaisesRegex(ValueError, 'differs from the shipped one in .*Collect.run'):
+            app.image_parity(self.shipped, self.case(**{'Collect.run': None}))
+
+    def test_a_smaller_function_fails(self):
+        with self.assertRaisesRegex(ValueError, 'differs from the shipped one in .*Collect.run'):
+            app.image_parity(self.shipped, self.case(**{'Collect.run': 9}))
+
+    def test_the_replaced_function_has_to_be_there(self):
+        with self.assertRaisesRegex(ValueError, 'Source.vo2'):
+            app.image_parity(self.shipped, self.case(**{'Source.vo2': None}))
+
+    def test_a_total_that_is_not_code_plus_data_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity(({'code': 32045, 'data': 8828, 'total': 40873}, self.shipped[1]),
+                             self.case({'code': 33178, 'data': 9676, 'total': 40278}))
+
+    def test_a_consistent_total_that_is_smaller_than_shipped_fails(self):
+        with self.assertRaisesRegex(ValueError, 'smaller than the shipped one'):
+            app.image_parity(self.shipped, self.case({'code': 90, 'data': 40, 'total': 130}))
+
+    def test_an_inconsistent_shipped_total_fails(self):
+        with self.assertRaisesRegex(ValueError, 'no valid size report'):
+            app.image_parity(({'code': 100, 'data': 50, 'total': 149}, self.shipped[1]), self.case())
+
+    def test_an_unrenamed_install_handler_next_to_its_renamed_twin_fails(self):
+        with self.assertRaisesRegex(ValueError, 'RaringApp.onAppInstall'):
+            app.image_parity(self.shipped, self.case(**{'RaringApp.onAppInstall': 12}))
+
+    def test_an_unrenamed_install_handler_instead_of_the_renamed_one_fails(self):
+        with self.assertRaisesRegex(ValueError, 'RaringApp.onAppUpdate'):
+            app.image_parity(self.shipped, self.case(**{'RaringApp.wasUpdated': None, 'RaringApp.onAppUpdate': 5}))
+
+    def test_a_renamed_handler_of_another_size_fails_beside_an_equal_unrenamed_one(self):
+        with self.assertRaisesRegex(ValueError, 'RaringApp.onAppInstall'):
+            app.image_parity(self.shipped, self.case(**{'RaringApp.wasInstalled': 1, 'RaringApp.onAppInstall': 12}))
+
+    def test_a_missing_renamed_handler_fails(self):
+        with self.assertRaisesRegex(ValueError, 'RaringApp.onAppUpdate'):
+            app.image_parity(self.shipped, self.case(**{'RaringApp.wasUpdated': None}))
+
+    def test_a_renamed_handler_that_changed_size_fails(self):
+        with self.assertRaisesRegex(ValueError, 'RaringApp.onAppInstall'):
+            app.image_parity(self.shipped, self.case(**{'RaringApp.wasInstalled': 13}))
+
+
+class FreeObservations(unittest.TestCase):
+    log = ('SERVICE reply token 200 53584\nNET personal symbol (191) status=200 ms=11 free=7640\n'
+           'SERVICE reply hrv 200 56400\nNET personal symbol (274) status=200 ms=6 free=4832\n')
+
+    def test_one_per_delivered_reply_in_callback_order(self):
+        self.assertEqual(app.free_observations(Runner, 'turn', self.log, [200, 200], True), [7640, 4832])
+
+    def test_a_missing_observation_fails_a_measured_turn(self):
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', self.log.split('SERVICE reply hrv')[0], [200, 200], True)
+
+    def test_no_observation_at_all_fails_a_measured_turn(self):
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', 'SERVICE reply token 200 1\n', [200], True)
+
+    def test_an_extra_or_reordered_observation_fails_a_measured_turn(self):
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', self.log, [200], True)
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', self.log.replace('status=200 ms=6', 'status=429 ms=6'), [200, 200], True)
+
+    def test_two_observations_after_the_first_reply_and_none_after_the_second_fail(self):
+        log = ('SERVICE reply token 200 1\nNET personal symbol (1) status=200 ms=1 free=7000\n'
+               'NET personal symbol (2) status=200 ms=1 free=6000\nSERVICE reply hrv 200 2\nSERVICE finish 5 200 2 9 3\n')
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', log, [200, 200], True)
+
+    def test_an_observation_before_the_first_reply_fails(self):
+        with self.assertRaisesRegex(ValueError, 'exactly one matching free= observation'):
+            app.free_observations(Runner, 'turn', 'NET personal symbol (1) status=200 ms=1 free=9\n' + self.log, [200, 200], True)
+
+    def test_each_reply_is_paired_when_the_service_finishes_after_the_last(self):
+        self.assertEqual(app.free_observations(Runner, 'turn', self.log + 'SERVICE finish 5 200 2 9 3\n', [200, 200], True),
+                         [7640, 4832])
+
+    def test_an_extra_observation_after_the_finish_fails_and_is_not_returned(self):
+        log = self.log + 'SERVICE finish 5 200 2 9 3\nNET personal symbol (274) status=200 ms=1 free=4832\n'
+        with self.assertRaisesRegex(ValueError, 'after the finish'):
+            app.free_observations(Runner, 'turn', log, [200, 200], True)
+
+    def test_an_unmeasured_turn_may_have_none(self):
+        self.assertEqual(app.free_observations(Runner, 'turn', '', [], False), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

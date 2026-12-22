@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run local disk maintenance; use scripts/checks for watch builds and tests.
+set -euo pipefail
+if [[ ${1:-} == --only && ${2:-} == disk ]]; then shift 2; fi
+exec "$(dirname "$0")/nightly-disk.sh" "$@"

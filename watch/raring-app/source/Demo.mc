@@ -1,0 +1,278 @@
+import Toybox.Lang;
+
+// Synthetic days for simulator screenshots (scripts/watch-app-shots.sh): a
+// demo build's DEMO dictionary names the fixture, the screen and the clock.
+// Nothing here is a person's reading, and the log stays silent.
+module Demo {
+    function reminderLaunch() {
+        var now = DEMO["now"];
+        return {:launchedFromNotification => [Remind.MARKER, Clock.day(now - Bed.CUTOFF, Clock.offset(now))]};
+    }
+
+    function start() {
+        Log.off = true;
+        var now = DEMO["now"];
+        var d = Clock.day(now, Clock.offset(now));
+        var store = {};
+        Store.fake = store;
+        var fixture = DEMO["fixture"];
+        // I'm sick is on.
+        if (DEMO["sick"] == true) { Store.put("sk", 1); }
+        // The menu's Sync now says when it last asked.
+        if (DEMO["menu"] == true) { Store.put("gz", [d, 7 * 3600 + 12 * 60]); }
+        if (DEMO["remindOff"] == true) { Store.put("br", 0); }
+        // A saved Garmin key, so the morning can wait for Garmin.
+        if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
+        if (fixture == :empty) { return; }
+        if (fixture == :firstWeek) {
+            var effort = [10.0, 28.0, 22.0, 12.0, 40.0, 8.0, 15.0];
+            for (var i = 0; i < effort.size(); i++) { Store.putDay(d - i - 1, {"est" => effort[i]}); }
+            Store.putDay(d, {});
+            Goals.confirm(d, Goals.settings());
+            Snap.refresh(now, false);
+            return;
+        }
+        if (fixture == :trends) {
+            var effort = [null, null, 17.0, 11.5, 21.0, 24.0, 119.0];
+            var rec = [65, 25, 60, 38, 69, 28, 49];
+            var gaps = DEMO["gaps"] == true;
+            if (DEMO["edges"] == true) {
+                effort = [1018.0, 24.0, 0.0, 0.5, 21.0, 24.0, 1018.0];
+                rec = [100, 25, 0, 7, 69, 28, 100];
+            } else if (gaps) {
+                effort[5] = 1018.0;
+                effort[6] = 1018.0;
+                rec[1] = null;
+                rec[3] = null;
+                rec[5] = 100;
+                rec[6] = 100;
+            }
+            for (var i = 0; i <= effort.size(); i++) {
+                var dd = {};
+                if (i > 0 && rec[i - 1] != null) { dd["rc"] = rec[i - 1]; }
+                if (i < effort.size() && effort[i] != null) {
+                    if (gaps && i == 2) {
+                        dd["est"] = effort[i];
+                    } else {
+                        dd["c"] = 70000;
+                        dd["t"] = effort[i];
+                    }
+                }
+                Store.putDay(d - effort.size() + i, dd);
+            }
+            Goals.confirm(d, Goals.settings());
+            Snap.refresh(now, false);
+            return;
+        }
+        var week = Clock.weekStart(d);
+        if (fixture == :dashboard || fixture == :ahead) {
+            picture(d, now, fixture == :ahead);
+            Snap.refresh(now, false);
+            return;
+        }
+        if (fixture == :readable) {
+            readable(d, now, DEMO["wide"] == true);
+            Snap.refresh(now, false);
+            return;
+        }
+        if (fixture == :fitnessSparse || fixture == :fitnessWide) {
+            pictureDetail(d, fixture == :fitnessWide);
+            Snap.refresh(now, false);
+            return;
+        }
+        // The first day: a few hours read since the app was installed, this
+        // month's VO2 max and the week just set; nothing older.
+        if (fixture == :fresh) {
+            Store.putDay(d, {"c" => 14400, "t" => 40.0, "s" => 3000, "as" => []});
+            Store.put("vo", [[Clock.month(d), 53]]);
+            Store.put("gl", [[1, 2], [1, 150], [1, 20]]);
+            Store.put("rv", {"wk" => week, "set" => [[1, 2], [1, 150], [1, 20]]});
+            Snap.refresh(now, false);
+            return;
+        }
+        if (fixture == :made) {
+            made(d, now);
+            Snap.refresh(now, false);
+            return;
+        }
+        closedDays(d);
+        // Last week, for the review: a ride a day, so Zone 2 runs past its
+        // target and the longest result line is on screen.
+        if (fixture == :review) {
+            for (var k = week - 7; k < week; k++) {
+                var dd = Store.day(k);
+                // Sick last week: a sick day, Zone 2 met and nothing else done.
+                dd["as"] = [[Clock.start(k, Clock.offset(now)) + 36000, 60, Act.CARDIO, 25, DEMO["sickLast"] == true ? 0 : 4, 90]];
+                if (DEMO["sickLast"] == true && k == week - 3) { dd["sk"] = 1; }
+                Store.putDay(k, dd);
+            }
+        }
+        var today = {"c" => 30000, "t" => 150.0, "s" => 4000, "as" => []};
+        if (fixture == :trained || fixture == :bedtime) {
+            today["as"] = [[now - 7200, 62, Act.CARDIO, 40, 6, 90], [now - 20000, 45, Act.STRENGTH, -1, -1, 80],
+                [now - 30000, 30, Act.CARDIO, -1, -1, 10]];
+            today["aw"] = 120.0;
+            today["am"] = 107;
+            today["sd"] = 45;
+        }
+        if (fixture == :bedtime) {
+            today["rc"] = 72;
+            today["sl"] = 420;
+            today["nb"] = 465;
+            today["nx"] = 500;
+            today["sdb"] = 35.0;
+            if (DEMO["scheduled"] == true) {
+                Source.scheduleFeed = [null, now + 3300 + 500 * 60];
+            } else {
+                for (var k = 1; k <= 7; k++) {
+                    var dd = Store.day(d - k);
+                    dd["be"] = 6 * 3600 + 45 * 60;
+                    dd["ab"] = 15;
+                    Store.putDay(d - k, dd);
+                }
+            }
+        }
+        if (fixture == :night) {
+            today["rh"] = 52;
+            today["hv"] = 68;
+            today["sl"] = 441;
+            today["nd"] = 480;
+            today["nb"] = 480;
+            today["sdb"] = 39.0;
+            today["rc"] = 72;
+            today["ss"] = 81;
+        }
+        // Last night well out from the usual (50 and 50): the suggestion.
+        if (fixture == :night && DEMO["suggest"] == true) {
+            for (var k = 1; k <= 14; k++) {
+                var dd = Store.day(d - k);
+                dd["hv"] = 50;
+                dd["rh"] = 50;
+                Store.putDay(d - k, dd);
+            }
+            today["rh"] = 58;
+            today["hv"] = 39;
+            today["rc"] = 41;
+        }
+        Store.putDay(d, today);
+        Store.put("vo", [[Clock.month(d) - 3, 51], [Clock.month(d) - 2, 52], [Clock.month(d) - 1, 52], [Clock.month(d), 53]]);
+        Store.put("gl", [[1, 2], [1, 150], [1, 20]]);
+        var reviewWeek = fixture == :review || DEMO["windReview"] == true ? week - 7 : week;
+        Store.put("rv", {"wk" => reviewWeek, "set" => [[1, 2], [1, 150], [1, 20]]});
+        Snap.refresh(now, false);
+    }
+
+    // Enough nights for reading changes, but no closed effort days to teach
+    // the aim. Monday counts toward the goals; today is everyday moving only.
+    function readable(d, now, wide) {
+        for (var k = 1; k <= 7; k++) {
+            Store.putDay(d - k, {"rh" => 54, "hv" => wide ? 110 : 44, "est" => k <= 3 ? 10.0 * k : null});
+        }
+        var week = Clock.weekStart(d);
+        var monday = Store.day(week);
+        var start = Clock.start(week, Clock.offset(now)) + 36000;
+        monday["as"] = [[start, 71, Act.CARDIO, 62, 9, 95], [start + 7200, 45, Act.STRENGTH, -1, -1, 80]];
+        Store.putDay(week, monday);
+        Store.putDay(d, {"c" => 30000, "t" => 18.0, "s" => 4000, "as" => [],
+            "rh" => 57, "hv" => wide ? 124 : 48, "rc" => wide ? 100 : DEMO["low"] == true ? 8 : 55,
+            "tg" => wide ? [28, 42, true] : null});
+        var goals = [[1, 3], [1, wide ? 240 : 150], [1, 20]];
+        Store.put("gl", goals);
+        Store.put("rv", {"wk" => week, "set" => goals});
+    }
+
+    // Twenty closed days of everyday and workout effort.
+    function closedDays(d) {
+        for (var k = 1; k <= 20; k++) {
+            var day = d - k;
+            var workout = k % 3 == 0;
+            Store.putDay(day, {"c" => 70000, "t" => workout ? 260.0 : 60.0 + (k % 4) * 20.0, "aw" => workout ? 200.0 : 0.0,
+                "am" => workout ? 70 : 0, "hm" => workout ? 20 : 0, "rc" => 25 + (k * 23) % 70});
+        }
+    }
+
+    // An evening of Today and what made its Exertion (74): a row, a run,
+    // strength and yoga, each with its own weighted minutes, and everyday
+    // moving. "learning" leaves out the closed days that teach the aim.
+    function made(d, now) {
+        if (DEMO["learning"] != true) { closedDays(d); }
+        var begin = Clock.start(d, Clock.offset(now));
+        var rows = [[begin + 23400, 20, Act.CARDIO, -1, -1, 95, 26.0, Act.K_ROW], [begin + 43800, 32, Act.CARDIO, 12, 3, 95, 45.0, Act.K_RUN],
+            [begin + 61200, 41, Act.STRENGTH, -1, -1, 80, 22.0, Act.K_LIFT], [begin + 68400, 30, Act.OTHER, -1, -1, 90, 10.0, Act.K_YOGA]];
+        Store.putDay(d, {"c" => 60000, "t" => 130.0, "aw" => 103.0, "lf" => Collect.lifting(41), "s" => 9000, "as" => rows, "rc" => 72,
+            "tg" => DEMO["learning"] == true ? null : [55, 70, false]});
+        Store.put("gl", [[1, 2], [1, 150], [1, 20]]);
+        Store.put("rv", {"wk" => Clock.weekStart(d), "set" => [[1, 2], [1, 150], [1, 20]]});
+    }
+
+    // Bigger picture with either holes in the monthly history or wide readings.
+    function pictureDetail(d, wide) {
+        var rhr = wide ? [71, 70, 67, 68, 62, 62, 60, 57] : [56, 56, 54, 55, 53, 54, 53, 52];
+        var hrv = wide ? [110, 108, 120, 115, 119, 127, 121, 124] : [40, 41, 41, 43, 44, 42, 45, 46];
+        for (var k = 0; k < 56; k++) {
+            var i = 7 - k / 7;
+            Store.putDay(d - k, {"rh" => rhr[i], "hv" => hrv[i]});
+        }
+        var m = Clock.month(d);
+        var months = wide ? [46, 47, 52, 53, 54, 58] : [49, null, null, 52, null, 53];
+        var vo = [];
+        for (var i = 0; i < months.size(); i++) {
+            if (months[i] != null) { vo.add([m - 5 + i, months[i]]); }
+        }
+        Store.put("vo", vo);
+        var ages = [];
+        if (wide) { ages.add([d - 30, 530]); }
+        ages.add([d, 420]);
+        Store.put("fa", {"days" => ages});
+        Goals.confirm(d, Goals.settings());
+    }
+
+    // A morning of the dashboard and the Bigger picture: Recovery 72 after a
+    // night of HRV 48 (usual 44) and resting heart rate 52 (usual 54), Exertion
+    // 12 against an aim of 55-69, Strength 1 of 3, Zone 2 62 of 150 and Zone 4-5
+    // 9 of 20 minutes since Monday. Resting heart rate and HRV have improved
+    // over eight weeks; VO2 max is monthly and fitness age compares to 30 days ago.
+    // `ahead`: Exertion past the aim and every goal but Zone 4-5 done.
+    function picture(d, now, ahead) {
+        var tz = Clock.offset(now);
+        var week = Clock.weekStart(d);
+        var rhr = [55, 55, 54, 54, 53, 53, 52, 52];
+        var hrv = [41, 42, 41, 43, 44, 44, 45, 46];
+        for (var k = 1; k <= 59; k++) {
+            // The seven nights ending on each seventh day back share a week's mean.
+            var block = k > 55 ? 0 : 7 - k / 7;
+            var dd = {"rh" => k > 55 ? 55 : rhr[block], "hv" => k > 55 ? 45 : hrv[block]};
+            if (k == 6) { dd["hv"] = 44; }
+            if (k <= 20) {
+                // Everyday, light, shorter workout and hard days teach the aim's four rungs.
+                var kind = k % 5;
+                var t = kind == 0 ? 5.0 : kind <= 2 ? 25.0 : kind == 3 ? 73.0 : 260.0;
+                dd["c"] = 70000;
+                dd["t"] = t;
+                dd["aw"] = kind == 3 ? 60.0 : kind == 4 ? 200.0 : 0.0;
+                dd["am"] = kind == 3 ? 45 : kind == 4 ? 70 : 0;
+                dd["hm"] = kind == 3 ? 10 : kind == 4 ? 20 : 0;
+                dd["rc"] = 25 + (k * 23) % 70;
+            }
+            Store.putDay(d - k, dd);
+        }
+        var monday = Store.day(week);
+        var start = Clock.start(week, tz) + 36000;
+        var rows = [[start, 71, Act.CARDIO, 62, 9, 95], [start + 7200, 45, Act.STRENGTH, -1, -1, 80]];
+        if (ahead) {
+            rows.add([start + 14400, 90, Act.CARDIO, 90, 0, 95]);
+            rows.add([start + 21600, 40, Act.STRENGTH, -1, -1, 80]);
+            rows.add([start + 28800, 40, Act.STRENGTH, -1, -1, 80]);
+        }
+        monday["as"] = rows;
+        Store.putDay(week, monday);
+        Store.putDay(d, {"c" => 30000, "t" => ahead ? 206.0 : 1.3, "s" => 4000, "as" => [], "rh" => 52, "hv" => 48, "rc" => 72});
+        var m = Clock.month(d);
+        Store.put("vo", [[m - 5, 50], [m - 4, 51], [m - 3, 51], [m - 2, 52], [m - 1, 52], [m, 53]]);
+        var ageBefore = DEMO["ageBefore"];
+        Store.put("fa", {"days" => [[d - 30, ageBefore == null ? 430 : ageBefore], [d, 420]]});
+        var goals = [[1, 3], [1, 150], [1, 20]];
+        Store.put("gl", goals);
+        Store.put("rv", {"wk" => week, "set" => goals});
+    }
+}

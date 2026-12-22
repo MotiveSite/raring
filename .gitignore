@@ -1,0 +1,33 @@
+node_modules/
+/.android-avd/
+/.android-user/
+# Local Garmin data, tokens and signing keys. Never commit these.
+/.data/
+*.sqlite
+*.sqlite-*
+garmin_tokens.json
+*.keystore
+ciq-developer-key.der
+# Private planning, design studies and local configuration.
+/.research/
+/research/
+/design/
+/decisions.md
+/specs/
+/plans/
+/docs/design/
+/docs/spec.md
+/docs/specs/
+/docs/plans/
+/docs/superpowers/
+/superpowers/
+/paseo.json
+/.claude/
+/watch/shots/
+# Watch app builds and generated build IDs.
+/watch/build/
+/watch/*/gen/
+
+# Local development environment.
+/.direnv/
+/.pi/

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Block until a background job ends or its log shows a line, instead of sleeping a fixed time.
+
+    wait-for PID...                       until every PID has exited
+    wait-for --log FILE --until REGEX [--pid PID]...
+                                          until a line of FILE matches REGEX
+    wait-for --log FILE --pid PID         until PID exits
+
+Options: --timeout SECONDS (default 3600). --pid may repeat, and bare PIDs count too.
+
+FILE may be a regular file (read from its start, and followed as it grows) or what a
+process substitution gives (`--log <(tail -n +5 --follow --pid=$run $log)`), and
+may not exist yet. Lines end at \\n, \\r\\n or \\r. With --until, a match ends the wait as
+soon as the line is complete, and the PIDs ending without one ends it with status 1, after
+one last look at the log.
+
+Status: 0 the match appeared (or every PID exited, with no --until), 1 every PID exited
+without a match, 2 the call was refused, 124 the timeout. One line on stdout says which.
+"""
+
+import argparse
+import os
+import re
+import select
+import stat
+import sys
+import time
+
+POLL_S = 1.0  # a regular file cannot be waited on, so it is read at least this often
+
+
+class Log:
+    def __init__(self, path, pattern):
+        self.path = path
+        self.pattern = pattern
+        self.fd = None
+        self.regular = False
+        self.pending = ''
+        self.done = False  # a stream whose writer has gone
+
+    def open(self):
+        if self.fd is not None or self.done:
+            return
+        try:
+            self.fd = os.open(self.path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            return  # not there yet
+        self.regular = stat.S_ISREG(os.fstat(self.fd).st_mode)
+
+    def read(self, last=False):
+        """The first matching line among what has arrived, or None. `last` counts a partial line."""
+        self.open()
+        while self.fd is not None and not self.done:
+            try:
+                data = os.read(self.fd, 65536)
+            except BlockingIOError:
+                break
+            if not data:
+                if not self.regular:
+                    self.done = True
+                break
+            lines = re.split(r'\r\n|\n|\r', self.pending + data.decode(errors='replace'))
+            self.pending = lines.pop()
+            for line in lines:
+                if self.pattern.search(line):
+                    return line
+        if last and self.pattern.search(self.pending):
+            return self.pending
+        return None
+
+    def selectable(self):
+        return [self.fd] if self.fd is not None and not self.regular and not self.done else []
+
+
+def pid_fd(pid):
+    """A descriptor that becomes readable when the process ends, or None if it already has."""
+    try:
+        return os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='wait-for', add_help=False)
+    parser.add_argument('pids', nargs='*', type=int)
+    parser.add_argument('--pid', action='append', default=[], type=int, dest='more')
+    parser.add_argument('--log')
+    parser.add_argument('--until')
+    parser.add_argument('--timeout', type=float, default=3600)
+    try:
+        args = parser.parse_args()
+    except SystemExit:
+        return 2
+    pids = [*args.pids, *args.more]
+    problem = None
+    if args.until is not None and args.log is None:
+        problem = '--until needs --log'
+    elif not pids and args.until is None:
+        problem = 'nothing to wait for'
+    elif any(pid <= 0 for pid in pids) or args.timeout <= 0:
+        problem = 'PIDs and --timeout must be positive'
+    try:
+        pattern = re.compile(args.until) if args.until is not None else None
+    except re.error as error:
+        problem = f'bad --until: {error}'
+    if problem:
+        print(f'wait-for: {problem}', file=sys.stderr)
+        return 2
+
+    log = Log(args.log, pattern) if pattern else None
+    started = time.monotonic()
+    deadline = started + args.timeout
+    watched = {pid: pid_fd(pid) for pid in pids}
+
+    def finish(status, what):
+        print(f'wait-for: {what} after {time.monotonic() - started:.1f}s')
+        return status
+
+    def running():
+        return [fd for fd in watched.values() if fd is not None and not select.select([fd], [], [], 0)[0]]
+
+    try:
+        while True:
+            match = log.read() if log else None
+            if match is not None:
+                return finish(0, f'matched {match.strip()[:80]!r}')
+            alive = running()
+            if pids and not alive:
+                match = log.read(last=True) if log else None
+                if match is not None:
+                    return finish(0, f'matched {match.strip()[:80]!r}')
+                return finish(1, 'every PID exited without a match') if log else finish(0, 'every PID exited')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return finish(124, 'timed out')
+            # Wake when a PID ends or a stream has output; a regular file is read once a POLL_S.
+            select.select(alive + (log.selectable() if log else []), [], [], min(POLL_S, remaining))
+    finally:
+        for fd in watched.values():
+            if fd is not None:
+                os.close(fd)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

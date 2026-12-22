@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""The fair queue behind scripts/heavy: take slots in this host's heavy-job pool, then run a command.
+
+    heavy-queue [--slots K | --all] [--memory-gb N] [--max-wait SECONDS] [--priority] -- command...
+
+The pool is a directory (HEAVY_POOL_DIR) and a config file (HEAVY_POOL_ENV), which
+scripts/heavy resolves and exports. The config is read on every pass, never sourced:
+
+  SLOTS        how many jobs may run at once (default 3)
+  MEMORY_GB    what one slot may use, and what a job that declares nothing is charged
+  MIN_FREE_GB  with it set, a start waits until MemAvailable, less what jobs started in the
+               last minute are still expected to grow into, is at least this much
+  MAX_WAIT_S   how long a job that wants several slots may stall the queue as its head
+               (default 600, and never more than 600)
+  NO_FSYNC_PRELOAD  a libeatmydata path: jobs run with fsync turned into a no-op, unless
+               HEAVY_SLOT_KEEP_FSYNC is set for a timing that includes it
+
+A slot is an exclusive flock on <dir>/slotN, held by this process and not inherited by the
+command, so a daemon the command leaves behind never keeps a slot. The command gets
+HEAVY_SLOTS_HELD and HEAVY_SLOT_IDS ("1,2"), and this process exits with its status.
+SIGTERM, SIGINT and SIGHUP stop a waiter, which gives up its place and exits 128+signal,
+or are forwarded to the command once it runs. A waiter that is not admitted on its first
+pass says why on stderr (queue, slots or memory), and again every 30 seconds.
+
+Order: a waiter writes a ticket in <dir>/queue/ named by its priority lane and arrival
+(CLOCK_MONOTONIC, shared by every process on the host). Only the oldest ticket of the
+lowest lane, the head, may take slots, so the job that arrived first starts first. A head
+keeps the slots it has taken while it waits for the rest, and a waiter that is not the head
+holds none. A head that wants several slots, or --all, and has stalled the queue for MAX_WAIT_S gives
+up with exit 75 without running the command; the time counts only while it is the head. A
+command that exits 75 itself is the caller's to tell apart. Tickets and held records name
+their process by PID and start time, and any waiter deletes those whose process is gone, so a
+killed job leaves nothing behind; its flocks go with it. The lane for --priority (or
+HEAVY_SLOT_PRIORITY=1) is the final checks before landing work: it goes ahead of every
+ordinary ticket and never preempts a running job.
+
+Called inside a slot (HEAVY_SLOTS_HELD set) it refuses: waiting would be on the caller's own
+slots, and scripts/heavy runs nested steps in the slot they already have.
+"""
+
+import fcntl
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import subprocess
+import sys
+import time
+
+MAX_HEAD_WAIT_S = 600
+RECENT_START_S = 60
+SAY_EVERY_S = 30
+DEFAULT_SLOTS = 3
+
+
+def die(message, status=2):
+    print(f'[heavy-queue] {message}', file=sys.stderr)
+    sys.exit(status)
+
+
+def start_time(pid):
+    """The process's start tick from /proc, so a reused PID is not taken for the old process."""
+    try:
+        stat = Path(f'/proc/{pid}/stat').read_text()
+    except OSError:
+        return None
+    state, *fields = stat.rsplit(')', 1)[1].split()
+    return None if state == 'Z' else fields[18]
+
+
+def read_record(path):
+    record = {}
+    try:
+        for line in path.read_text().splitlines():
+            key, _, value = line.partition('=')
+            record[key] = value
+    except OSError:
+        return None
+    return record
+
+
+def live(record):
+    return bool(record) and record.get('pid', '').isdigit() \
+        and start_time(int(record['pid'])) == record.get('start')
+
+
+def write_record(path, **fields):
+    """Write aside and rename in, so no reader sees a half-written record."""
+    scratch = path.with_name(f'.{path.name}.{os.getpid()}')
+    scratch.write_text(''.join(f'{key}={value}\n' for key, value in fields.items()))
+    scratch.rename(path)
+
+
+def project():
+    """The repository the job was started in, for status output only."""
+    try:
+        common = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                capture_output=True, text=True, timeout=5).stdout.strip()
+        if common:
+            return Path(common).parent.name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return Path.cwd().name
+
+
+def read_config(path):
+    config = {}
+    try:
+        lines = Path(path).read_text().splitlines()
+    except OSError:
+        die(f'pool config unavailable: {path}')
+    for line in lines:
+        key, _, value = line.partition('=')
+        config[key.strip()] = value.strip()
+    return config
+
+
+def number(config, key, default=0):
+    value = config.get(key, '')
+    return int(value) if value.isdigit() else default
+
+
+def available_gb():
+    try:
+        for line in Path(os.environ.get('HEAVY_MEMINFO', '/proc/meminfo')).read_text().splitlines():
+            if line.startswith('MemAvailable:'):
+                return int(line.split()[1]) / (1024 * 1024)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+class Stopped(Exception):
+    def __init__(self, signum):
+        self.signum = signum
+
+
+class Queue:
+    def __init__(self, slots, memory_gb, max_wait, lane):
+        self.slots = slots  # a number, or None for every slot the pool has
+        self.declared_gb = memory_gb
+        self.max_wait = max_wait
+        self.config_path = os.environ.get('HEAVY_POOL_ENV')
+        pool = os.environ.get('HEAVY_POOL_DIR')
+        if not pool or not self.config_path:
+            die('HEAVY_POOL_DIR and HEAVY_POOL_ENV are not set: run it through scripts/heavy')
+        self.pool = Path(pool)
+        self.queue_dir = self.pool / 'queue'
+        self.held_dir = self.pool / 'held'
+        for directory in (self.queue_dir, self.held_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        self.pid = os.getpid()
+        self.project = project()
+        self.start = start_time(self.pid)
+        self.ticket = self.queue_dir / f'{lane}-{time.monotonic_ns():020d}-{self.pid}'
+        self.fds = {}  # slot number -> descriptor holding its flock
+        self.records = []
+
+    def config(self):
+        return read_config(self.config_path)
+
+    def wanted(self, config):
+        total = number(config, 'SLOTS', DEFAULT_SLOTS)
+        if self.slots is None:
+            return total
+        if self.slots > total:
+            die(f'--slots {self.slots} can never be met: the pool has {total}')
+        return self.slots
+
+    def live_tickets(self):
+        tickets = []
+        for path in sorted(self.queue_dir.glob('[01]-*')):
+            if live(read_record(path)):
+                tickets.append(path)
+            else:
+                path.unlink(missing_ok=True)
+        return tickets
+
+    def live_holders(self):
+        holders = []
+        for path in self.held_dir.glob('slot*'):
+            record = read_record(path)
+            if live(record):
+                holders.append(record)
+            else:
+                path.unlink(missing_ok=True)
+        return holders
+
+    def memory_wait(self, config, holders):
+        floor = number(config, 'MIN_FREE_GB')
+        if not floor:
+            return None
+        free = available_gb()
+        if free is None:
+            return None
+        now = time.time()
+        growing = sum(float(h.get('memory', 0)) for h in holders
+                      if now - float(h.get('at', 0)) < RECENT_START_S)
+        if free - growing >= floor:
+            return None
+        return f'memory (free {free:.0f} GB minus recent starts {growing:.0f} GB < {floor} GB min)'
+
+    def take(self, wanted):
+        """Lock free slots, lowest first, until holding `wanted`; keep them."""
+        for number_ in range(1, number(self.config(), 'SLOTS', DEFAULT_SLOTS) + 1):
+            if len(self.fds) >= wanted:
+                break
+            if number_ in self.fds:
+                continue
+            fd = os.open(self.pool / f'slot{number_}', os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                os.close(fd)
+                continue
+            self.fds[number_] = fd
+
+    def release(self):
+        for fd in self.fds.values():
+            os.close(fd)
+        self.fds.clear()
+
+    def admit(self, config):
+        """Record the slots held, drop the ticket, and say what was taken."""
+        charge = number(config, 'MEMORY_GB')
+        if self.declared_gb is not None:
+            charge = min(self.declared_gb, charge) if charge else self.declared_gb
+        for slot in sorted(self.fds):
+            record = self.held_dir / f'slot{slot}-{self.pid}-{self.start}'
+            write_record(record, pid=self.pid, start=self.start, slot=slot, memory=charge,
+                         at=time.time(), project=self.project, cwd=Path.cwd())
+            self.records.append(record)
+        self.ticket.unlink(missing_ok=True)
+
+    def wait_for_change(self, holders, tickets, poll):
+        """Block until a holder or an older ticket's process exits, or the poll interval passes."""
+        pidfds = []
+        mine = tickets.index(self.ticket) if self.ticket in tickets else len(tickets)
+        ahead = [read_record(t) or {} for t in tickets[:mine]]
+        for pid in {int(r['pid']) for r in [*holders, *ahead] if r.get('pid', '').isdigit()}:
+            try:
+                pidfds.append(os.pidfd_open(pid))
+            except OSError:
+                return  # already gone: look again at once
+        try:
+            select.select(pidfds, [], [], poll)
+        finally:
+            for fd in pidfds:
+                os.close(fd)
+
+    def wait_turn(self):
+        """Return once this waiter holds every slot it wants. Exit 75 if a multi-slot head gives up."""
+        write_record(self.ticket, pid=self.pid, start=self.start, project=self.project, cwd=Path.cwd())
+        poll = float(os.environ.get('HEAVY_SLOT_POLL', '0.5'))
+        began = last_pass = time.monotonic()
+        last_say = None
+        at_head = 0.0
+        while True:
+            config = self.config()
+            wanted = self.wanted(config)
+            tickets = self.live_tickets()
+            holders = self.live_holders()
+            now = time.monotonic()
+            reason = f'queue ({tickets.index(self.ticket) if self.ticket in tickets else len(tickets)} ahead)'
+            if tickets and tickets[0] == self.ticket:
+                at_head += now - last_pass
+                reason = 'slots'
+                blocked = self.memory_wait(config, holders)
+                if blocked:
+                    reason = blocked
+                else:
+                    self.take(wanted)
+                    if len(self.fds) >= wanted:
+                        tickets = self.live_tickets()
+                        if tickets and tickets[0] == self.ticket:
+                            self.admit(config)
+                            return time.monotonic() - began
+                        self.release()  # an older ticket arrived while locking: give way
+                if (wanted > 1 or self.slots is None) and at_head >= self.max_wait:
+                    self.release()
+                    self.ticket.unlink(missing_ok=True)
+                    die(f'gave up after {at_head:.0f}s at the head: {reason}', 75)
+            else:
+                self.release()
+            last_pass = now
+            if last_say is None or now - last_say >= SAY_EVERY_S:
+                last_say = now
+                print(f'[heavy-queue] waiting {now - began:.0f}s: {reason}', file=sys.stderr, flush=True)
+            self.wait_for_change(holders, tickets, poll)
+
+    def cleanup(self):
+        self.ticket.unlink(missing_ok=True)
+        for record in self.records:
+            record.unlink(missing_ok=True)
+        self.release()
+
+
+def parse(argv):
+    slots, memory, wait, lane = 1, None, None, '1'
+    if os.environ.get('HEAVY_SLOT_PRIORITY') == '1':
+        lane = '0'
+    args = iter(argv)
+    for arg in args:
+        if arg == '--':
+            command = list(args)
+            break
+        if arg == '--all':
+            slots = None
+        elif arg == '--priority':
+            lane = '0'
+        elif arg in ('--slots', '--memory-gb', '--max-wait'):
+            value = next(args, '')
+            if not re.fullmatch(r'[0-9]+(\.[0-9]+)?', value) or float(value) <= 0:
+                die(f'{arg} needs a positive number')
+            if arg == '--max-wait':
+                wait = float(value)
+            elif not value.isdigit():
+                die(f'{arg} needs a whole number')
+            elif arg == '--slots':
+                slots = int(value)
+            else:
+                memory = int(value)
+        else:
+            die(f'unknown option {arg}')
+    else:
+        die('usage: heavy-queue [--slots K | --all] [--memory-gb N] [--max-wait S] [--priority] -- command...')
+    if not command:
+        die('no command after --')
+    return slots, memory, wait, lane, command
+
+
+def main():
+    slots, memory, wait, lane, command = parse(sys.argv[1:])
+    if os.environ.get('HEAVY_SLOTS_HELD'):
+        die('already inside a slot: run the command directly, or from outside scripts/heavy')
+    config = read_config(os.environ.get('HEAVY_POOL_ENV', ''))
+    if wait is None:
+        override = os.environ.get('HEAVY_SLOT_MAX_WAIT', '')
+        wait = float(override) if override.isdigit() and int(override) > 0 else number(config, 'MAX_WAIT_S', MAX_HEAD_WAIT_S)
+    queue = Queue(slots, memory, min(wait, MAX_HEAD_WAIT_S), lane)
+
+    def stop(signum, _frame):
+        raise Stopped(signum)
+
+    for name in ('SIGTERM', 'SIGINT', 'SIGHUP'):
+        signal.signal(getattr(signal, name), stop)
+    child = None
+    try:
+        waited = queue.wait_turn()
+        ids = ','.join(str(slot) for slot in sorted(queue.fds))
+        noun = 'slots' if len(queue.fds) > 1 else 'slot'
+        print(f'[heavy-queue] {noun} {ids} after {waited:.0f}s', file=sys.stderr, flush=True)
+        env = dict(os.environ, HEAVY_SLOTS_HELD=str(len(queue.fds)), HEAVY_SLOT_IDS=ids)
+        library = queue.config().get('NO_FSYNC_PRELOAD', '')
+        if library and Path(library).is_file() and not env.get('HEAVY_SLOT_KEEP_FSYNC'):
+            env['LD_PRELOAD'] = ':'.join(filter(None, [library, env.get('LD_PRELOAD')]))
+        # A stop that lands between starting the command and forwarding to it would
+        # leave the command running on its own: hold signals until it can be forwarded.
+        stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
+        signal.pthread_sigmask(signal.SIG_BLOCK, stops)
+        try:
+            child = subprocess.Popen(command, env=env, close_fds=True,
+                                     preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, stops))
+        except OSError as error:
+            die(f'cannot run {command[0]}: {error.strerror}', 127)
+        for name in stops:
+            signal.signal(name, lambda signum, _frame: child.send_signal(signum))
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
+        status = child.wait()
+        return 128 - status if status < 0 else status
+    except Stopped as stopped:
+        if child is None:
+            print('[heavy-queue] stopped while waiting', file=sys.stderr)
+        return 128 + stopped.signum
+    finally:
+        for name in ('SIGTERM', 'SIGINT', 'SIGHUP'):
+            signal.signal(getattr(signal, name), signal.SIG_IGN)
+        queue.cleanup()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

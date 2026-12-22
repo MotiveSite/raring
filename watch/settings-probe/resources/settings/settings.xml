@@ -1,0 +1,5 @@
+<settings>
+    <setting propertyKey="@Properties.transfer" title="@Strings.TransferTitle">
+        <settingConfig type="password" />
+    </setting>
+</settings>

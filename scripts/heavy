@@ -1,0 +1,647 @@
+#!/usr/bin/env bash
+# Run a heavy step (cargo test/clippy, npm test:ui, a browser script, Gradle)
+# in a slot of this host's heavy-job pool, shared by every project on the host.
+# SLOTS, THREADS and MEMORY_GB are read from ~/.config/<hostname>-heavy/env on
+# every run.
+#
+#   scripts/heavy <cmd...>               one slot
+#   scripts/heavy --exclusive <cmd...>   every slot, for a timed run's quiet
+#                                        machine: queues behind the steps that
+#                                        arrived first, then runs alone. At most
+#                                        10 minutes of holding every slot: past
+#                                        that the job is stopped and exits 124.
+#   scripts/heavy --priority <...>       the same, in the priority lane: only
+#                                        the final checks before landing work
+#                                        an interactive job runs next. It goes ahead of every
+#                                        ordinary waiter and never preempts a
+#                                        running job. Leads the command, in any
+#                                        order with --slots.
+#   scripts/heavy --no-slot <cmd...>     no slot, one slot's memory: a long job
+#                                        that mostly waits on something remote
+#                                        (tests against a remote server). Never
+#                                        an emulator or simulator: they take a
+#                                        slot from boot to shutdown.
+#   scripts/heavy --slots <K> <cmd...>   K slots at once, for one job that uses
+#                                        more than a slot's threads (nextest
+#                                        runs a whole test binary per test, so
+#                                        its workers are cores, not jobs). The
+#                                        job's thread caps scale with K, and it
+#                                        keeps the pool fair by taking K of the
+#                                        SLOTS: it waits for all K at once, and
+#                                        gives up after MAX_WAIT_S at the head
+#                                        of the queue (heavy-queue's rule for
+#                                        every multi-slot waiter) rather than
+#                                        starve the queue behind it.
+#   scripts/heavy --memory-gb N <cmd...> the per-slot admission charge against
+#                                        the pool's free memory for the first
+#                                        minute after this job starts,
+#                                        and one that declares nothing is charged
+#                                        the whole MEMORY_GB. The
+#                                        caller takes the job total (measured peak
+#                                        plus about 30%, rounded up) from
+#                                        scripts/heavy-memory.sh. The pool charges N
+#                                        per held slot: with --slots K, declare the
+#                                        job total divided by K and rounded up.
+#
+# Options lead the command in any order. Neither --no-slot nor --exclusive can
+# be used with --slots. --memory-gb works with --exclusive, but not
+# with --no-slot because that bypasses the queue.
+#
+# --memory-gb N is heavy-queue's: it changes admission only, for
+# the minute after a job starts, and the job's own cap stays MEMORY_GB times the
+# slots it holds (its scope). A job's peak is measured on one of its own runs,
+# never guessed: the scope's memory.peak, which this wrapper prints as
+# `[heavy] memory peak N.N GiB` when a slotted job ends. A job that declares
+# nothing says so in its log rather than costing a whole slot in silence:
+# `[heavy] no memory declared: the pool charges MEMORY_GB until it grows`.
+#
+# Why: on 2026-11-20 six starts that peaked at 0.3-11 GB were each charged
+# a build host's whole 16 GB, and the memory gate turned work away with 94 of 123 GB
+# free; on 2026-11-21 Raring's checks queued 13+ minutes on that gate while
+# 55 GB sat free, because no Raring heavy step declared anything. The table in
+# scripts/checks is the fix - one measured figure per step class - and
+# scripts/test-heavy.py fails when a step is missing its figure.
+#
+# Every step waits in the fair queue (scripts/heavy-queue): waiters
+# take slots oldest ticket first, so the step that arrived first starts first,
+# rather than whichever polled a slot file at the right moment. A slot is at
+# most THREADS threads of work and MEMORY_GB of memory. heavy-queue holds flock
+# on <dir>/slot<N> and gives the step HEAVY_SLOTS_HELD and HEAVY_SLOT_IDS; the
+# descriptors belong to heavy-queue's parent, which closes them for the job, so
+# a backgrounded dev server or emulator never holds a slot after the step ends.
+# A step started inside heavy (nested scripts) runs in the slot it has. A
+# --no-slot job holds no slot, so an ordinary step nested in it takes its own
+# rather than inheriting the marker; only an explicit --no-slot stays unpooled.
+#
+# --exclusive queues with `heavy-queue --all`, in the same order as single-slot
+# steps: it waits its turn, then takes every slot and runs as heavy-queue's child
+# in a scope sized for all of them. A waiter for every slot drains the pool
+# until it runs - nobody queued behind it takes a slot that frees while it
+# waits - so the hold is capped: past the cap the job is stopped and exits 124.
+# It holds the timed part: the lane's build and dependency warm-up run in an
+# ordinary slot before it (run-ui.mjs does that), and the timed run then queues
+# behind whatever arrived while it built; its own server still compiles the
+# entry pages from that cache. A nested --exclusive inside a hold runs at once,
+# in the slots that hold already has; inside an ordinary slot it refuses, since
+# waiting for every slot would wait on the one it holds, and heavy-queue refuses
+# any call made inside a slot.
+#
+# A head of the queue that wants every slot and has waited MAX_WAIT_S gives up
+# rather than freeze the queue behind a stuck job. Raring's timing callers pin no
+# wait of their own: heavy-queue reads MAX_WAIT_S from the pool's env file, so that file is the one place the bound changes, and a caller that
+# sets HEAVY_SLOT_MAX_WAIT still overrides it. Past it heavy-queue frees what it
+# holds and exits 75 without running the job. The UI lane then labels a one-slot
+# fallback, while Rust timing reports 75 without timing. A job's own 75 is reported
+# as 1, so 75 means "the job never ran".
+#
+# heavy-queue counts only the time a waiter spends at the head, so one that keeps
+# being moved in and out of the head waits past MAX_WAIT_S of the wall clock: on 2026-11-18 a nightly's exclusive request
+# sat 966 s with 9 slots free and froze 24 jobs behind it. So the wait for every
+# slot is also bounded by the clock here, at MAX_WAIT_S plus 15 s of slack
+# (HEAVY_EXCLUSIVE_WALL overrides it, for tests): past that this sends heavy-queue
+# a TERM, which releases its ticket and prints "stopped while waiting", and the
+# job reports 75 exactly as a give-up does. The bound ends with the wait: once
+# the slots are granted the timed run is bounded by the 10-minute cap alone.
+# HEAVY_EXCLUSIVE_STAMP names a file a caller can read: it appears when the slots
+# are granted, so a caller never mistakes a run for a wait it did not have.
+# HEAVY_EXCLUSIVE_CLAIM is the one file the two sides of that bound race for: the
+# child creates it before it runs the job, the watchdog before it sends the TERM,
+# and whoever finds it already there backs off (the child runs nothing and reports
+# 75, the watchdog leaves the run alone). A check-then-signal would be two steps,
+# and a job that started in between was killed with 143 after it had run. The
+# wrapper removes the file once its child is gone, and again before it starts a
+# run, so a name is never claimed by a file a killed wrapper left behind.
+#
+# Each job runs in its own systemd user scope with MemoryMax = MEMORY_GB per
+# slot it holds (HEAVY_SLOTS_HELD, so every slot for --exclusive),
+# and reports its peak when it ends: a runaway stops alone
+# instead of taking the host down (the 13:34 out-of-memory on 2026-11-02, 256
+# tests in one slot beside a 37 GB emulator). A service restart - its service is
+# KillMode=control-group - signals this wrapper, which ends the job and only
+# then frees the slot, since no job runs without one; a stop past the service's
+# 15 s TimeoutStopSec SIGKILLs the wrapper, which frees the slot while the job
+# is still dying.
+#
+# The job keeps the default SIGINT and SIGQUIT and the caller's stdin, so Ctrl-C
+# stops it rather than only this wrapper, and a piped stdin reaches it (2026-11-02
+# review). SIGTERM, SIGINT and SIGHUP - which heavy-queue forwards from whoever
+# started the step - reach every process in its scope, including reparented
+# daemons (or the child tree without systemd). The slot releases after the job ends.
+#
+# --exclusive exists for the timing lane, which otherwise times the host: on
+# 2026-11-02 perf-walk measured metric/fitnessAge at p95 280 ms against its
+# 200 ms budget while the load fell from 61, and passed alone. The same day at
+# load 27, --exclusive waited 528 s for the running steps and then ran 8/8 in
+# 166 s, where the old load gate would have skipped the whole lane. Raring's
+# own measurement behind 8 threads a slot: nextest took 20 s idle against
+# 250 s at load 30-100 (2026-10-31). The hold is capped at 10 minutes because
+# one 20-minute hold on 2 cores stalled every other project's jobs.
+#
+# HEAVY_STAMP_FILE names a file to write the moment this job's slot is granted
+# (a date +%s.%N stamp), so a caller can measure how long the job queued instead
+# of guessing: scripts/checks writes each stage's stamp there and its record of
+# the run carries the wait (scripts/check-runs.py). It is written once, by the
+# process heavy-queue starts, and never by a nested step in an inherited slot.
+# RARING_HEAVY_QUEUE_LOG is the nightly's append-only stream of queue start/end
+# timestamps (including exclusive give-ups). Each admission has its own ID, so
+# redirected builds and detached emulator launches report to the same stage.
+#
+# Generic pool settings win over this host's legacy <HOST>_HEAVY_DIR/ENV,
+# then HEAVY_DIR (directory only), then host-local defaults. Another host's
+# legacy settings never select our pool. Pass the resolved generic pair to
+# the queue and nested wrappers; keep local legacy aliases for older queues.
+# HEAVY_EXCLUSIVE_CAP, HEAVY_NO_SCOPE and HEAVY_SLOT retain their overrides.
+fail() { printf '[heavy] %s\n' "$*" >&2; exit 2; }
+host=$(hostname -s) || fail 'cannot read hostname'
+[[ $host =~ ^[a-zA-Z0-9_-]+$ ]] || fail "invalid hostname: $host"
+legacy=${host^^}; legacy=${legacy//-/_}_HEAVY
+legacy_dir=${legacy}_DIR legacy_env=${legacy}_ENV
+dir=${HEAVY_POOL_DIR:-${!legacy_dir:-${HEAVY_DIR:-/tmp/$host-heavy}}}
+env_file=${HEAVY_POOL_ENV:-${!legacy_env:-$HOME/.config/$host-heavy/env}}
+export HEAVY_POOL_DIR=$dir HEAVY_POOL_ENV=$env_file
+export "$legacy_dir=$dir" "$legacy_env=$env_file"
+heavy_queue=${HEAVY_SLOT:-$(dirname "$(readlink -f "$0")")/heavy-queue}
+exclusive_cap=${HEAVY_EXCLUSIVE_CAP:-600}
+nix_config=${NIX_CONFIG:-} nl=$'\n'
+
+queue_event() { # <start|end>
+  [ -n "${RARING_HEAVY_QUEUE_LOG:-}" ] || return 0
+  if [ "$1" = start ]; then export RARING_HEAVY_QUEUE_ID=$$; fi
+  [ -n "${RARING_HEAVY_QUEUE_ID:-}" ] || return 0
+  printf '%s %s %s\n' "$1" "$RARING_HEAVY_QUEUE_ID" "$EPOCHREALTIME" \
+    2>/dev/null >> "$RARING_HEAVY_QUEUE_LOG" || true
+}
+
+at_most() { # <the caller's value, empty if none> <ceiling>
+  local value=$1
+  [[ $value =~ ^[0-9]+$ ]] && (( value >= 1 )) || value=$2
+  echo $(( value < $2 ? value : $2 ))
+}
+
+end_tree() { # <signal> <pid>: a process and every descendant it left, deepest first
+  local child
+  for child in $(ps -o pid= --ppid "$2" 2> /dev/null); do end_tree "$1" "$child"; done
+  kill "-$1" "$2" 2> /dev/null
+}
+
+limits() {
+  [ -f "$env_file" ] && [ -r "$env_file" ] || fail "pool config unavailable: $env_file (pool $dir)"
+  local key value
+  slots='' threads='' memory=''
+  # Never source a pool config. Missing or malformed required limits must not
+  # turn a new host into an unbounded job, even on no-slot and nested paths.
+  while IFS='=' read -r key value || [ -n "$key" ]; do
+    case "$key" in
+      SLOTS|THREADS|MEMORY_GB)
+        # Bound the representation so per-slot memory products cannot overflow.
+        [[ $value =~ ^[1-9][0-9]{0,8}$ ]] || fail "invalid $key in $env_file: expected a positive integer (at most 9 digits)"
+        case "$key" in SLOTS) slots=$value;; THREADS) threads=$value;; MEMORY_GB) memory=$value;; esac
+        ;;
+    esac
+  done < "$env_file"
+  [ -n "$slots" ] && [ -n "$threads" ] && [ -n "$memory" ] \
+    || fail "pool config needs SLOTS, THREADS and MEMORY_GB: $env_file"
+  # THREADS caps every kind of work a slot runs, not just compiles: on
+  # 2026-11-02 at 15:13 five slots of test suites alone held the load at 75-82.
+  # A job that holds K slots gets K slots' threads, and no more: the pool stays
+  # as loaded as K slots' worth of work, and no heavier. A lower
+  # CARGO_BUILD_JOBS the caller set still stands (a constrained build stays
+  # constrained inside its slots); the test thread caps are fixed.
+  threads=$(( threads * wanted_slots ))
+  export CARGO_BUILD_JOBS=$(at_most "${CARGO_BUILD_JOBS:-}" "$threads")
+  export RUST_TEST_THREADS=$threads NEXTEST_TEST_THREADS=$threads
+  # Each browser worker - a Playwright-driven Chromium in a vitest worker, or a
+  # test:ui script - uses about 1.6 cores, so browser work counts double against
+  # the slot: at most THREADS / 2 browsers, and at most 4 for the
+  # UI scripts. A lower VITEST_MAX_WORKERS or UI_JOBS the caller already set
+  # still stands (UI_JOBS=n is documented); the browser ceiling caps both.
+  local browsers=$(( threads > 2 ? threads / 2 : 1 ))
+  export VITEST_MAX_WORKERS=$(at_most "${VITEST_MAX_WORKERS:-}" "$browsers")
+  export UI_JOBS=$(at_most "${UI_JOBS:-}" "$(( browsers < 4 ? browsers : 4 ))")
+  # Nix's threads are max-jobs x cores. A queued step runs this wrapper twice,
+  # so a pair from the first pass must not survive into the second.
+  local base; base=$(sed -E '/^[[:space:]]*(max-jobs|cores)[[:space:]]*=/d' <<< "$nix_config")
+  export NIX_CONFIG="${base:+$base$nl}max-jobs = $(( threads > 1 ? threads / 2 : 1 ))${nl}cores = $(( threads > 1 ? 2 : 1 ))"
+}
+
+# run <slots held> <% of exclusive cap, 0 for none> <command...>: the job,
+# allowed memory x <slots held>, in a scope of its own, and its exit status.
+# The scope's own report of the job's peak and of an oom kill comes from a
+# wrapper bash that outlives the job's processes. The job runs in the
+# background only so that `wait` can return on a signal; env's
+# --default-signal keeps the SIGINT and SIGQUIT a shell would otherwise make a
+# background child ignore, and stdin is passed on rather than the /dev/null a
+# background child would get. Only the cap's watchdog is another background
+# process, and it leaves with the job.
+run() {
+  local slots_held=$1 cap=$2 label=$slot_label status=0 stopped=0 signalled=0 watchdog= job= last=
+  local limit=$(( memory * slots_held )) unit=raring-heavy-$RARING_HEAVY_SLOT-$$-$RANDOM
+  shift 2
+  export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+  if [ -n "${HEAVY_NO_SCOPE:-}" ] || ! [ -S "$XDG_RUNTIME_DIR/systemd/private" ] \
+    || ! command -v systemd-run >/dev/null; then
+    limit=0
+  fi
+  printf '[heavy] %s, %s threads, %s\n' "$label" "$CARGO_BUILD_JOBS" \
+    "$( (( limit )) && echo "at most ${limit}G of memory" || echo "no memory limit")" >&2
+  if (( cap )); then
+    # The watchdog sleeps the cap out, then stops the unit, or - with no scope
+    # to stop - the job's own process tree, so the cap holds either way. The
+    # sleep stays interruptible so the kill below reaps it at once: a stray
+    # sleep would hold the caller's output pipe open until the cap expired.
+    (
+      sleep "$cap" & cap_sleep=$! # no-sleeps: exclusive job wall cap watchdog, cancelled when the job ends
+      trap 'kill "$cap_sleep" 2> /dev/null; exit 143' TERM
+      wait "$cap_sleep"; (( $? == 0 )) || exit 143
+      # Past the cap the watchdog stops the job whatever else arrives, and
+      # exits 0: the wrapper reads that as "the cap stopped it".
+      trap '' TERM INT
+      (( cap % 60 )) && printf '[heavy] exclusive over %s s: stopping the job\n' "$cap" >&2 \
+        || printf '[heavy] exclusive over %s min: stopping the job\n' "$(( cap / 60 ))" >&2
+      if (( limit )); then
+        systemctl --user stop "$unit.scope" 2> /dev/null
+      else
+        me=$BASHPID
+        for pid in $(ps -o pid= --ppid $$); do
+          [ "$pid" = "$me" ] || end_tree TERM "$pid"
+        done
+        sleep 5 # no-sleeps: TERM grace before KILL for the remaining scoped children
+        for pid in $(ps -o pid= --ppid $$); do
+          [ "$pid" = "$me" ] || end_tree KILL "$pid"
+        done
+      fi
+      exit 0
+    ) &
+    watchdog=$!
+  fi
+  (
+    (( limit )) || exec env --default-signal=INT,QUIT "$@"
+    # systemd-run expands $$ and ${...} in the command's own arguments unless
+    # told not to: a quoted $$ would reach the job as $.
+    exec env --default-signal=INT,QUIT systemd-run --user --scope --quiet --expand-environment=no \
+      --unit "$unit" -p MemoryMax="${limit}G" -p MemorySwapMax=0 -- \
+      bash --noprofile --norc -c 'trap : TERM; "$@"; status=$?
+        peak=$(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak" 2>/dev/null)
+        if [ -n "$peak" ] && (( peak < 1073741824 )); then
+          printf "[heavy] memory peak %s MiB\n" "$(( peak / 1048576 ))" >&2
+        elif [ -n "$peak" ]; then
+          printf "[heavy] memory peak %s.%s GiB\n" "$(( peak / 1073741824 ))" "$(( peak % 1073741824 * 10 / 1073741824 ))" >&2
+        fi
+        exit $status' heavy "$@"
+  ) <&0 &
+  job=$!
+  # A signal for whoever started the step ends the job, so heavy-queue releases
+  # the slot only once the job is gone; wait returns on each one.
+  # Descendants can reparent or daemonize: only the unit still owns all of
+  # them. Killing systemd-run's current child tree would miss those processes.
+  signal_job() {
+    signalled=1
+    if (( limit )); then
+      systemctl --user kill --kill-whom=all --signal="$1" "$unit.scope" 2>/dev/null \
+        || end_tree "$1" "$job"
+    else
+      end_tree "$1" "$job"
+    fi
+  }
+  trap 'signal_job TERM' TERM
+  trap 'signal_job INT' INT
+  trap 'signal_job HUP' HUP
+  while :; do
+    wait "$job"; status=$?
+    kill -0 "$job" 2> /dev/null || break
+  done
+  # The last wait collected the job's status; 127 means it was already reaped.
+  if wait "$job" 2> /dev/null; then last=0; else last=$?; fi
+  [ "$last" = 127 ] || status=$last
+  if (( signalled && limit )); then
+    # The primary command can exit before a daemon finishes handling its
+    # signal. Keep admission until the whole unit stops, not just that PID.
+    trap '' TERM INT HUP
+    systemctl --user stop "$unit.scope" 2>/dev/null
+  fi
+  trap - TERM INT HUP
+  if (( cap )); then
+    kill "$watchdog" 2> /dev/null
+    wait "$watchdog" 2> /dev/null; (( $? == 0 )) && stopped=1
+  fi
+  if (( stopped )); then
+    (( limit )) && systemctl --user kill --signal=KILL "$unit.scope" 2>/dev/null
+    status=124
+  elif (( limit )) && [ "$(systemctl --user show "$unit.scope" -p Result --value 2>/dev/null)" = oom-kill ]; then
+    printf '[heavy] stopped: over %sG of memory\n' "$limit" >&2
+    status=137
+  fi
+  (( limit )) && systemctl --user reset-failed "$unit.scope" 2>/dev/null
+  return $status
+}
+
+usage() { echo 'Usage: scripts/heavy [--priority] [--slots K] [--memory-gb N] [--no-slot | --exclusive] <command...> | --status' >&2; exit 2; }
+
+# The leading options, in any order and before the command. --slots K is read
+# before limits, because the thread caps scale with it, and it is passed on to
+# the child heavy-queue starts, which is where the threads are set: the pool
+# decides which slots, this says how many. --memory-gb N is the queue's alone,
+# which charges a start its declared memory against the free memory; it never
+# reaches the job's own caps, which stay the slots' threads and MEMORY_GB. A
+# nested step passes neither on: it already has its slot, and asking the queue
+# again would wait on its own parent's holds.
+#
+# Only the words before the command are read, and the command starts at the first
+# word that is not one of these options: a job's own argv may hold --memory-gb,
+# --slots or --exclusive, and `scripts/heavy echo --slots 3 --exclusive` runs
+# echo with them. --no-slot and --exclusive conflict with a slot count, but only
+# --no-slot conflicts with an admission memory charge.
+# Every variable the loop reads is set here first: `priority=1` or `mode=...` in the caller's
+# environment is not a flag the caller passed, and must not read as a duplicate.
+priority= slots_arg=() memory_arg=() mode=
+wanted_slots=1
+while :; do
+  case "${1:-}" in
+    --priority)
+      [ -z "$priority" ] || usage
+      priority=1
+      # heavy-queue reads HEAVY_SLOT_PRIORITY, and nested steps inherit it.
+      export HEAVY_SLOT_PRIORITY=1
+      shift;;
+    --slots)
+      [ ${#slots_arg[@]} = 0 ] || usage
+      wanted_slots=${2:-}
+      case $wanted_slots in
+        ''|*[!0-9]*|0) echo 'scripts/heavy: --slots needs a positive number' >&2; exit 2;;
+      esac
+      slots_arg=(--slots "$wanted_slots")
+      shift 2;;
+    --memory-gb)
+      # A whole number of GB, as the pool's own MEMORY_GB is and as the figures
+      # the callers measure come out: 30% over a peak is always rounded up.
+      [ ${#memory_arg[@]} = 0 ] || usage
+      case ${2:-} in
+        ''|*[!0-9]*|0) echo 'scripts/heavy: --memory-gb needs a positive whole number of GB' >&2; exit 2;;
+      esac
+      memory_arg=(--memory-gb "$2")
+      shift 2;;
+    --no-slot|--exclusive|--exclusive-job)
+      [ -z "$mode" ] || usage
+      mode=$1
+      shift;;
+    *) break;;
+  esac
+done
+# A hold of its own contradicts a slot count. --memory-gb is not one of those:
+# it says what the job will use, and a hold of every slot is still admitted by that same memory gate, so
+# rust-timing's timed run is an --exclusive hold that also declares its peak. A
+# --no-slot job is not admitted at all, so it has nothing to declare to and the
+# flag is refused rather than quietly ignored.
+if [ -n "$mode" ] && [ ${#slots_arg[@]} -gt 0 ]; then
+  echo "scripts/heavy: --slots and $mode are exclusive" >&2; exit 2
+fi
+if [ "$mode" = --no-slot ] && [ ${#memory_arg[@]} -gt 0 ]; then
+  echo 'scripts/heavy: --memory-gb needs a queue, and --no-slot takes no slot' >&2; exit 2
+fi
+# Any other leading option is a typo, not a command: refuse it rather than queue
+# it. --status reads the pool instead of joining it and is taken below.
+case "${1:-}" in --status) ;; -*) usage ;; esac
+
+limits
+[ -f "$heavy_queue" ] && [ -x "$heavy_queue" ] || fail "no fair queue at $heavy_queue (set HEAVY_SLOT)"
+# /tmp is cleared on reboot. Recreate only the resolved scratch path, after
+# validating config and queue, before even the busy probe opens slot files.
+# Never replace an existing path or fall back to a different pool identity.
+mkdir -p -- "$dir" && [ -d "$dir" ] && [ -w "$dir" ] && [ -x "$dir" ] \
+  || fail "pool directory unavailable: $dir"
+
+# --status reads the pool without joining it: the sizes in the env file, which
+# project holds each slot, and how many wait. It may recreate scratch but never queues.
+if [ "${1:-}" = --status ]; then
+  printf 'pool %s (config %s)\n' "$dir" "$env_file"
+  grep -E '^(SLOTS|THREADS|MEMORY_GB|MIN_FREE_GB|MAX_WAIT_S|CORES)=' "$env_file" | paste -sd' '
+  for held in "$dir"/held/*; do
+    [ -e "$held" ] || continue
+    printf '%s %s\n' "${held##*/}" "$(sed -n 's/^project=//p' "$held")"
+  done | sort -V
+  echo "held $(find "$dir/held" -type f 2>/dev/null | wc -l), waiting $(find "$dir/queue" -type f 2>/dev/null | wc -l)"
+  exit 0
+fi
+# The job of `heavy-queue --all`: every slot is already held by heavy-queue's
+# parent, so run the command under the exclusive cap, in a scope sized for all
+# of them, and let heavy-queue report the wait and free the slots afterwards.
+if [ "$mode" = --exclusive-job ]; then
+  [ -n "${HEAVY_SLOTS_HELD:-}" ] && [ $# -gt 0 ] || usage
+  # One decision, made by whoever creates this file first: the child creates it
+  # before it runs the job, the watchdog before it sends the TERM, and the file
+  # says which of them it was (the wrapper made the name and exported it, so both
+  # sides race for the same one). noclobber's O_EXCL makes creating it the one
+  # atomic step, so exactly one side wins: a child that finds it already there was
+  # stopped before it ran anything, and a watchdog that finds it already there
+  # saw the wait end as its clock ran out and leaves the run alone. A check of one
+  # stamp followed by a signal was two steps, and a job that started in between
+  # was killed with 143 - a status the timing lanes read as "stopped after it
+  # started", so they failed the lane instead of falling back to one slot.
+  claim=${HEAVY_EXCLUSIVE_CLAIM:-}
+  export RARING_HEAVY_SLOT=all
+  slot_label='every slot'
+  # The wrapper removes the claim once this child is gone, and again before it
+  # starts one, so a name is never claimed by a file a killed wrapper left.
+  won=0
+  [ -n "$claim" ] && ( set -C; printf 'child\n' > "$claim" ) 2> /dev/null && won=1
+  if [ -n "$claim" ] && (( ! won )); then
+    echo "[heavy] exclusive: the clock ended the wait as the slots were granted; the job never ran (75)" >&2
+    exit 75
+  fi
+  # The slots are granted now, so the wait is over: a caller's clock on that wait
+  # reads this and leaves the run alone (its own 10-minute cap bounds that).
+  [ -n "${HEAVY_EXCLUSIVE_STAMP:-}" ] && : > "$HEAVY_EXCLUSIVE_STAMP"
+  queue_event end
+  run "$HEAVY_SLOTS_HELD" "$exclusive_cap" "$@"
+  status=$?
+  # 75 means heavy-queue gave up waiting and never ran the job; a job that exits
+  # 75 itself must not look like one, or a caller's retry would re-run real work.
+  [ "$status" = 75 ] && { echo "[heavy] the job exited 75 itself: reporting 1 so a retry can't re-run it" >&2; status=1; }
+  exit "$status"
+fi
+
+if [ "$mode" = --no-slot ]; then
+  [ -n "${RARING_HEAVY_SLOT:-}" ] && exec "$@"
+  [ $# -gt 0 ] || usage
+  export RARING_HEAVY_SLOT=noslot
+  slot_label='no slot'
+  run 1 0 "$@"
+  exit $?
+fi
+
+if [ "$mode" = --exclusive ]; then
+  [ -n "${RARING_HEAVY_EXCLUSIVE:-}" ] && exec "$@"
+  # A waiter for every slot, started inside a slot, would wait on the slot the
+  # step itself holds: heavy-queue refuses that, so say so before anything waits.
+  if [ -n "${RARING_HEAVY_SLOT:-}${HEAVY_SLOTS_HELD:-}" ]; then
+    echo "[heavy] --exclusive inside a heavy slot can't wait for every slot: run it outside scripts/heavy (e.g. scripts/heavy --exclusive $*)" >&2
+    exit 2
+  fi
+  [ $# -gt 0 ] || usage
+  self=$(readlink -f -- "$0") || self=$0
+  # heavy-queue --all takes the slots and runs this wrapper again as its child,
+  # which is where the cap and the scope live; the slots free only after that
+  # child (and the job's tree) is gone. The wait is bounded by the clock as well
+  # as by heavy-queue's head timer (see the header): the watchdog stops it once
+  # MAX_WAIT_S plus slack has passed, and its TERM is what frees the ticket.
+  export RARING_HEAVY_EXCLUSIVE=1
+  echo "[heavy] exclusive: waiting for every slot in $dir" >&2
+  wait_s=$(at_most "${HEAVY_SLOT_MAX_WAIT:-}" "$exclusive_cap")
+  wall_s=$(at_most "${HEAVY_EXCLUSIVE_WALL:-}" "$(( wait_s + 15 ))")
+  # Three stamps tell the callers and this wrapper what happened: the child writes
+  # HEAVY_EXCLUSIVE_STAMP the moment the slots are its own (so a caller can tell
+  # a job that never ran from one that did), the watchdog writes .wall when the
+  # clock is what ended the wait, and HEAVY_EXCLUSIVE_CLAIM is the one file both
+  # sides create with noclobber so exactly one of them decides - the child that
+  # the wait ended as it was granted, or the watchdog that the clock ended it.
+  stamp=${HEAVY_EXCLUSIVE_STAMP:-$dir/exclusive-granted-$$}
+  # Named by this wrapper's own PID, never by the stamp's name: a caller may point
+  # several callers at one stamp file it reads, and two wrappers sharing a claim
+  # would each remove the other's.
+  claim=${HEAVY_EXCLUSIVE_CLAIM:-$dir/exclusive-claim-$$}
+  export HEAVY_EXCLUSIVE_STAMP=$stamp HEAVY_EXCLUSIVE_CLAIM=$claim
+  rm -f "$HEAVY_EXCLUSIVE_STAMP" "$HEAVY_EXCLUSIVE_STAMP.wall" "$HEAVY_EXCLUSIVE_CLAIM"
+  # A signal for this wrapper ends the wait the way it always did: it goes to
+  # heavy-queue, which frees its ticket and passes it on to the job's own tree, so
+  # every slot is freed only after the job is gone.
+  exclusive= watchdog=
+  forward() { # <signal>: pass the caller's stop on to the wait and its watchdog
+    [ -z "$exclusive" ] || kill -s "$1" "$exclusive" 2>/dev/null
+    [ -z "$watchdog" ] || kill -s "$1" "$watchdog" 2>/dev/null
+    return 0
+  }
+  # A stop for this wrapper goes to the wait and its watchdog, and the wrapper then
+  # reads the claim before it removes it: nothing is removed on the signal path
+  # itself, or a claim could go before the decision that needs it.
+  trap 'forward TERM' TERM
+  trap 'forward INT' INT
+  trap 'forward HUP' HUP
+  # --memory-gb is the queue's, so it goes before the `--` with the hold, once: a
+  # job holding every slot is still admitted by the pool's memory gate, and this
+  # is what a start of it is charged.
+  queue_event start
+  "$heavy_queue" --all "${memory_arg[@]}" -- "$self" --exclusive-job "$@" &
+  exclusive=$!
+  (
+    sleep "$wall_s" & wall_sleep=$! # no-sleeps: queue wait deadline watchdog, cancelled when the request ends
+    # A stop for the watchdog takes its sleep with it; the claim it made is the
+    # wrapper's to read, and it removes it when it ends.
+    trap 'kill "$wall_sleep" 2>/dev/null; exit 143' TERM
+    wait "$wall_sleep" || exit 143
+    # Past the clock it stops waiting, whatever heavy-queue's own head timer
+    # says. A hold already granted is not a wait: the run after it is bounded by
+    # the cap alone. The claim above decides which of the two this is, in one
+    # atomic step: a child that created it first has the job already started (or
+    # is about to start it), so the clock leaves the run alone; a watchdog that
+    # created it first stops the wait, and the child then finds it and runs
+    # nothing.
+    trap '' TERM INT
+    if ( set -C; printf 'watchdog\n' > "$HEAVY_EXCLUSIVE_CLAIM" ) 2> /dev/null; then
+      : > "$HEAVY_EXCLUSIVE_STAMP.wall"
+      kill -TERM "$exclusive" 2> /dev/null
+    else
+      # The wait ended before the clock did: the job is this run's own, and only
+      # the caller should hear that the clock ran out as it was granted. A stamp
+      # is all this side may make here: writing the claim would replace a child's
+      # and lose the one file that says which of the two decided.
+      : > "$HEAVY_EXCLUSIVE_STAMP"
+      : > "$HEAVY_EXCLUSIVE_STAMP.wall"
+    fi
+    exit 0
+  ) &
+  watchdog=$!
+  status=0
+  # wait returns early on a trapped signal, so keep waiting until the child is
+  # gone; a second wait is not a second run.
+  while :; do
+    wait "$exclusive"; status=$?
+    kill -0 "$exclusive" 2> /dev/null || break
+  done
+  trap - TERM INT HUP
+  kill "$watchdog" 2>/dev/null
+  wait "$watchdog" 2>/dev/null || true
+  # Whether the clock ended the wait is the watchdog's stamp, not the watchdog's
+  # exit: a watchdog that had just signalled exits 0, and so does one this
+  # wrapper stopped in the same moment. The claim says which side decided it, and
+  # the child's grant stamp says it got as far as the run: a child that won the
+  # claim had the slots before the clock ran out, so the job is this run's own and
+  # its status stands - a caller that saw 75 would time the work a second time.
+  # Anything else is a wait this wrapper stopped: no claim (older code), the
+  # watchdog's, or a child's that was stopped before it wrote the stamp, which is
+  # the one case that must not read as its own 143 - the lanes fail a lane on
+  # that, where a give-up is what they fall back from.
+  if [ -e "$HEAVY_EXCLUSIVE_STAMP.wall" ]; then
+    if [ "$(cat "$HEAVY_EXCLUSIVE_CLAIM" 2> /dev/null)" = child ] && [ -e "$HEAVY_EXCLUSIVE_STAMP" ]; then
+      echo "[heavy] exclusive: the clock ran out as the slots were granted; what ended the run is what it reports (${status})" >&2
+    else
+      echo "[heavy] exclusive: no turn for every slot in ${wall_s}s of the clock; giving up (75)" >&2
+      status=75
+    fi
+  fi
+  if [ -n "${RARING_HEAVY_QUEUE_LOG:-}" ] && [ "$(cat "$HEAVY_EXCLUSIVE_CLAIM" 2>/dev/null)" != child ]; then
+    queue_event end
+  fi
+  rm -f "$HEAVY_EXCLUSIVE_STAMP" "$HEAVY_EXCLUSIVE_STAMP.wall" "$HEAVY_EXCLUSIVE_CLAIM"
+  # Say what 75 means to the caller: a give-up means the job never ran.
+  [ "$status" = 75 ] && { echo "[heavy] exclusive: the job never ran (75)" >&2; }
+  exit "$status"
+fi
+
+# A nested step in a real slot runs in it. RARING_HEAVY_SLOT=noslot means the
+# caller holds no slot, so it must not pass pooling by here: fall through and
+# queue for an ordinary one. A nested --slots K it does not already hold would
+# wait on its own parent's slots, which heavy-queue refuses; say so first.
+if [ -n "${RARING_HEAVY_SLOT:-}" ] && [ "${RARING_HEAVY_SLOT}" != noslot ]; then
+  if [ "$wanted_slots" -gt "${HEAVY_SLOTS_HELD:-1}" ]; then
+    echo "[heavy] --slots $wanted_slots inside a slot holding ${HEAVY_SLOTS_HELD:-1} can't take more: run it outside scripts/heavy" >&2
+    exit 2
+  fi
+  exec "$@"
+fi
+
+# The job of a slot heavy-queue just granted: run it in a scope sized by the
+# slots it holds, and let the queue report the wait.
+if [ -n "${HEAVY_SLOTS_HELD:-}" ]; then
+  [ $# -gt 0 ] || usage
+  queue_event end
+  [ -n "${HEAVY_STAMP_FILE:-}" ] && date +%s.%N > "$HEAVY_STAMP_FILE" 2>/dev/null
+  slot_id=${HEAVY_SLOT_IDS%%,*}
+  export RARING_HEAVY_SLOT=${slot_id:-1}
+  slot_label="slot $RARING_HEAVY_SLOT"
+  run "$HEAVY_SLOTS_HELD" 0 "$@"
+  exit $?
+fi
+
+[ $# -gt 0 ] || usage
+self=$(readlink -f -- "$0") || self=$0
+
+# A snapshot for diagnostics only: never briefly lock a free slot in front of
+# the queue's head. An older ticket can delay us even with a free slot.
+waiting=0 held=0
+for ticket in "$dir"/queue/*; do [ ! -f "$ticket" ] || (( waiting += 1 )); done
+for holder in "$dir"/held/*; do [ ! -f "$holder" ] || (( held += 1 )); done
+if (( waiting || held )); then
+  echo "[heavy] joining queue in $dir ($waiting waiting, $held/$slots slots held)" >&2
+fi
+
+# A job with its own slots marker (set by heavy-queue) or a --no-slot caller
+# never reaches here; the rest ask for the K slots they want and declare how
+# much memory the job has been measured to peak at.
+# A short ceiling on the multi-slot wait, to heavy-queue only: a step that asks for
+# several must not sit at the head of the queue while other work waits behind it.
+# Ten seconds is long enough for a slot to free and short enough that a step which
+# came in as the pool filled gives up and runs in one slot instead. The child gets
+# --slots alone, since it parses that itself, and never --memory-gb: that is the
+# queue's to weigh, and the job it starts has been weighed already.
+wait_arg=()
+[ ${#slots_arg[@]} = 0 ] || wait_arg=(--max-wait "${HEAVY_SLOT_MAX_WAIT:-10}")
+# A step that declares no memory costs the pool a whole slot until it grows, which
+# is what every undeclared start cost before declarations. It is never silent
+# here: the line says which job it is and what it will be charged. The fallback
+# is the pool's own MEMORY_GB, so a start with no figure is exactly as it was.
+if [ ${#memory_arg[@]} = 0 ]; then
+  printf '[heavy] no memory declared: the pool charges MEMORY_GB (%sG) until this job grows; declare its measured peak with --memory-gb\n' \
+    "${memory:-?}" >&2
+fi
+queue_event start
+exec "$heavy_queue" "${slots_arg[@]}" "${memory_arg[@]}" "${wait_arg[@]}" -- "$self" "${slots_arg[@]}" "$@"

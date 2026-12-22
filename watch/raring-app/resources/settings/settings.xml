@@ -1,0 +1,10 @@
+<resources>
+    <properties>
+        <property id="personalKeySubmission" type="string"/>
+    </properties>
+    <settings>
+        <setting propertyKey="@Properties.personalKeySubmission" title="@Strings.PersonalKeyField">
+            <settingConfig type="password" maxLength="265"/>
+        </setting>
+    </settings>
+</resources>

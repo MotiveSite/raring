@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Stop this worktree's recorded jobs and remove only its generated watch output.
+set -uo pipefail
+root=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+root=$(pwd -P)
+status=0
+
+say() { printf 'worktree-teardown: %s\n' "$*"; }
+warn() { printf 'worktree-teardown: %s\n' "$*" >&2; }
+
+# The main checkout's git directory is also its common directory.
+gitdir=$(cd "$root" && cd "$(git rev-parse --git-dir)" && pwd -P) || exit 1
+commondir=$(cd "$root" && cd "$(git rev-parse --path-format=absolute --git-common-dir)" && pwd -P) || exit 1
+if [ "$gitdir" = "$commondir" ]; then
+  say "this is the main checkout ($root), not a worktree: nothing to tear down"
+  exit 0
+fi
+
+# scripts/bg proves the step itself: it re-reads the kernel's start ticks, stops
+# the step's own process group, and leaves a PID it cannot prove alone. Its
+# --stop signals and returns, so the wait below is this script's: the build
+# output is deleted after it, and a step still shutting down would make that
+# removal fail.
+alive_step() { # <name>
+  local pid ticks want stat
+  pid=$(cat ".data/bg/$1.pid" 2>/dev/null) && [ -n "$pid" ] || return 1
+  stat=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+  ticks=$(awk '{print $20}' <<<"${stat##*) }")
+  if want=$(cat ".data/bg/$1.ticks" 2>/dev/null) && [ -n "$want" ]; then
+    [ "$ticks" = "$want" ]
+    return
+  fi
+  return 1
+}
+stop_step() { # <name>
+  local name=$1 pid waited=0
+  if ! out=$(scripts/bg --stop "$name" 2>&1); then
+    warn "step $name: $out"
+    status=1
+    return 1
+  fi
+  say "step $name: $out"
+  pid=$(cat ".data/bg/$name.pid" 2>/dev/null) || return 0
+  while alive_step "$name"; do
+    if (( waited++ >= 20 )); then
+      # The step leads its own process group; the group's leader's PID is the
+      # one scripts/bg recorded, so this reaches only that step's processes.
+      kill -KILL -- "-$pid" 2>/dev/null
+      say "step $name: SIGKILL after 10 s"
+      break
+    fi
+    sleep 0.5 # no-sleeps: bounded poll for the recorded job to exit after TERM
+  done
+  waited=0
+  while alive_step "$name"; do
+    if (( waited++ >= 10 )); then
+      warn "step $name (pgid $pid) did not stop after SIGKILL"
+      status=1
+      return 1
+    fi
+    sleep 0.5 # no-sleeps: bounded poll for the job to exit after escalation
+  done
+  return 0
+}
+if [ -d .data/bg ]; then
+  for pidfile in .data/bg/*.pid; do
+    [ -e "$pidfile" ] || continue
+    name=$(basename "$pidfile" .pid)
+    # A step that already wrote its exit code has ended; nothing to stop.
+    [ -e ".data/bg/$name.rc" ] && continue
+    stop_step "$name"
+  done
+fi
+
+remove_build_output() { # <relative path> <what>
+  local path=$1 what=$2 resolved
+  [ -e "$path" ] || [ -L "$path" ] || return 0
+  if [ -L "$path" ] && [ ! -d "$path" ]; then
+    # The worktree's own entry, never what it points at.
+    rm -f "$path" && say "$what: removed the symlink $path"
+    return 0
+  fi
+  resolved=$(realpath -m "$path") || resolved=$path
+  case $resolved in
+    "$root"/*) ;;
+    *)
+      warn "$what: $path resolves to $resolved, outside this worktree; left alone"
+      return 0
+      ;;
+  esac
+  if [ -n "$(git -C "$root" ls-files -- "$path" 2>/dev/null | head -1)" ]; then
+    warn "$what: $path holds files git tracks; left alone"
+    return 0
+  fi
+  if ! rm -rf -- "$path"; then
+    warn "$what: $path could not be removed"
+    status=1
+    return 1
+  fi
+  say "$what: removed $path"
+}
+
+remove_build_output watch/build 'signed watch builds'
+for generated in watch/*/gen; do
+  remove_build_output "$generated" 'generated watch sources'
+done
+exit "$status"
