@@ -30,7 +30,7 @@ function faceUsesPrivateAppPublication(logger as Test.Logger) as Boolean {
         DEMO["publications"] = PrivateCompanion.REFRESH;
         DEMO["now"] = now + 1831;
         var expired = Face.model(dc);
-        Test.assert("STALE".equals(expired[:raringStatus]) && expired[:rec] == null && expired[:exe] == null &&
+        Test.assert(expired[:raringStatus] == :refresh && expired[:rec] == null && expired[:exe] == null &&
             expired[:lo] == null && expired[:r][:hr] == 71 && expired[:level] == 32);
         return true;
     } finally { view.onHide(); DEMO = old; }
@@ -59,7 +59,7 @@ function faceUsesTheAppFixtureAcrossShows(logger as Test.Logger) as Boolean {
         view.onShow();
         var returned = Face.model(dc);
         Test.assertMessage(returned[:raringStatus] == null && returned[:rec] == 72 && returned[:exe] == 45,
-            "still-current app scores must not flash NO DATA on return");
+            "still-current app scores must not flash a prompt on return");
         assertAppSummary(returned, now);
         Test.assert(returned[:r][:hr] == 83 && returned[:level] == 56);
         Test.assert("missing".equals(Data.sourceStates[0]) && "missing".equals(Data.sourceStates[1]));
@@ -77,14 +77,14 @@ function faceUsesTheAppFixtureAcrossShows(logger as Test.Logger) as Boolean {
         DEMO["n"] = {Complications.COMPLICATION_TYPE_HEART_RATE => 71, "sn" => 32};
         view.onShow();
         var m = Face.model(dc);
-        Test.assert(m[:rec] == null && m[:exe] == null && m[:lo] == null && "STALE".equals(m[:raringStatus]));
+        Test.assert(m[:rec] == null && m[:exe] == null && m[:lo] == null && m[:raringStatus] == :refresh);
         Test.assert("expired".equals(Data.sourceStates[0]) && "expired".equals(Data.sourceStates[1]) && m[:r][:hr] == 71);
         // Arrive back after the publisher disappears; native readings still work.
         view.onHide();
         DEMO["publications"] = [null, null];
         view.onShow();
         m = Face.model(dc);
-        Test.assert(m[:exe] == null && "NO DATA".equals(m[:raringStatus]) && m[:r][:hr] == 71);
+        Test.assert(m[:exe] == null && m[:raringStatus] == :refresh && m[:r][:hr] == 71);
         return true;
     } finally {
         view.onHide();
@@ -119,26 +119,23 @@ function faceShowsExertionAndTheAimWhenTheAppCouldNotReadRecovery(logger as Test
 }
 
 (:test)
-function missingLabelsWaitOnlyUntilTheNextMinute(logger as Test.Logger) as Boolean {
+function labelsAlonePromptSetupUntilAValidSummaryArrives(logger as Test.Logger) as Boolean {
     var old = DEMO;
     var now = 1800000000;
-    DEMO = {"now" => now, "midnight" => now - 3600, "publications" => ["Raring Recovery", "Raring Exertion"]};
+    DEMO = {"now" => now, "midnight" => now - 3600, "publications" => ["Raring Recovery", "Raring Exertion"],
+        "n" => {Complications.COMPLICATION_TYPE_HEART_RATE => 71, "sn" => 32},
+        "clock" => [15, 24, "WED", 4], "h24" => true};
     var view = new RaringFaceView();
     try {
         var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
         view.onShow();
         var m = Face.model(dc);
-        Test.assertMessage("LOADING".equals(m[:raringStatus]) && m[:rec] == null && m[:exe] == null && m[:lo] == null,
-            "first-ever load shows dashes and waits while only labels are present");
-        Test.assert("NO DATA".equals(Data.snapshot(now)["status"]));
-        DEMO["now"] = now + 59;
-        view.onHide(); view.onShow();
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
-        DEMO["now"] = now + 60;
-        Test.assert("NO DATA".equals(Face.model(dc)[:raringStatus]));
+        Test.assertMessage(m[:raringStatus] == :setup && m[:rec] == null && m[:exe] == null && m[:lo] == null && m[:hi] == null,
+            "the publisher labels alone are not a summary");
+        Test.assert(m[:r][:hr] == 71 && m[:level] == 32 && "15".equals(m[:hh]) && "24".equals(m[:mm]));
         DEMO["now"] = now + 600;
         view.onHide(); view.onShow();
-        Test.assert("NO DATA".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :setup);
         DEMO["now"] = now + 601;
         DEMO["publications"] = CompanionWire.VALUES;
         assertAppSummary(Face.model(dc), now);
@@ -230,16 +227,20 @@ module FacePreviewStorage {
     var gapReads = 0;
     var gapWrites = 0;
     var gapDeletes = 0;
+    var seenWrites = 0;
     var fail = null;
 
     function read(key) {
-        if (Data.GAP_KEY.equals(key)) { gapReads++; } else { reads++; }
+        if (Data.GAP_KEY.equals(key)) { gapReads++; }
+        else if (Data.PREVIEW_KEY.equals(key)) { reads++; }
         if (fail == :read) { throw new FixtureReadError(); }
         return Storage.getValue(key);
     }
 
     function write(key, value) as Void {
-        if (Data.GAP_KEY.equals(key)) { gapWrites++; } else { writes++; }
+        if (Data.GAP_KEY.equals(key)) { gapWrites++; }
+        else if (Data.SEEN_KEY.equals(key)) { seenWrites++; }
+        else { writes++; }
         if (fail == :write) { throw new FixtureReadError(); }
         Storage.setValue(key, value);
     }
@@ -253,12 +254,13 @@ module FacePreviewStorage {
     function start() as Void {
         finish();
         enabled = true; reads = 0; writes = 0; deletes = 0;
-        gapReads = 0; gapWrites = 0; gapDeletes = 0;
+        gapReads = 0; gapWrites = 0; gapDeletes = 0; seenWrites = 0;
     }
 
     function finish() as Void {
         Storage.deleteValue(Data.PREVIEW_KEY);
         Storage.deleteValue(Data.GAP_KEY);
+        Storage.deleteValue(Data.SEEN_KEY);
         enabled = false; fail = null;
     }
 }
@@ -277,7 +279,7 @@ function aFreshFaceRestoresOnlyTheWinningPacket(logger as Test.Logger) as Boolea
         assertAppSummary(Face.model(dc), now);
         var written = Storage.getValue(Data.PREVIEW_KEY);
         Test.assert(written.size() == 2 && written[0] == 0 && CompanionWire.VALUES[0].equals(written[1]));
-        Test.assert(FacePreviewStorage.reads == 1 && FacePreviewStorage.writes == 1);
+        Test.assert(FacePreviewStorage.reads == 1 && FacePreviewStorage.writes == 1 && FacePreviewStorage.seenWrites == 1);
 
         FacePreviewStorage.enabled = false;
         DEMO = {"now" => now, "midnight" => now - 3600, "publications" => ["1|1800000000|84|green|X:45,40,64,1|—", null]};
@@ -294,7 +296,7 @@ function aFreshFaceRestoresOnlyTheWinningPacket(logger as Test.Logger) as Boolea
         DEMO["now"] = now + 60;
         assertAppSummary(Face.model(dc), now);
         DEMO["now"] = now + 61;
-        Test.assert("NO DATA".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         Test.assert(FacePreviewStorage.reads == 2 && FacePreviewStorage.writes == 1);
         // An unchanged first live read in a fresh process doesn't rewrite storage.
         DEMO.remove("returnPreview");
@@ -307,7 +309,7 @@ function aFreshFaceRestoresOnlyTheWinningPacket(logger as Test.Logger) as Boolea
         Test.assert(legacy[:raringStatus] == null && legacy[:rec] == null && legacy[:exe] == 0 && legacy[:lo] == null);
         Test.assert(Storage.getValue(Data.PREVIEW_KEY) == null && FacePreviewStorage.deletes == 1);
         DEMO["publications"] = [null, null];
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh && FacePreviewStorage.seenWrites == 1);
         return true;
     } finally { view.onHide(); FacePreviewStorage.finish(); DEMO = old; }
 }
@@ -327,30 +329,31 @@ function aFreshFaceDoesNotRestartAnExistingMissingEpisode(logger as Test.Logger)
             DEMO["now"] = now + 1;
             var m = Face.model(dc);
             if (cached == 1) { assertAppSummary(m, now); }
-            else { Test.assert("LOADING".equals(m[:raringStatus])); }
+            else { Test.assert(m[:raringStatus] == :setup); }
 
             view.onHide(); view = new RaringFaceView(); view.onShow();
             DEMO.remove("returnPreview");
             DEMO["now"] = now + 60;
             m = Face.model(dc);
             if (cached == 1) { assertAppSummary(m, now); }
-            else { Test.assert("LOADING".equals(m[:raringStatus])); }
+            else { Test.assert(m[:raringStatus] == :setup); }
             DEMO["now"] = now + 61;
-            Test.assertMessage("NO DATA".equals(Face.model(dc)[:raringStatus]), "a cold start at +59s must not restart the minute");
+            var prompt = cached == 1 ? :refresh : :setup;
+            Test.assertMessage(Face.model(dc)[:raringStatus] == prompt, "a cold start at +59s must not restart the minute");
 
             view.onHide(); view = new RaringFaceView(); view.onShow();
             DEMO.remove("returnPreview");
             DEMO["now"] = now + 62;
             m = Face.model(dc);
-            Test.assertMessage("NO DATA".equals(m[:raringStatus]) && m[:rec] == null && m[:lo] == null,
-                "neither saved values nor LOADING can return after timeout without a publication");
+            Test.assertMessage(m[:raringStatus] == prompt && m[:rec] == null && m[:lo] == null,
+                "saved values cannot return after timeout without a publication");
             Test.assert(FacePreviewStorage.gapReads == 3 && FacePreviewStorage.gapWrites == 1 && FacePreviewStorage.gapDeletes == 0);
             Test.assert(FacePreviewStorage.writes == cached);
             DEMO["publications"] = [null, "1|1800000062|0|—|—|—|—|—|—|—|—|—|—"];
             Test.assert(Face.model(dc)[:exe] == 0);
             DEMO["publications"] = [null, null];
             DEMO.remove("returnPreview");
-            Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+            Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         }
         return true;
     } finally { view.onHide(); FacePreviewStorage.finish(); DEMO = old; }
@@ -369,7 +372,7 @@ function previewExpiresAtItsOriginalAgeOrLocalMidnight(logger as Test.Logger) as
         DEMO["now"] = now + 1800;
         assertAppSummary(Face.model(dc), now);
         DEMO["now"] = now + 1801;
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         Test.assert(Storage.getValue(Data.PREVIEW_KEY) == null);
 
         DEMO["now"] = now;
@@ -379,8 +382,30 @@ function previewExpiresAtItsOriginalAgeOrLocalMidnight(logger as Test.Logger) as
         assertAppSummary(Face.model(dc), now);
         DEMO["now"] = now + 1;
         DEMO["midnight"] = now + 1;
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         Test.assert(Storage.getValue(Data.PREVIEW_KEY) == null);
+        return true;
+    } finally { FacePreviewStorage.finish(); DEMO = old; }
+}
+
+(:test)
+function existingCacheOrExpiredPublicationRecordsSetupAcrossRestarts(logger as Test.Logger) as Boolean {
+    var old = DEMO;
+    var now = 1800001801;
+    try {
+        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        for (var i = 0; i < 2; i++) {
+            FacePreviewStorage.start();
+            DEMO = {"now" => now, "midnight" => now - 3600, "publications" => [null, null]};
+            if (i == 0) { Storage.setValue(Data.PREVIEW_KEY, [0, CompanionWire.VALUES[0]]); }
+            else { DEMO["publications"] = [CompanionWire.VALUES[0], "2|1800001801|72"]; }
+            var m = Face.model(dc);
+            Test.assert(m[:raringStatus] == :refresh && m[:rec] == null && m[:exe] == null && m[:lo] == null);
+            Test.assert(Storage.getValue(Data.PREVIEW_KEY) == null && Storage.getValue(Data.SEEN_KEY) == true);
+            DEMO.remove("returnPreview");
+            DEMO["publications"] = [null, null];
+            Test.assert(Face.model(dc)[:raringStatus] == :refresh && FacePreviewStorage.seenWrites == 1);
+        }
         return true;
     } finally { FacePreviewStorage.finish(); DEMO = old; }
 }
@@ -399,18 +424,19 @@ function invalidSavedPacketsAndExplicitLiveErrorsDoNotBridge(logger as Test.Logg
             Storage.setValue(Data.PREVIEW_KEY, bad[i]);
             DEMO = {"now" => now, "midnight" => now - 3600, "publications" => [null, null]};
             var m = Face.model(dc);
-            Test.assertMessage("LOADING".equals(m[:raringStatus]) && m[:rec] == null && m[:exe] == null &&
-                Storage.getValue(Data.PREVIEW_KEY) == null, "reject saved packet fixture " + i);
+            Test.assertMessage(m[:raringStatus] == :setup && m[:rec] == null && m[:exe] == null &&
+                Storage.getValue(Data.PREVIEW_KEY) == null && Storage.getValue(Data.SEEN_KEY) == null, "reject saved packet fixture " + i);
         }
-        var errors = [["1|1799998199|72|green|X:45,40,64,1|—", "STALE"], ["2|1800000000|72", "UPDATE"]];
+        var errors = ["1|1799998199|72|green|X:45,40,64,1|—", "2|1800000000|72"];
         for (var i = 0; i < errors.size(); i++) {
             DEMO["publications"] = CompanionWire.VALUES;
             assertAppSummary(Face.model(dc), now);
-            DEMO["publications"] = [errors[i][0], null];
-            Test.assert(errors[i][1].equals(Face.model(dc)[:raringStatus]));
+            DEMO["publications"] = [errors[i], null];
+            var status = Face.model(dc)[:raringStatus];
+            Test.assert(i == 0 ? status == :refresh : "UPDATE".equals(status));
             Test.assert(Storage.getValue(Data.PREVIEW_KEY) == null);
             DEMO["publications"] = [null, null];
-            Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+            Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         }
         return true;
     } finally { FacePreviewStorage.finish(); DEMO = old; }
@@ -444,7 +470,7 @@ function failedPreviewStorageCannotInterruptLiveReadings(logger as Test.Logger) 
         DEMO["publications"] = ["2|1800000000|81", null];
         Test.assert("UPDATE".equals(Face.model(dc)[:raringStatus]));
         DEMO["publications"] = [null, null];
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         return true;
     } finally { FacePreviewStorage.finish(); DEMO = old; }
 }
@@ -515,7 +541,7 @@ function lookupFailuresKeepCallbacksUntilDiscoveryConfirmsRemoval(logger as Test
         FacePublishers.lookups = {};
         assertAppSummary(Face.model(dc), now);
         DEMO["now"] = now + 600;
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         Test.assert(Data.raringId() == null && Storage.getValue(Data.PREVIEW_KEY) == null);
         view.changed(fixture.recId); view.changed(fixture.exeId);
         Test.assert(FacePublishers.updates == 2 && FacePublishers.discoveries == 2 &&
@@ -534,15 +560,15 @@ function missingIdsGetOneEarlyDiscoveryPerGap(logger as Test.Logger) as Boolean 
         DEMO = {"now" => now, "midnight" => now - 3600, "n" => {fixture.recType => 71, "sn" => 45}};
         var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
         view.onShow();
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]) && FacePublishers.discoveries == 1);
+        Test.assert(Face.model(dc)[:raringStatus] == :setup && FacePublishers.discoveries == 1);
         DEMO["now"] = now + 1;
-        Test.assert("LOADING".equals(Face.model(dc)[:raringStatus]) && FacePublishers.discoveries == 2);
+        Test.assert(Face.model(dc)[:raringStatus] == :setup && FacePublishers.discoveries == 2);
         DEMO["now"] = now + 60;
         view.onHide(); view.onShow();
-        Test.assert("NO DATA".equals(Face.model(dc)[:raringStatus]) && FacePublishers.discoveries == 2);
+        Test.assert(Face.model(dc)[:raringStatus] == :setup && FacePublishers.discoveries == 2);
         DEMO["now"] = now + 600;
         FacePublishers.entries = [fixture.rec];
-        Test.assert("NO DATA".equals(Face.model(dc)[:raringStatus]) && FacePublishers.discoveries == 2);
+        Test.assert(Face.model(dc)[:raringStatus] == :setup && FacePublishers.discoveries == 2);
         DEMO["now"] = now + 601;
         assertAppSummary(Face.model(dc), now);
         Test.assert(FacePublishers.discoveries == 3 && FacePublishers.attempts.size() == 1);
@@ -601,7 +627,7 @@ function faceRetriesAFailedSubscriptionWithoutDuplicatingTheHealthyOne(logger as
         Test.assertEqual(now + 600, Data._discoverAt);
         // A stuck value should trigger discovery even with both subscriptions healthy.
         DEMO["now"] = now + 1801;
-        Test.assert("STALE".equals(Face.model(dc)[:raringStatus]));
+        Test.assert(Face.model(dc)[:raringStatus] == :refresh);
         Test.assertEqual(now + 1801, Data._discoverAt);
         Test.assertEqual(3, FacePublishers.attempts.size());
         Test.assertEqual(0, FacePublishers.removed.size());

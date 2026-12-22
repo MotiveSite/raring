@@ -286,7 +286,10 @@ class ColumnStyle extends StyleBase {
         topBar(dc, m, ink);
         var rec = m[:rec]; var rs = rec == null ? "--" : rec.toString();
         var color = Theme.rec(rec, light);
-        var rw = num(dc, rs, rec == null || rec == 0 ? 151 : 152, 112, recFont, color, Graphics.TEXT_JUSTIFY_LEFT);
+        var status = m[:raringStatus];
+        var prompt = status == :setup || status == :refresh;
+        var rw = num(dc, rs, rec == null || rec == 0 ? 151 : 152, 112, prompt ? wordFont : recFont,
+            color, Graphics.TEXT_JUSTIFY_LEFT);
         var recEnd = BAR_LEFT + LONG_BAR_WIDTH;
         if (rec != null) {
             Ui.say(dc, rec >= 67 ? "READY" : rec >= 34 ? "STEADY" : "LOW", 157 + rw, 112, wordFont, Graphics.TEXT_JUSTIFY_LEFT, ink);
@@ -296,7 +299,12 @@ class ColumnStyle extends StyleBase {
                 Ui.rect(dc, recEnd - 8, 119, 3, BAR_HEIGHT, paper);
             }
         } else {
-            if (m[:raringStatus] != null) { Ui.text(dc, m[:raringStatus], 157 + rw, 112, wordFont, Graphics.TEXT_JUSTIFY_LEFT); }
+            if (prompt) {
+                Ui.text(dc, "OPEN RARING", 170, 96, wordFont, Graphics.TEXT_JUSTIFY_LEFT);
+                Ui.text(dc, status == :setup ? "TO SET UP" : "TO REFRESH", 170, 112, wordFont, Graphics.TEXT_JUSTIFY_LEFT);
+            } else if (status != null) {
+                Ui.text(dc, status, 157 + rw, 112, wordFont, Graphics.TEXT_JUSTIFY_LEFT);
+            }
             for (var x = BAR_LEFT; x < recEnd; x += 11) { Ui.rect(dc, x, 119, Ui.min(6, recEnd - x), BAR_HEIGHT, ink); }
         }
         var middle = FaceFields.selected(false);

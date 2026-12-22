@@ -36,6 +36,7 @@ module Data {
     const MAX_AGE = 30 * 60;
     const PREVIEW_KEY = "raring_summary";
     const GAP_KEY = "raring_missing_since";
+    const SEEN_KEY = "raring_has_summary";
     var _preview = {};
     var _removed = [false, false];
     var _discoverAt = 0;
@@ -392,8 +393,8 @@ module Data {
         }
         if (haveRec) { return rec; }
         if (haveExe) { return exe; }
-        if (rec == :invalid || exe == :invalid) { return {"status" => "UPDATE"}; }
         if (rec == :expired || exe == :expired) { return {"status" => "STALE"}; }
+        if (rec == :invalid || exe == :invalid) { return {"status" => "UPDATE"}; }
         return {"status" => "NO DATA"};
     }
 
@@ -431,10 +432,27 @@ module Data {
         } catch (e instanceof Lang.Exception) { }
     }
 
+    function cachedSummary(packet, now) {
+        if (packet instanceof Array && packet.size() == 2 && packet[0] instanceof Lang.Number &&
+            (packet[0] == 0 || packet[0] == 1)) {
+            return record(packet[1], packet[0], now, localMidnight());
+        }
+        return null;
+    }
+
+    function markSummarySeen(state, persist) as Void {
+        state[:hasSummary] = true;
+        if (persist) {
+            try { Storage.setValue(SEEN_KEY, true); } catch (e instanceof Lang.Exception) { }
+        }
+    }
+
     function displaySnapshot(now) {
         var discoveredAt = _discoverAt;
         var selected = snapshot(now);
-        if (DEMO != null && DEMO["snap"] != null) { return selected; }
+        if (DEMO != null && DEMO["snap"] != null) {
+            return "STALE".equals(selected["status"]) ? {"status" => :refresh} : selected;
+        }
         var state = previewState();
         var missing = "NO DATA".equals(selected["status"]);
         if (missing && state[:retry] == true) {
@@ -458,15 +476,31 @@ module Data {
             try { state[:missingSince] = Storage.getValue(GAP_KEY); }
             catch (e instanceof Lang.Exception) { state[:missingSince] = false; }
         }
+        if (!state.hasKey(:hasSummary)) {
+            state[:hasSummary] = false;
+            if (persist) {
+                try { state[:hasSummary] = Storage.getValue(SEEN_KEY) == true; } catch (e instanceof Lang.Exception) { }
+            }
+            if (!state[:hasSummary]) {
+                // A cache from before the marker is evidence, even after it ages out.
+                var savedSummary = cachedSummary(state[:packet], now);
+                if (savedSummary == :expired || (savedSummary instanceof Lang.Dictionary && savedSummary[:complete])) {
+                    markSummarySeen(state, persist);
+                }
+            }
+        }
         var removed = _removed;
         _removed = [false, false];
+        var status = selected["status"];
+        var stale = "STALE".equals(status);
+        if (!state[:hasSummary] && (status == null || stale)) { markSummarySeen(state, persist); }
         if (!missing) {
             remember(state, selected[:packet], persist);
-            if (selected["status"] == null) {
+            if (status == null) {
                 setMissingSince(state, null, persist);
                 state[:retry] = false;
             }
-            return selected;
+            return stale ? {"status" => :refresh} : selected;
         }
         var since = state[:missingSince];
         if (!(since instanceof Lang.Number) || since < 0 || since > now) {
@@ -475,17 +509,11 @@ module Data {
             state[:retry] = true;
         }
         var packet = state[:packet];
-        var kept = null;
-        if (packet instanceof Array && packet.size() == 2 && packet[0] instanceof Lang.Number &&
-            (packet[0] == 0 || packet[0] == 1) && !removed[packet[0]]) {
-            kept = record(packet[1], packet[0], now, localMidnight());
-        }
-        if (!(kept instanceof Lang.Dictionary) || !kept[:complete]) {
+        var kept = cachedSummary(packet, now);
+        if (!(kept instanceof Lang.Dictionary) || !kept[:complete] || removed[packet[0]]) {
             remember(state, null, persist);
-            kept = null;
-        }
-        if (now - since >= 60) { return selected; }
-        return kept != null ? kept : {"status" => "LOADING"};
+        } else if (now - since < 60) { return kept; }
+        return {"status" => state[:hasSummary] ? :refresh : :setup};
     }
 
     // Today's stressed time from the watch when the snapshot has none, as

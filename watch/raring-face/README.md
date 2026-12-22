@@ -23,12 +23,14 @@ an older app, it combines the two halves only when their timestamps match;
 otherwise it shows only the current half. If both sources briefly go missing,
 the face keeps the last complete app summary, including its aim, for the first
 60 seconds of the gap, but only while that summary is still from today and at
-most 30 minutes old. Without a usable summary it shows dashes and `LOADING`;
-after 60 seconds it shows `NO DATA` on the next full draw. Neither returning
-to the face nor restarting it extends the wait. A new live value takes over
-immediately and ends the gap.
-`UPDATE` (incompatible or future-dated) and `STALE` (expired) are never hidden.
-The clock and native readings still work.
+most 30 minutes old. Neither returning to the face nor restarting it extends
+that window. Without a usable summary, it shows dashes and **Open Raring to set up**
+if it has never received a valid summary, or **Open Raring to refresh** if a
+previously valid summary is expired or no longer available. The face remembers
+that a summary existed even after the cached scores are cleared. Missing
+complications do not prove the app is uninstalled. A new live value takes over
+immediately; an incompatible or future-dated publication still shows `UPDATE`
+when neither publication is valid. The clock and native readings still work.
 
 The face re-reads both sources on return and refreshes on callbacks and full
 minute draws. A transient lookup failure keeps the subscription and its hold

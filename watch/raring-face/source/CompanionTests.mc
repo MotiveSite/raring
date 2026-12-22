@@ -8,9 +8,10 @@ import Toybox.Time;
 (:test)
 class TopCapture {
     var dc;
+    var width;
     var rows = [];
-    function initialize(pixelDc) { dc = pixelDc; }
-    function getWidth() { return 260; }
+    function initialize(pixelDc, screenWidth) { dc = pixelDc; width = screenWidth; }
+    function getWidth() { return width; }
     function getTextWidthInPixels(text, font) { return dc.getTextWidthInPixels(text, font); }
     function drawText(x, y, font, text, just) {
         if (text.length() > 0) { rows.add([x, y, font, text, just]); }
@@ -28,7 +29,7 @@ function fenixTopReadingsClearTheStatusArea(logger as Test.Logger) as Boolean {
     Data.cfg = Config.cfg;
     var c = new ColumnStyle();
     var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
-    var capture = new TopCapture(dc);
+    var capture = new TopCapture(dc, 260);
     var m = {:light => false, :hh => "12", :mm => "34", :suffix => "pm", :exe => 100,
         :rec => 72, :lo => 50, :hi => 64, :prov => false, :wd => "WED", :day => 28, :raringStatus => null,
         :r => {:bb => 100, :solar => 100, :steps => 1000000, :imin => 10000, :hr => 244}};
@@ -51,6 +52,40 @@ function fenixTopReadingsClearTheStatusArea(logger as Test.Logger) as Boolean {
     }
     Config.cfg = old; Data.cfg = old;
     return true;
+}
+
+(:test)
+function summaryPromptsFitInTheRecoveryRow(logger as Test.Logger) as Boolean {
+    var old = Config.cfg;
+    Config.cfg = {"slots" => ["none", "none", "none", "none"], "middle" => "bb", "top" => "exertion"};
+    Data.cfg = Config.cfg;
+    var c = new ColumnStyle();
+    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var m = {:light => false, :hh => "15", :mm => "24", :wd => "WED", :day => 4,
+        :r => {:bb => 71}};
+    try {
+        var widths = [260, 454];
+        for (var w = 0; w < widths.size(); w++) {
+            var capture = new TopCapture(dc, widths[w]);
+            for (var i = 0; i < 2; i++) {
+                m[:raringStatus] = i == 0 ? :setup : :refresh;
+                capture.rows = [];
+                c.draw(capture, m, null);
+                var expected = ["OPEN RARING", i == 0 ? "TO SET UP" : "TO REFRESH"];
+                var line = 0;
+                for (var j = 0; j < capture.rows.size(); j++) {
+                    var row = capture.rows[j];
+                    if (row[0] < 170 || row[2] != c.wordFont) { continue; }
+                    Test.assert(line < expected.size() && expected[line].equals(row[3]));
+                    Test.assert(row[0] + dc.getTextWidthInPixels(row[3], row[2]) <= 244);
+                    Test.assert(row[1] + Graphics.getFontAscent(row[2]) == (line == 0 ? 96 : 112));
+                    line++;
+                }
+                Test.assert(line == expected.size());
+            }
+        }
+        return true;
+    } finally { Config.cfg = old; Data.cfg = old; }
 }
 
 (:test)
@@ -107,8 +142,8 @@ function faceSaysWaitingOnlyWhenTheAppWaitsWithoutRecovery(logger as Test.Logger
     // Before 04:00, with Recovery, or without the app's flag, the dashes stand alone.
     Test.assert(Face.status(waiting, null, 3) == null && Face.status(waiting, 72, 7) == null);
     Test.assert(Face.status(not, null, 7) == null);
-    // A stale or broken publication keeps its own word.
-    Test.assert("STALE".equals(Face.status({"status" => "STALE", "w" => true}, null, 7)));
+    // A refresh prompt takes precedence over waiting.
+    Test.assert(Face.status({"status" => :refresh, "w" => true}, null, 7) == :refresh);
     return true;
 }
 
@@ -243,15 +278,15 @@ function faceRetriesStuckPublishersOnTheDiscoveryThrottle(logger as Test.Logger)
         Data._discoverAt = now - 599;
         var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
         var m = Face.model(dc);
-        Test.assert("STALE".equals(m[:raringStatus]) && m[:r][:hr] == 71 && Data._discoverAt == now - 599);
+        Test.assert(m[:raringStatus] == :refresh && m[:r][:hr] == 71 && Data._discoverAt == now - 599);
         DEMO["now"] = now + 1;
         m = Face.model(dc);
-        Test.assert("STALE".equals(m[:raringStatus]) && Data._discoverAt == now + 1);
+        Test.assert(m[:raringStatus] == :refresh && Data._discoverAt == now + 1);
         view.onHide();
         DEMO["now"] = now + 60;
         view.onShow();
         m = Face.model(dc);
-        Test.assert("STALE".equals(m[:raringStatus]) && m[:r][:hr] == 71 && Data._discoverAt == now + 1);
+        Test.assert(m[:raringStatus] == :refresh && m[:r][:hr] == 71 && Data._discoverAt == now + 1);
         DEMO["publications"][0] = "1|1800000060|72|green|X:45,40,64,1|—";
         m = Face.model(dc);
         Test.assert(m[:rec] == 72 && m[:exe] == 45 && m[:lo] == 40 && m[:hi] == 64 && m[:prov]);

@@ -125,7 +125,7 @@ if [[ $app == raring-face ]]; then
         gsub(/Complications\.subscribeToUpdates\(/, "FacePublishers.subscribe(");
         gsub(/Complications\.unsubscribeFromUpdates\(/, "FacePublishers.unsubscribe(");
         sub(/var persist = DEMO == null;/, "var persist = DEMO == null || FacePreviewStorage.enabled;");
-        if (/Storage\.(getValue|setValue|deleteValue)\((PREVIEW_KEY|GAP_KEY)/) {
+        if (/Storage\.(getValue|setValue|deleteValue)\((PREVIEW_KEY|GAP_KEY|SEEN_KEY)/) {
           sub(/Storage\.getValue/, "FacePreviewStorage.read");
           sub(/Storage\.setValue/, "FacePreviewStorage.write");
           sub(/Storage\.deleteValue/, "FacePreviewStorage.erase");
