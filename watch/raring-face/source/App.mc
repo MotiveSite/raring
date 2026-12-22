@@ -30,6 +30,7 @@ class RaringFaceView extends WatchUi.WatchFace {
     private var _zonesLogged = false;
     private var _partialAllowed = true;
     private var _model = null;
+    private var _amoled = Screen.amoled();
     private var _logMinute = -1;
     private var _fullCount = 0;
     private var _partialCount = 0;
@@ -83,7 +84,9 @@ class RaringFaceView extends WatchUi.WatchFace {
         // in partial updates, and all fields get the minute draw.
     }
 
+    // On an AMOLED screen the low-power face is a different, sparse picture.
     function onEnterSleep() { WatchUi.requestUpdate(); }
+    function onExitSleep() { if (_amoled) { WatchUi.requestUpdate(); } }
 
     function powerExceeded(info) {
         _partialAllowed = false;
@@ -119,6 +122,7 @@ class RaringFaceView extends WatchUi.WatchFace {
     }
 
     function onPartialUpdate(dc) {
+        if (_amoled) { return; }
         var started = System.getTimer();
         _partialCount++;
         if (_partialAllowed && _model != null) {
@@ -138,10 +142,20 @@ class RaringFaceView extends WatchUi.WatchFace {
         _fullCount++;
         var started = System.getTimer();
         _model = null;
-        var m = Face.model(dc);
         dc.clearClip();
-        Face.draw(dc, m, null);
-        Face.preparePartial(dc, m);
+        if (_amoled && System has :getDisplayMode) {
+            var mode = System.getDisplayMode();
+            if (mode == System.DISPLAY_MODE_OFF || mode == System.DISPLAY_MODE_LOW_POWER) {
+                // Cache publications and track outages even when only the clock is visible.
+                Data.displaySnapshot(Face.nowMoment().value());
+                if (mode == System.DISPLAY_MODE_LOW_POWER) { Face.drawAmbient(Screen.canvas(dc)); }
+                return;
+            }
+        }
+        var canvas = Screen.canvas(dc);
+        var m = Face.model(canvas);
+        Face.draw(canvas, m, null);
+        if (!_amoled) { Face.preparePartial(dc, m); }
         _model = m;
         var elapsed = System.getTimer() - started;
         var free = System.getSystemStats().freeMemory;
@@ -191,7 +205,7 @@ class RaringFaceDelegate extends WatchUi.WatchFaceDelegate {
         var xy = evt.getCoordinates();
         // A hold must never change a setting: a sleeve or palm press is enough
         // to fire it. The top number and middle row change only in Settings.
-        var zone = Face.zoneAt(xy[0], xy[1]);
+        var zone = Face.zoneAt(Ui.tap(xy[0]), Ui.tap(xy[1]));
         System.println("hold " + zone[0] + " at " + xy[0] + "," + xy[1] + " (" + zone[2] + ")");
         if (zone[1] == null) {
             if (zone[0].equals("recovery") || zone[0].equals("exertion")) {

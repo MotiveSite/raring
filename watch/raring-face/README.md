@@ -42,6 +42,12 @@ the face settings.
 Hold a native reading to open its Garmin glance if the watch provides a launch
 target.
 
+AMOLED watches always use a black background, so the face does not offer a
+Theme setting on them. When Garmin's always-on display is enabled and the face
+is asleep, only the time is drawn. It alternates between two rows each minute;
+the full face returns when the display wakes. MIP watches retain automatic,
+Light and Dark themes and their partial updates.
+
 ## Verify
 
 `nix develop .#watch -c scripts/heavy --memory-gb 3 scripts/watch-isolated.sh scripts/watch-face-tests.sh`

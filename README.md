@@ -31,7 +31,16 @@ just build fenix9prosolar47mm
 just check
 ```
 
-This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosolar47mm/`. They are device-specific packages, not Store releases. See [Connect IQ development](docs/connect-iq.md) for sideloading, simulator checks and logging.
+This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosolar47mm/`. They are device-specific packages, not Store releases. Pass the device ID to `just build` for other watches; both packages support the same devices.
+
+| Display | Garmin watches |
+| --- | --- |
+| MIP | fēnix 9 Pro Solar 47 mm (`fenix9prosolar47mm`) |
+| AMOLED | Forerunner 165 / 165 Music, 170 / 170 Music, 265 / 265S, 570 (42 / 47 mm), 965 and 970 |
+| AMOLED | Venu 3 / 3S, Venu 4 (41 / 45 mm) and vívoactive 6 |
+| AMOLED | epix Pro (Gen 2), fēnix 8 AMOLED (43 / 47 mm), fēnix 9 AMOLED (43 / 47 mm) and fēnix 9 Pro AMOLED (43 / 47 / 51 mm) |
+
+AMOLED builds need Connect IQ 5.2 or later and scalable system fonts, which the vívoactive 5 does not expose. Raring and Raring Face use black on AMOLED; the light theme is for MIP. AMOLED support has been checked in the simulator, not on physical watches. See [Connect IQ development](docs/connect-iq.md) for sideloading, simulator checks and logging.
 
 ## Website
 

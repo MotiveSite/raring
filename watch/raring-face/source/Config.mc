@@ -106,6 +106,8 @@ module Config {
         for (var i = 0; i < s.size(); i++) { if (s[i].equals("battery") && !Fit.percentFits(i)) { ok = false; } }
         return ok;
     }
+    // Whether the theme follows the sun: never on an AMOLED face, which is always dark.
+    function autoTheme() { return cfg["theme"].equals("auto") && !Screen.amoled(); }
     function nativeTypes() {
         var out = []; var s = readingKeys();
         for (var i = 0; i < s.size(); i++) {
@@ -113,7 +115,7 @@ module Config {
             var types = Opt.reads(s[i]);
             for (var j = 0; j < types.size(); j++) { if (out.indexOf(types[j]) < 0) { out.add(types[j]); } }
         }
-        if (cfg["theme"].equals("auto")) {
+        if (autoTheme()) {
             if (out.indexOf(Complications.COMPLICATION_TYPE_SUNRISE) < 0) { out.add(Complications.COMPLICATION_TYPE_SUNRISE); }
             if (out.indexOf(Complications.COMPLICATION_TYPE_SUNSET) < 0) { out.add(Complications.COMPLICATION_TYPE_SUNSET); }
         }

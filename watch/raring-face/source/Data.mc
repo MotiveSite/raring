@@ -84,7 +84,7 @@ module Data {
     // Only shown native keys, HR, and sunrise/sunset for automatic theme.
     function readings() {
         var keys = Config.readingKeys();
-        var sun = needs(keys, "sun") || cfg["theme"].equals("auto");
+        var sun = needs(keys, "sun") || Config.autoTheme();
         var battery = needs(keys, "battery");
         var stats = battery || needs(keys, "solar") ? System.getSystemStats() : null;
         var goals = needs(keys, "steps") || needs(keys, "imin") ? ActivityMonitor.getInfo() : null;
@@ -99,7 +99,7 @@ module Data {
             :set => sun ? num(garmin(Complications.COMPLICATION_TYPE_SUNSET)) : null,
             :bb => needs(keys, "bb") ? num(garmin(Complications.COMPLICATION_TYPE_BODY_BATTERY)) : null,
             :steps => needs(keys, "steps") ? num(garmin(Complications.COMPLICATION_TYPE_STEPS)) : null,
-            :sleep => needs(keys, "sleep") ? num(garmin(Complications.COMPLICATION_TYPE_SLEEP_SCORE)) : null,
+            :sleep => needs(keys, "sleep") && Opt.sleepAvailable() ? num(garmin(Opt.typeOf("sleep", null))) : null,
             :alt => needs(keys, "alt") ? num(garmin(Complications.COMPLICATION_TYPE_ALTITUDE)) : null,
             :event => needs(keys, "event") ? garmin(Complications.COMPLICATION_TYPE_CALENDAR_EVENTS) : null,
             :notif => nativeValue(keys, "notif"), :floors => nativeValue(keys, "floors"), :imin => nativeValue(keys, "imin"),
@@ -207,6 +207,8 @@ module Data {
 
     // Light from sunrise to sunset; without sun times keep the last theme.
     function light(r) {
+        // An AMOLED face is always on black paper.
+        if (Screen.amoled()) { return false; }
         var theme = cfg["theme"];
         if (theme.equals("light")) { return true; }
         if (theme.equals("dark")) { return false; }
@@ -312,7 +314,7 @@ module Data {
         if (raw == null) { return :missing; }
         if (!(raw instanceof Lang.String)) { return :invalid; }
         if (LABELS[i].equals(raw)) { return :missing; }
-        var f = raw.split("|", null);
+        var f = Ui.split(raw, "|");
         if (f.size() != (i == 0 ? 6 : 13) || !f[0].equals("1")) { return :invalid; }
         var stamp = integer(f[1]);
         if (stamp == null || stamp < 0 || stamp > now) { return :invalid; }
@@ -327,7 +329,7 @@ module Data {
             out["w"] = "W".equals(f[5]);
             if (complete) {
                 if (extra.find("X:") != 0 || extra.length() <= 2) { return :invalid; }
-                var x = extra.substring(2, extra.length()).split(",", null);
+                var x = Ui.split(extra.substring(2, extra.length()), ",");
                 if (x.size() != 4 || !readAim(out, x[0], x[1], x[2], x[3], "1", "0")) { return :invalid; }
             }
         } else {

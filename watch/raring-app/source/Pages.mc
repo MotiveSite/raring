@@ -282,7 +282,12 @@ module Pages {
             trendNumber(dc, cx, 160, step - 2, day[:e], day[:e] == null ? Draw.grey : Draw.ex);
             trendNumber(dc, cx, 182, step - 2, r, colour);
         }
-        Draw.runs(dc, 205, [["EXERTION", 20, Draw.ex], 10, ["RECOVERY", 20, Draw.good]], 130);
+        var legendSize = 20;
+        if (Draw.amoled) {
+            while (legendSize > 16 && Draw.width(dc, "EXERTION", legendSize) + 10
+                + Draw.width(dc, "RECOVERY", legendSize) > Draw.room(205, legendSize)) { legendSize--; }
+        }
+        Draw.runs(dc, 205, [["EXERTION", legendSize, Draw.ex], 10, ["RECOVERY", legendSize, Draw.good]], 130);
         if (estimates) { Draw.centre(dc, 229, "Outline = est.", 19, Draw.grey); }
     }
 
@@ -366,13 +371,15 @@ module Pages {
             var amountX = rightEdge;
             var size = paused ? 20 : 22;
             var amount = r[:text];
-            while (amount != null) {
+            while (amount != null && size > 16) {
                 var need = leftEdge + Draw.width(dc, r[:name], size) + 8 + Draw.width(dc, amount, size);
                 if (need <= rightEdge) { break; }
                 if (size == 20) {
                     var limit = 130 + Draw.room(y, 0) / 2;
-                    amountX = need < limit ? need : limit;
-                    break;
+                    if (!Draw.amoled || need <= limit) {
+                        amountX = need < limit ? need : limit;
+                        break;
+                    }
                 }
                 size--;
             }
@@ -527,8 +534,13 @@ module Pages {
                 spark(dc, i == 0 ? 43 : 101, stacked ? 205 : 195, 42, stacked ? 9 : 13, r[:points], mood(ch[1]));
             }
             // The left span follows the curve below the sparkline.
-            Draw.text(dc, i == 0 ? (stacked ? 82 : 72) : cx, stacked ? 233 : 228,
-                r[:span], 19, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            var spanY = stacked ? 233 : 228;
+            var spanX = i == 0 ? (stacked ? 82 : 72) : cx;
+            if (Draw.amoled) {
+                var minX = 130 - Draw.room(spanY, 19) / 2 + Draw.width(dc, r[:span], 19) / 2;
+                if (spanX < minX) { spanX = minX; }
+            }
+            Draw.text(dc, spanX, spanY, r[:span], 19, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         fitAge(dc, b[:age]);
     }
@@ -867,7 +879,6 @@ class PageView extends WatchUi.View {
         if (at >= 0) { Draw.dots(dc, loop.size(), at); }
         if (id == :week || id == :dashboard) { Draw.startHint(dc); }
         else if (_more > 0 || _top > 0) { Draw.scroll(dc, _top, _top + _more + 1); }
-        Draw.end(screen);
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",
@@ -897,7 +908,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function onKey(evt) { return evt.getKey() == WatchUi.KEY_ENTER && _view.start(); }
     function onTap(evt) {
         var c = evt.getCoordinates();
-        return _view.tap(c[0] - Draw.off, c[1] - Draw.off);
+        return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
     }
     function onBack() { return _view.back(); }
 }
@@ -1068,7 +1079,6 @@ class ReviewView extends WatchUi.View {
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
         if (results) { lastWeek(dc); } else { goals(dc); }
-        Draw.end(screen);
         if (DEMO != null) { System.println("Raring demo draw light=" + Draw.light + " review at=" + at + " results=" + results); }
     }
 
@@ -1172,7 +1182,7 @@ class ReviewDelegate extends WatchUi.BehaviorDelegate {
     function onKey(evt) { return evt.getKey() == WatchUi.KEY_ENTER && _view.pick(); }
     function onTap(evt) {
         var c = evt.getCoordinates();
-        return _view.tap(c[0] - Draw.off, c[1] - Draw.off);
+        return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
     }
     function onBack() { return _view.back(); }
 }

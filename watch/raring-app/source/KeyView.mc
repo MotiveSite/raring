@@ -42,7 +42,6 @@ class KeyView extends WatchUi.View {
         } else {
             result(dc, state);
         }
-        Draw.end(screen);
     }
 
     private function heading(dc, title, size, colour) { Draw.centre(dc, 78, title, size, colour); }
@@ -165,8 +164,8 @@ class KeyView extends WatchUi.View {
     }
 
     function tap(x, y) {
-        x -= Draw.off;
-        y -= Draw.off;
+        x = Draw.tap(x);
+        y = Draw.tap(y);
         if (_flow.state != :idle || reading() || x < 55 || x >= 205 || y < 161 || y >= 214) { return false; }
         if (_actions.connection() == :connected) {
             _pick = y >= 188 ? 1 : 0;

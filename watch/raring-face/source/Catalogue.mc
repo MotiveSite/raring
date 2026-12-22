@@ -9,6 +9,7 @@ module Opt {
     const SHORT = ["Heart rate", "Body Battery", "Steps", "Sleep", "Weather", "Sun", "Event", "Solar", "Altitude", "Notifications", "Floors", "Intensity", "Battery", "Empty", "Calories", "Pressure", "Pulse ox", "Respiration", "Recovery time", "VO2 running", "VO2 cycling"];
     const MORE = ["kcal", "press", "spo2", "resp", "rtime", "vo2r", "vo2b"];
     function isMore(key) { return MORE.indexOf(key) >= 0; }
+    function sleepAvailable() as Boolean { return Complications has :COMPLICATION_TYPE_SLEEP_SCORE; }
     function name(key) { var i = KEYS.indexOf(key); return i < 0 ? key : NAMES[i]; }
     function shortName(key) { var i = KEYS.indexOf(key); return i < 0 ? key : SHORT[i]; }
     function value(key, r) {
@@ -68,12 +69,14 @@ module Opt {
         if (key.equals("sun")) { return r == null ? Complications.COMPLICATION_TYPE_SUNRISE : Data.nextSun(r)[2]; }
         if (key.equals("weather")) { return Complications.COMPLICATION_TYPE_CURRENT_WEATHER; }
         var i = KEYS.indexOf(key);
+        if (key.equals("sleep") && !sleepAvailable()) { return null; }
         var types = [18, 23, 2, 42, null, null, 12, 37, 15, 17, 4, 5, 1, null, 3, 16, 35, 36, 21, 24, 25];
         return i < 0 ? null : types[i];
     }
     function reads(key) {
         if (key.equals("sun")) { return [Complications.COMPLICATION_TYPE_SUNRISE, Complications.COMPLICATION_TYPE_SUNSET]; }
-        if (key.equals("none") || key.equals("battery")) { return []; }
-        return [typeOf(key, null)];
+        if (key.equals("battery")) { return []; }
+        var type = typeOf(key, null);
+        return type == null ? [] : [type];
     }
 }

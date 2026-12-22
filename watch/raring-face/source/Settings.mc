@@ -12,11 +12,11 @@ module Settings {
     var units = null;
 
     function rootView() {
-        root = new WatchUi.Menu2({:title => "Raring face"});
+        root = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.AppName)});
         root.addItem(new WatchUi.MenuItem("Top number", "", :top, null));
         root.addItem(new WatchUi.MenuItem("Middle row", "", :middle, null));
         root.addItem(new WatchUi.MenuItem("Complications", "", :slots, null));
-        root.addItem(new WatchUi.MenuItem("Theme", "", :theme, null));
+        if (!Screen.amoled()) { root.addItem(new WatchUi.MenuItem("Theme", "", :theme, null)); }
         root.addItem(new WatchUi.MenuItem("Units", "", :units, null));
         // Which build is on the wrist: the one line a sideloaded face can't
         // show any other way. Read-only.
@@ -30,20 +30,24 @@ module Settings {
     function refresh() as Void {
         var c = Data.cfg;
         if (root != null) {
-            var filled = [];
+            var filled = [] as Array<String>;
             var s = Data.shown();
             var order = Config.offered();
             for (var i = 0; i < order.size(); i++) {
                 var k = s[order[i]];
                 if (!k.equals("none")) { filled.add(name(k).toLower()); }
             }
-            var slots = filled.size() == 0 ? "All empty" : filled.size() > 2 ? filled.size() + " filled" : ", ".join(filled);
-            if (filled.size() > 0 && filled.size() <= 2) { slots = slots.substring(0, 1).toUpper() + slots.substring(1, null); }
+            var slots = "All empty";
+            if (filled.size() > 2) { slots = filled.size() + " filled"; }
+            else if (filled.size() > 0) {
+                slots = filled[0].substring(0, 1).toUpper() + filled[0].substring(1, null);
+                if (filled.size() == 2) { slots += ", " + filled[1]; }
+            }
             var index = 0;
             root.getItem(index).setSubLabel(FaceFields.name(FaceFields.selected(true))); index++;
             root.getItem(index).setSubLabel(FaceFields.name(FaceFields.selected(false))); index++;
             root.getItem(index).setSubLabel(slots); index++;
-            root.getItem(index).setSubLabel(themeName(c["theme"])); index++;
+            if (!Screen.amoled()) { root.getItem(index).setSubLabel(themeName(c["theme"])); index++; }
             root.getItem(index).setSubLabel(unitsSub()); index++;
             root.getItem(index).setSubLabel("Raring " + BUILD_ID);
         }
@@ -194,9 +198,10 @@ class SlotView extends WatchUi.View {
     function onHide() { if (Style.r != null) { Style.r.unload(); } }
 
     function onUpdate(dc) {
-        var m = Face.model(dc);
+        var canvas = Screen.canvas(dc);
+        var m = Face.model(canvas);
         offered();
-        Face.draw(dc, m, slot == null ? -1 : slot);
+        Face.draw(canvas, m, slot == null ? -1 : slot);
         var stats = System.getSystemStats();
         System.println("slot view column used=" + stats.usedMemory + " free=" + stats.freeMemory);
         // The active renderer owns label placement in the slot view.
@@ -212,13 +217,15 @@ class SlotDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(evt) {
-        var xy = evt.getCoordinates(); var zone = Style.r.zoneAt(xy[0], xy[1]);
+        var xy = evt.getCoordinates();
+        var x = Ui.tap(xy[0]); var y = Ui.tap(xy[1]);
+        var zone = Style.r.zoneAt(x, y);
         if (zone == Z_TOP || zone == Z_STRESS) {
             Settings.open(zone == Z_TOP ? :top : :middle); return true;
         }
         for (var i = 0; i < Style.r.slotCount(); i++) {
             var c = Style.r.cell(i);
-            if (xy[0] >= c[0] && xy[0] < c[0] + c[2] && xy[1] >= c[1] && xy[1] < c[1] + c[3]) {
+            if (x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3]) {
                 _view.slot = i; Settings.options(i); return true;
             }
         }

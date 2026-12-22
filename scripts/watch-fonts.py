@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Regenerate the 260px watch-face bitmap font set. Run in nix develop .#watch.
+"""Regenerate the watch-face bitmap font sets. Run in nix develop .#watch.
+
+The face is laid out on 260 px. Each AMOLED screen width has its own set in
+resources-round-<width>x<width>/fonts, drawn at the screen's pixels (the
+layout's size times width / 260).
 
 Each pixel's coverage is the share of its 8x8 supersamples that are ink,
 aligned to the integer baseline/pen. The fonts compile anti-aliased: the
@@ -19,8 +23,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = ROOT / 'watch/raring-face/font-sources'
-DEST = ROOT / 'watch/raring-face/resources/fonts'
+FACE = ROOT / 'watch/raring-face'
+SOURCES = FACE / 'font-sources'
+AMOLED_WIDTHS = [360, 390, 416, 454, 466]
 SCALE = 8
 # A rotated glyph's side bearing can run a pixel past its advance cell.
 LEAD = 2
@@ -66,7 +71,8 @@ def rotate(bitmap, ox, oy, adv):
     return bitmap.transpose(Image.Transpose.ROTATE_90), oy, LEAD + adv - ox - w
 
 
-def convert(name, source, size, charset, rotated=False):
+def convert(dest, k, name, source, size, charset, rotated=False):
+    size = round(size * k)
     font = ImageFont.truetype(SOURCES / source, size * SCALE)
     ascent, descent = font.getmetrics()
     base = round(ascent / SCALE)
@@ -98,19 +104,24 @@ def convert(name, source, size, charset, rotated=False):
         if bitmap:
             atlas.paste(bitmap, (gx, gy))
         lines.append(f'char id={ord(ch)} x={gx} y={gy} width={w} height={h} xoffset={ox} yoffset={oy} xadvance={adv} page=0 chnl=15')
-    atlas.save(DEST / (name + '.png'), optimize=True)
-    (DEST / (name + '.fnt')).write_text('\n'.join(lines) + '\n')
-    print(f'{name}: {len(chars)} glyphs, {atlas.width}x{atlas.height}, {(DEST / (name + ".png")).stat().st_size} bytes')
+    atlas.save(dest / (name + '.png'), optimize=True)
+    (dest / (name + '.fnt')).write_text('\n'.join(lines) + '\n')
+    print(f'{dest.parent.name}/{name}: {len(chars)} glyphs, {atlas.width}x{atlas.height}, {(dest / (name + ".png")).stat().st_size} bytes')
 
 
 def main():
-    DEST.mkdir(parents=True, exist_ok=True)
-    for name, spec in FONTS.items():
-        convert(name, *spec)
-    (DEST / 'fonts.xml').write_text('<resources>\n' + ''.join(
-        f'    <font id="{name}" filename="{name}.fnt" antialias="true"/>\n'
-        # Keep study-only conversions reproducible without bundling unused fonts.
-        for name in FONTS if name != 'col_tag') + '</resources>\n')
+    sets = [(FACE / 'resources/fonts', 1.0, FONTS)]
+    # The scaled sets leave out col_tag, which no face code loads.
+    used = {n: spec for n, spec in FONTS.items() if n != 'col_tag'}
+    sets += [(FACE / f'resources-round-{w}x{w}/fonts', w / 260, used) for w in AMOLED_WIDTHS]
+    for dest, k, fonts in sets:
+        dest.mkdir(parents=True, exist_ok=True)
+        for name, spec in fonts.items():
+            convert(dest, k, name, *spec)
+        (dest / 'fonts.xml').write_text('<resources>\n' + ''.join(
+            f'    <font id="{name}" filename="{name}.fnt" antialias="true"/>\n'
+            # Keep study-only conversions reproducible without bundling unused fonts.
+            for name in fonts if name != 'col_tag') + '</resources>\n')
 
 
 if __name__ == '__main__':

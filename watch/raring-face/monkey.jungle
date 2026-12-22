@@ -1,3 +1,10 @@
 project.manifest = manifest.xml
 # gen/ holds BuildInfo.mc, written by scripts/watch-build.sh.
 base.sourcePath = source;gen;../shared
+# Native-size bitmap fonts are picked by the round-screen resource qualifier.
+amoledIcons = resources-amoled
+round-360x360.resourcePath = $(round-360x360.resourcePath);$(amoledIcons)
+round-390x390.resourcePath = $(round-390x390.resourcePath);$(amoledIcons)
+round-416x416.resourcePath = $(round-416x416.resourcePath);$(amoledIcons)
+round-454x454.resourcePath = $(round-454x454.resourcePath);$(amoledIcons)
+round-466x466.resourcePath = $(round-466x466.resourcePath);$(amoledIcons)

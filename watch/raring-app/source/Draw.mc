@@ -12,6 +12,11 @@ import Toybox.Weather;
 // list band, the status icons. Foreground only.
 module Draw {
     var light = false;
+    // An AMOLED screen is always black: it has no light theme.
+    var amoled = Screen.amoled();
+    // Screen pixels per layout pixel. Layouts are drawn on a 260 px canvas
+    // (Screen.canvas); fonts and tap positions take this factor.
+    var k = System.getDeviceSettings().screenWidth / 260.0;
     var ink = 0xFFFFFF;
     var paper = 0x000000;
     var grey = 0xAAAAAA;
@@ -41,7 +46,7 @@ module Draw {
         var minute = now.hour * 60 + now.min;
         if (minute == _themeMinute) { return; }
         _themeMinute = minute;
-        light = isLight();
+        light = !amoled && isLight();
         ink = light ? 0x000000 : 0xFFFFFF;
         paper = light ? 0xFFFFFF : 0x000000;
         grey = light ? 0x555555 : 0xAAAAAA;
@@ -72,11 +77,12 @@ module Draw {
         return level == 2 ? (light ? Edge.RED_ON_WHITE : Edge.RED) : level == 1 ? caution : ink;
     }
 
-    // The watch's own Roboto Condensed Bold at an em size in px.
+    // The watch's scalable font at an em size in px. Venu 3 has ordinary Roboto but not Condensed Bold.
     function font(px) {
         var f = _fonts[px];
         if (f == null) {
-            f = Graphics.getVectorFont({:face => "RobotoCondensedBold", :size => Math.round(px * 1.17).toNumber()});
+            f = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"],
+                :size => Math.round(px * 1.17 * k).toNumber()});
             if (f == null) { f = Graphics.FONT_XTINY; }
             _fonts[px] = f;
         }
@@ -110,9 +116,15 @@ module Draw {
         while (size > floor && just == Graphics.TEXT_JUSTIFY_CENTER && width(dc, t, size) > room(y, size)) { size -= 1; }
         var f = font(size);
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y - Graphics.getFontAscent(f), f, t, just);
+        dc.drawText(x, y - ascent(f), f, t, just);
         if (DEMO != null) { check(dc, x, y, t, size, just); }
     }
+
+    // A font's ascent in layout pixels.
+    function ascent(f) { return k == 1.0 ? Graphics.getFontAscent(f) : Graphics.getFontAscent(f) / k; }
+
+    // A tap's coordinate, from screen pixels to layout pixels.
+    function tap(v) { return Screen.layoutPixel(v, k); }
 
     // Whether a centred line fits at baseline y, at its smallest step.
     function fits(dc, y, t, px) {
@@ -122,35 +134,15 @@ module Draw {
 
     function centre(dc, y, t, px, colour) { text(dc, 130, y, t, px, colour, Graphics.TEXT_JUSTIFY_CENTER); }
 
-    // The layouts are drawn for a 260 px screen. A bigger one (the fr970's
-    // 454) gets them centred: a view paints into a 260 px buffer, which end()
-    // puts on the screen at `off`, and taps are moved back by `off`.
-    var off = 0;
-    var _buf = null;
-
-    // Starts a view's frame: the theme, and a cleared 260 px surface to draw on.
+    // Starts a view's frame: the theme, and a cleared canvas to draw the 260 px
+    // layout on.
     function begin(screen) {
         theme();
-        off = (screen.getWidth() - 260) / 2;
-        var dc = screen;
-        if (off > 0) {
-            if (_buf == null) { _buf = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get(); }
-            dc = _buf.getDc();
-        } else {
-            off = 0;
-        }
+        var dc = Screen.canvas(screen);
         dc.setAntiAlias(false);
         dc.setColor(ink, paper);
         dc.clear();
         return dc;
-    }
-
-    // Ends the frame begun on `screen`.
-    function end(screen) {
-        if (off == 0) { return; }
-        screen.setColor(ink, paper);
-        screen.clear();
-        screen.drawBitmap(off, off, _buf);
     }
 
     // A page's heading: small grey capitals at the top, the same on every page.

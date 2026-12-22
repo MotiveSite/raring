@@ -97,7 +97,8 @@ class RaringGlance extends WatchUi.GlanceView {
     }
 
     function font(px) {
-        var f = Graphics has :getVectorFont ? Graphics.getVectorFont({:face => "RobotoCondensedBold", :size => Math.round(px * 1.17).toNumber()}) : null;
+        var f = Graphics has :getVectorFont ? Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"],
+            :size => Math.round(px * 1.17).toNumber()}) : null;
         return f == null ? Graphics.FONT_GLANCE : f;
     }
 }

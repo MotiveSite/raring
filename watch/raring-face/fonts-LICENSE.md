@@ -2,7 +2,9 @@
 
 These `.fnt` and `.png` files are bitmap conversions, not the source font files.
 Regenerate with `nix develop .#watch -c python3 scripts/watch-fonts.py`.
-The source TTFs are in `font-sources/`. All derived fonts remain under
+The source TTFs are in `font-sources/`. The sizes below are for 260 px; the
+round AMOLED resource sets scale them to the corresponding display width.
+All derived fonts remain under
 SIL Open Font License 1.1. Licence text and copyright notices accompany the
 bitmaps here, outside `resources/` to keep licence files separate from
 compiled assets.

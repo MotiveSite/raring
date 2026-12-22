@@ -1,0 +1,15 @@
+info face="col_rec" size=55 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=0,0
+common lineHeight=66 base=55 scaleW=1024 scaleH=43 pages=1 packed=0
+page id=0 file="col_rec.png"
+chars count=11
+char id=48 x=1 y=1 width=24 height=41 xoffset=1 yoffset=15 xadvance=26 page=0 chnl=15
+char id=49 x=26 y=1 width=16 height=39 xoffset=0 yoffset=16 xadvance=17 page=0 chnl=15
+char id=50 x=43 y=1 width=25 height=39 xoffset=0 yoffset=16 xadvance=26 page=0 chnl=15
+char id=51 x=69 y=1 width=24 height=40 xoffset=0 yoffset=16 xadvance=24 page=0 chnl=15
+char id=52 x=94 y=1 width=29 height=39 xoffset=0 yoffset=16 xadvance=29 page=0 chnl=15
+char id=53 x=124 y=1 width=25 height=40 xoffset=0 yoffset=16 xadvance=25 page=0 chnl=15
+char id=54 x=150 y=1 width=24 height=40 xoffset=0 yoffset=16 xadvance=24 page=0 chnl=15
+char id=55 x=175 y=1 width=24 height=39 xoffset=0 yoffset=16 xadvance=24 page=0 chnl=15
+char id=56 x=200 y=1 width=24 height=41 xoffset=1 yoffset=15 xadvance=25 page=0 chnl=15
+char id=57 x=225 y=1 width=24 height=40 xoffset=1 yoffset=16 xadvance=25 page=0 chnl=15
+char id=45 x=250 y=1 width=18 height=10 xoffset=1 yoffset=34 xadvance=20 page=0 chnl=15

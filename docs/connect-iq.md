@@ -11,6 +11,12 @@ Use the pinned SDK and build commands in the [README](../README.md#build-and-ins
 
 Use the same developer key and app ID for an update. Uninstalling the app removes the goals, readings and sync state it stored on the watch; it does not remove Garmin recordings.
 
+## Display differences
+
+Both packages use a 260 px layout scaled to the display. Raring and Raring Face use black on AMOLED. With always-on enabled, Raring Face draws only a dim clock in low power, alternating between two non-overlapping rows each minute. It does not use partial updates on AMOLED. Garmin controls always-on and when the display turns off. On MIP, the face retains its light and dark themes and partial updates. See [Garmin's AMOLED guide](https://developer.garmin.com/connect-iq/connect-iq-faq/how-do-i-make-a-watch-face-for-amoled-products/).
+
+On devices that do not expose the day-specific upcoming sleep schedule or native Sleep Score complication, those inputs are unavailable. Raring still uses the other available readings.
+
 ## Run tests
 
 `just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.

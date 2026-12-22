@@ -1,0 +1,8 @@
+<resources>
+    <font id="col_num" filename="col_num.fnt" antialias="true"/>
+    <font id="col_exn" filename="col_exn.fnt" antialias="true"/>
+    <font id="col_rec" filename="col_rec.fnt" antialias="true"/>
+    <font id="col_val" filename="col_val.fnt" antialias="true"/>
+    <font id="col_word" filename="col_word.fnt" antialias="true"/>
+    <font id="col_date" filename="col_date.fnt" antialias="true"/>
+</resources>

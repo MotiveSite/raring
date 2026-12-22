@@ -1,11 +1,14 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 
 // Shared text and mask primitives. Edge's vector fonts are released whenever
 // its renderer unloads; other styles load their own fonts.
 module Ui {
     const C = 130;
+    // Screen pixels per layout pixel (Screen.canvas).
+    var k = System.getDeviceSettings().screenWidth / 260.0;
     var f56 = null;
     var f36 = null;
     var f32 = null;
@@ -31,10 +34,25 @@ module Ui {
         return font == f56 ? 56 : font == f36 ? 36 : font == f32 ? 32 : font == f28 ? 28 : font == f26 ? 26 : font == f21 ? 21 : 18;
     }
 
+    // String.split was added in Connect IQ 6.0.3.
+    function split(text, sep) {
+        if (text has :split) { return text.split(sep, null); }
+        var parts = [];
+        var at = text.find(sep);
+        while (at != null) {
+            parts.add(at == 0 ? "" : text.substring(0, at));
+            var next = at + sep.length();
+            text = next == text.length() ? "" : text.substring(next, null);
+            at = text.find(sep);
+        }
+        parts.add(text);
+        return parts;
+    }
+
     // Whole leading words only; never shorten a word or add an ellipsis.
     function fitWords(dc, text, font, room) {
         if (text == null || room <= 0) { return ""; }
-        var words = text.split(" ", null); var result = "";
+        var words = split(text, " "); var result = "";
         for (var i = 0; i < words.size(); i++) {
             if (words[i].length() == 0) { continue; }
             var next = result.length() == 0 ? words[i] : result + " " + words[i];
@@ -62,9 +80,15 @@ module Ui {
 
     function say(dc, s, x, y, font, just, color) {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y - Graphics.getFontAscent(font), font, s, just);
+        dc.drawText(x, y - ascent(font), font, s, just);
         return dc.getTextWidthInPixels(s, font);
     }
+
+    // A touch's coordinate, from screen pixels to layout pixels.
+    function tap(v) { return Screen.layoutPixel(v, k); }
+
+    // A font's ascent in layout pixels: the screen's, over its pixels per layout pixel.
+    function ascent(font) { return k == 1.0 ? Graphics.getFontAscent(font) : Graphics.getFontAscent(font) / k; }
 
     // Text centred on the face's middle by its measured width, so neither a
     // string's length nor its digit count moves its centre.

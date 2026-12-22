@@ -12,12 +12,14 @@ module Face {
         var v = s[k];
         return v instanceof Lang.Number || v instanceof Lang.Float ? v.toNumber() : null;
     }
+    function nowMoment() { return DEMO != null && DEMO["now"] != null ? new Time.Moment(DEMO["now"]) : Time.now(); }
+
     function model(dc) {
         if (Config.cfg == null) { Config.load(); }
         Style.use();
         Style.r.load();
         Fit.measure(dc);
-        var nowM = DEMO != null && DEMO["now"] != null ? new Time.Moment(DEMO["now"]) : Time.now();
+        var nowM = nowMoment();
         var now = nowM.value();
         var ct = System.getClockTime();
         var info = Gregorian.info(nowM, Time.FORMAT_MEDIUM);
@@ -33,14 +35,14 @@ module Face {
         }
         var settings = System.getDeviceSettings();
         var h24 = DEMO != null && DEMO["h24"] != null ? DEMO["h24"] : settings.is24Hour;
-        var shownHour = !h24 && hour % 12 == 0 ? 12 : !h24 ? hour % 12 : hour;
+        var ampm = suffix(hour, h24);
         var rec = num(s, "r");
         var rprov = DEMO != null && rec != null && s["rp"] == true;
         var recording = Data.recording();
         return {
             :light => Data.light(r), :h24 => h24, :hour => hour, :min => minute,
-            :hh => h24 ? shownHour.format("%02d") : shownHour.toString(),
-            :mm => minute.format("%02d"), :suffix => h24 ? null : hour < 12 ? "am" : "pm",
+            :hh => hours(hour, h24),
+            :mm => minute.format("%02d"), :suffix => ampm,
             :wd => day, :day => date,
             :r => r, :s => s, :stress => stress, :level => Data.stressNow(now, s, recording), :recording => recording,
             :rec => rec, :exe => num(s, "e"), :lo => num(s, "lo"), :hi => num(s, "hi"),
@@ -55,6 +57,12 @@ module Face {
     function draw(dc, m, focus) {
         Style.r.draw(dc, m, focus);
         placed = Style.r.placed;
+    }
+    function hours(hour, h24) { return h24 ? hour.format("%02d") : (hour % 12 == 0 ? 12 : hour % 12).toString(); }
+    function suffix(hour, h24) { return h24 ? null : hour < 12 ? "am" : "pm"; }
+    function drawAmbient(dc) {
+        Style.r.ambient(dc);
+        placed = [];
     }
     function preparePartial(dc, m) { Live.prepare(dc, m); }
     function partial(dc, m) { return Live.partial(dc, m); }

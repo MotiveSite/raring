@@ -27,6 +27,7 @@ class StyleBase {
     function gap(i, key) as Number { return 4; }
     function rich(i) as Boolean { return false; }
     function draw(dc, m, focus) as Void { }
+    function ambient(dc) as Void { }
     function labels(dc, m, slot, optionName) as Void { }
     function stressDraw(dc, m, level) as Void { }
     function zoneAt(x, y) as Number { return Z_NONE; }

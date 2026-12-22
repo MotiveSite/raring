@@ -20,6 +20,7 @@ class ColumnStyle extends StyleBase {
     const TOP_RIGHT_END = 228;
     // Pixels between the top reading and the top-right slot's icon when it moves over.
     const TOP_CLEAR = 3;
+    const AMBIENT_INK = 0xAAAAAA;
     const BAR_LEFT = 152;
     const BAR_HEIGHT = 6;
     const LONG_BAR_WIDTH = 92;
@@ -63,6 +64,7 @@ class ColumnStyle extends StyleBase {
     function allowed(i, key) {
         if (key.equals("none")) { return true; }
         if (key.equals("solar") && !FaceFields.solarAvailable()) { return false; }
+        if (key.equals("sleep") && !Opt.sleepAvailable()) { return false; }
         if (i == 0) { return ["hr", "steps", "weather", "bb", "notif", "floors", "sleep", "sun", "battery", "imin", "event", "solar"].indexOf(key) >= 0; }
         if (i == 1 || i == 3) { return ["steps", "hr", "weather", "bb", "notif", "floors", "sleep", "sun", "battery", "solar"].indexOf(key) >= 0; }
         return ["battery", "bb", "weather", "notif", "floors", "sleep", "sun", "event", "hr", "steps", "solar"].indexOf(key) >= 0;
@@ -249,7 +251,7 @@ class ColumnStyle extends StyleBase {
         // left of the hour's.
         day = day.substring(0, Ui.min(day.length(), 3));
         var s = day + " " + number.toString();
-        var x = 32 - Graphics.getFontAscent(dateFont);
+        var x = 32 - Ui.ascent(dateFont);
         var y = DATE_MID + (dc.getTextWidthInPixels(s, valFont) + 1) / 2;
         dc.setColor(Ui.ink, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < s.length(); i++) {
@@ -310,6 +312,20 @@ class ColumnStyle extends StyleBase {
         for (var i = 0; i < slotCount(); i++) { slot(dc, m, i, focus, ink, paper); }
         if (focus != null) { labels(dc, m, focus, focus < 0 ? "" : Opt.name(Config.slots()[focus])); }
     }
+    function ambient(dc) as Void {
+        load();
+        var time = System.getClockTime();
+        var h24 = System.getDeviceSettings().is24Hour;
+        var suffix = Face.suffix(time.hour, h24);
+        var text = Face.hours(time.hour, h24) + ":" + time.min.format("%02d");
+        if (suffix != null) { text += " " + suffix; }
+        // Alternate between disjoint rows so no lit pixel is retained from
+        // one minute to the next, even in the colon. Only the clock is lit.
+        var y = time.min % 2 == 0 ? 124 : 156;
+        dc.setColor(AMBIENT_INK, Graphics.COLOR_BLACK); dc.clear();
+        Ui.say(dc, text, 130, y, valFont, Graphics.TEXT_JUSTIFY_CENTER, AMBIENT_INK);
+        if (DEMO != null) { System.println("Raring ambient " + text + " baseline=" + y); }
+    }
     function slot(dc, m, i, focus, ink, paper) {
         var key = Config.slots()[i]; var c = cell(i);
         if (key.equals("none")) { if (focus != null) { hole(dc, c, ink); } return; }
@@ -359,7 +375,8 @@ class ColumnStyle extends StyleBase {
         }
         if (dc.getTextWidthInPixels(name, f) > 100) {
             // Keep a complete first word rather than clipping the picker label.
-            name = name.split(" ", null)[0];
+            var space = name.find(" ");
+            if (space != null) { name = name.substring(0, space); }
         }
         return [name, f];
     }

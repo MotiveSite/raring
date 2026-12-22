@@ -184,6 +184,8 @@ module Source {
         if (scheduleFeed != null) { return scheduleFeed; }
         try {
             var p = UserProfile.getProfile();
+            // The day-specific schedule is available from Connect IQ 6.
+            if (!(p has :upcomingSleepTime)) { return null; }
             return [p.upcomingSleepTime == null ? null : p.upcomingSleepTime.value(), p.upcomingWakeTime == null ? null : p.upcomingWakeTime.value()];
         } catch (e instanceof Lang.Exception) {
             return null;

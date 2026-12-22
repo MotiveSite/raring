@@ -41,6 +41,7 @@ EDGE_MC = FACE / "source/IconBitmaps.mc"
 COLUMN_OUT = FACE / "resources/drawables/column-icons"
 COLUMN_XML = FACE / "resources/drawables/column-icons.xml"
 COLUMN_MC = FACE / "source/ColumnIcons.mc"
+AMOLED_XML = FACE / "resources-amoled/drawables/icons.xml"
 SS = 16
 # Coverage to panel level: nearest of 0, 1/3, 2/3 and 1.
 LEVELS = (0, 0x55, 0xAA, 0xFF)
@@ -274,6 +275,20 @@ def ink_rows(lv):
 SCHEMA = 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd"'
 
 
+def amoled_xml(edge, column):
+    # Each bitmap occupies the same fraction of the display as on the 260 px
+    # face. Let the resource compiler resize it before either renderer loads it.
+    lines = ["<!-- Written by scripts/watch-icons.py. -->", f"<drawables {SCHEMA}>"]
+    for icons, prefix, folder in ((edge, "Icon_", "icons"), (column, "Col_", "column-icons")):
+        for name, lv in icons.items():
+            w, h = len(lv[0]) / 260 * 100, len(lv) / 260 * 100
+            for key in "wk":
+                filename = f"../../resources/drawables/{folder}/{name.lower()}-{key}.png"
+                lines.append(f'    <bitmap id="{prefix}{name}_{key}" filename="{filename}" '
+                             f'scaleX="{w:.6f}%" scaleY="{h:.6f}%" scaleRelativeTo="screen" dithering="none" />')
+    return ("\n".join(lines) + "\n</drawables>\n").encode()
+
+
 def files():
     out = {}
     edge = {name: levels(render(SVG / f"{name.lower()}.svg")) for name in EDGE}
@@ -320,6 +335,7 @@ def files():
         mc.append(f"        if (mask == Icons.{key}) {{ return WatchUi.loadResource(light ? Rez.Drawables.Col_{name}_k : Rez.Drawables.Col_{name}_w); }}")
     mc += ["        return Icons.bitmap(mask, light);", "    }", "}"]
     out[COLUMN_MC] = ("\n".join(mc) + "\n").encode()
+    out[AMOLED_XML] = amoled_xml(edge, column)
     return out
 
 
@@ -385,11 +401,11 @@ if __name__ == "__main__":
         stale += [str(p.relative_to(ROOT)) for p in have - set(want)]
         if stale:
             sys.exit("Icon bitmaps differ from watch/raring-face/icons; run scripts/watch-icons.py: " + ", ".join(sorted(stale)))
-        print(f"{len(want) - 4} icon bitmaps match their SVGs")
+        print(f"{len(have)} icon bitmaps match their SVGs")
     else:
         for p in have - set(want):
             p.unlink()
         for p, data in want.items():
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
-        print(f"wrote {len(want) - 4} icon bitmaps, their drawables XML, IconBitmaps.mc and ColumnIcons.mc")
+        print(f"wrote {sum(p.suffix == '.png' for p in want)} icon bitmaps and their resources")
