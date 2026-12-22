@@ -599,6 +599,7 @@ class PersonalHistory extends PersonalReadJob {
         _q = cursor;
         _floor = PersonalReads.today(now) - Store.KEEP_DAYS + 1;
         _progress = progress;
+        if (_q["days"] == null && _q["phase"] == 0 && _q["next"] == _q["first"]) { _q["days"] = 0; }
         if (_q["nights"] instanceof Number) { _nights = _q["nights"]; }
         if (_q["revision"] != _revision) {
             // Journaled fields from an old revision have not advanced the cursor.
@@ -762,8 +763,9 @@ class PersonalHistory extends PersonalReadJob {
                 _nights++;
                 _q["nights"] = _nights;
             }
-            // A day Garmin answered for counts, with a night or without one.
-            if (_q["phase"] == 0) { _q["days"] = (_q["days"] instanceof Number ? _q["days"] : 0) + 1; }
+            // Older imports didn't count answered days. Their cursor also advances over expired dates,
+            // so it can't tell us that count after an update.
+            if (_q["phase"] == 0 && _q["days"] instanceof Number) { _q["days"]++; }
             saveCursor();
             if (_q["phase"] == 0) { report(); }
             if (d < _q["last"]) { timer(method(:commitBatch)); return; }
@@ -817,9 +819,7 @@ class PersonalHistory extends PersonalReadJob {
         if (_status == 200 && current()) {
             var end = _q["end"];
             var revision = _q["rebound"] == true && end < PersonalReads.today(_now) ? null : _revision;
-            // An import resumed from before days were counted answered all its days in its first phase.
-            var days = _q["days"] instanceof Number ? _q["days"] : end - _q["first"] + 1;
-            Store.put(PersonalReads.IMPORTED, {"end" => end, "revision" => revision, "days" => days, "nights" => _nights});
+            Store.put(PersonalReads.IMPORTED, {"end" => end, "revision" => revision, "days" => _q["days"], "nights" => _nights});
             Store.drop(PersonalReads.CURSOR);
             Connect.heard();
         }

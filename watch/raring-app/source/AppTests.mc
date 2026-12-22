@@ -6133,6 +6133,32 @@ function anImportOfSixtyDaysWithTwoEmptyShowsAllSixtyAndTheTimeItEnded(logger as
 }
 
 (:test)
+function upgradingAnOlderImportKeepsItsCursorWithoutInventingADayCount(logger as Test.Logger) as Boolean {
+    var run = importCutShort(8);
+    var now = run[1] + Connect.HOLD + 1;
+    var cursor = Store.get(PersonalReads.CURSOR);
+    Test.assert(cursor["phase"] == 0 && cursor["next"] > cursor["first"]);
+    var nextRequest = cursor.hasKey("batch") ? cursor["last"] + 1 : cursor["next"];
+    // This was written before the app tracked how many days Garmin answered.
+    cursor.remove("days");
+    Store.put(PersonalReads.CURSOR, cursor);
+    run[2].vo2 = true;
+    var net = personalTransport(run[2]);
+    gateAt(now);
+    PersonalAppHost.enter();
+    var pace = pacing();
+    PersonalAppHost.opening(now);
+    pace.drain();
+    Test.assertEqual(1, net.count("startDate=" + Clock.iso(nextRequest)));
+    Test.assertEqual(0, net.count("startDate=" + Clock.iso(cursor["first"])));
+    var read = Store.get(PersonalReads.IMPORTED);
+    Test.assert(Store.get(PersonalReads.CURSOR) == null && PersonalReads.record()["revision"] == 1);
+    Test.assert(read != null && read["end"] == run[0] && read["days"] == null);
+    Test.assertEqual("Up to date", PersonalAppHost.actions.historyStatus()[0]);
+    return true;
+}
+
+(:test)
 function aResumedImportCountsTheDaysItAnsweredBeforeItWasCutOff(logger as Test.Logger) as Boolean {
     var run = importOfSixtyDaysWithTwoEmpty();
     var d = run[0];
