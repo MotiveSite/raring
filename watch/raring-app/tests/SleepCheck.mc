@@ -197,7 +197,7 @@ class SleepEveningService extends RaringService {
     function initialize() { RaringService.initialize(); }
 
     function onTemporalEvent() as Void {
-        var s = Snap.get();
+        var s = Snap.saved();
         var bk = s == null ? null : s["bk"];
         _oldSc = bk == null ? null : bk["sc"];
         s = null;
@@ -207,7 +207,7 @@ class SleepEveningService extends RaringService {
     }
 
     function sent(at, bed, title, options, used) as Void {
-        var bk = Snap.get()["bk"];
+        var bk = Snap.saved()["bk"];
         var sc = Store.get("sc");
         if (_oldSc == null || bk == null || _oldSc == sc || bk["sc"] != sc) {
             System.println("SLEEP FAIL reminder used an unchanged bedtime signature");

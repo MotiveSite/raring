@@ -51,12 +51,27 @@ class Selection(unittest.TestCase):
         self.assertEqual(names, ['closed-structured', 'closed-structured-spare'])
 
     def test_a_baseline_brings_its_twins(self):
-        self.assertEqual(app.expand(('closed-faults',)), ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare'])
+        self.assertEqual(app.expand(('closed-faults',)),
+                         ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare', 'closed-faults-feed-spare'])
 
     def test_a_spare_case_listed_before_its_baseline_still_runs_after_it(self):
         self.assertEqual(app.expand(('closed-structured-spare', 'closed-structured')), ['closed-structured', 'closed-structured-spare'])
-        self.assertEqual(app.expand(('closed-faults-spare', 'closed-faults')),
-                         ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare'])
+        self.assertEqual(app.expand(('closed-faults-feed-spare', 'closed-faults')),
+                         ['closed-faults', 'closed-faults-nofeed', 'closed-faults-spare', 'closed-faults-feed-spare'])
+
+    def test_spare_cases_keep_their_baselines_heart_rate_source(self):
+        def run(runner, root, config, case, theme, twin):
+            if case.endswith('-spare'):
+                self.assertEqual(twin['fed'], app.fed(case))
+                self.assertEqual(app.fed(case), case.endswith('-feed-spare'))
+            return {'fed': app.fed(case)}
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                mock.patch.object(app, 'run_case', side_effect=run):
+            (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+            outcome = app.suite(Runner, Path(home), ('closed-faults',))
+        self.assertTrue(outcome['closed-faults-feed-spare-light']['fed'])
+        self.assertFalse(outcome['closed-faults-spare-light']['fed'])
 
     def test_a_spare_case_whose_baseline_has_no_result_fails_instead_of_being_skipped(self):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \

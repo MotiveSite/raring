@@ -21,6 +21,8 @@ On devices that do not expose the day-specific upcoming sleep schedule or native
 
 `just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
 
+Before signing a Store beta that changes the background reader, run `nix develop .#watch -c scripts/heavy --memory-gb 4 python3 scripts/watch-personal-check.py --mode memory` on the combined source. It checks delivery with and without the synthetic heart-rate iterator, including recovery after faults, and requires at least 1,024 B spare for each measured reply. The runner uses the private isolated simulator.
+
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
 ## Read a watch log

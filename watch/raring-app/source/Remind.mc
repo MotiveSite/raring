@@ -53,7 +53,7 @@ module Remind {
             if (!(Toybox has :Notifications) || !(Notifications has :showNotification)) { skipped("unavailable"); return; }
             sender = Notifications;
         }
-        var snap = Snap.get();
+        var snap = Snap.saved();
         if (snap == null || snap["bt"] == null) { skipped("no bedtime"); return; }
         var evening = snap["bv"];
         if (Store.get("bm") == evening) { skipped("already sent"); return; }

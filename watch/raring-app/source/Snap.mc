@@ -30,19 +30,11 @@ module Snap {
         if (!(rec instanceof Number)) { rec = null; }
         var ill = sick();
         var tg = aim(d, dd, e, rec, ill);
-        // Minutes of Zone 2 left this week, or null when the goal is off or its
-        // week could still grow from activities the watch could not read.
-        var set = Goals.settings();
-        var left = null;
-        if (set[Goals.ZONE2][0] == 1) {
-            left = set[Goals.ZONE2][1] - Goals.progress(Goals.ZONE2, Clock.weekStart(d))[0];
-            if (left < 0) { left = 0; }
-        }
         var owed = Goals.owed(d) != null;
         var s = {"t" => now, "d" => d,
             "e" => e == null ? null : e.toNumber(),
             "lo" => tg == null ? null : tg[0], "hi" => tg == null ? null : tg[1], "pv" => tg == null ? null : tg[2],
-            "r" => rec, "z" => left, "rv" => owed, "sk" => ill,
+            "r" => rec, "rv" => owed, "sk" => ill,
             "w" => PersonalReads.record() != null && !PersonalReads.stopped() && !Connect.hasRecoveryInputs(dd)};
         bedtime(s, now, tz, skipBed);
         Store.put("sn", s);
@@ -167,12 +159,7 @@ module Snap {
     }
 
     // The stored summary, or null before one was made.
-    function get() {
-        if (DEMO != null && DEMO["snap"] instanceof Dictionary) {
-            var d = DEMO["snap"];
-            d["d"] = Clock.day(DEMO["now"], Clock.offset(DEMO["now"]));
-            return d;
-        }
+    function saved() {
         var s = Store.get("sn");
         return s instanceof Dictionary ? s : null;
     }
@@ -181,6 +168,15 @@ module Snap {
 // The glance and pages; not in the service.
 (:glance)
 module Snap {
+    function get() {
+        if (DEMO != null && DEMO["snap"] instanceof Dictionary) {
+            var d = DEMO["snap"];
+            d["d"] = Clock.day(DEMO["now"], Clock.offset(DEMO["now"]));
+            return d;
+        }
+        return saved();
+    }
+
     function debtLevel(min) { return min >= 60 ? 2 : min >= 30 ? 1 : 0; }
 
     // The face's words for Recovery's bands.

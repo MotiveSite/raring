@@ -6,15 +6,12 @@ import Toybox.Lang;
 // grow from activities it couldn't read is a lower bound, so reaching the
 // target holds and falling short is "unscored", never "missed". No sleep
 // goal: there is no app-only Sleep Score to count.
-(:background)
 module Goals {
     const STRENGTH = 0;
     const ZONE2 = 1;
     const ZONE45 = 2;
     const COUNT = 3;
-    // [default target, lowest, highest, step]. Functions, not constants: a
-    // module's constant arrays are built in the service's small heap as soon
-    // as it touches the module.
+    // [default target, lowest, highest, step].
     function spec(g) { return g == STRENGTH ? [2, 1, 7, 1] : g == ZONE2 ? [150, 30, 600, 15] : [20, 5, 120, 5]; }
 
     const MET = 0;
@@ -55,22 +52,20 @@ module Goals {
         return [done, unread == 0, unread];
     }
 
+    function name(g) { return ["Strength", "Zone 2", "Zone 4–5"][g]; }
+
+    function save(s) { Store.put("gl", s); }
+
     // The week a review is owed for: the setting confirmed for week `wk`
     // goes stale on the first open in a later week. Null when nothing is
     // owed. With no confirmed week yet this is the first setup.
+    (:background)
     function owed(today) {
         var rv = Store.get("rv");
         var ws = Clock.weekStart(today);
         if (!(rv instanceof Dictionary)) { return ws; }
         return rv["wk"] < ws ? ws : null;
     }
-}
-
-// Foreground only: the goal names, the review and goal editing.
-module Goals {
-    function name(g) { return ["Strength", "Zone 2", "Zone 4–5"][g]; }
-
-    function save(s) { Store.put("gl", s); }
 
     // How a week went: [[goal, done, target, status], ...] for the goals
     // that were on, and how many of the scored ones were met. A goal below

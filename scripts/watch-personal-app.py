@@ -30,6 +30,7 @@ PORT = 22346
 CONSUMER_ID = '2bec8b08c7ff4b9fa8e977b9ab09b461'
 PUBLICATION_FILE = 'app-publication.json'
 THEMES = ('dark', 'light')
+MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation')
 SERVICE_HEAP = 57_344
 # Every reply must be delivered with this much spare; the goal is twice as much.
 SPARE_FLOOR = 1024
@@ -79,8 +80,10 @@ BINNING = ('closed-faults', 'closed-empty-ring')
 # measures that turn's replies and leaves every other turn as it is.
 CLOSED.update({f'{case}-spare': turns for case, turns in CLOSED.items() if any(turn.measure for turn in turns)})
 # A binning case also runs as `<case>-nofeed`: the same image without the test code that feeds the service
-# its heart rate. Its `-spare` twin is built that way too, so the spare it measures is the real service's.
+# its heart rate. Its `-spare` twin measures the SDK history path; `-feed-spare` measures
+# the same traffic with the synthetic iterator resident, without charging the iterator back.
 CLOSED.update({f'{case}-nofeed': CLOSED[case] for case in BINNING})
+CLOSED.update({f'{case}-feed-spare': CLOSED[case] for case in BINNING})
 
 
 # Cases that show how the temporal event gets registered when the app is not opened as before.
@@ -90,12 +93,12 @@ INSTALL = {'install-registers': ('install',), 'install-update': ('first', 'chang
 
 
 def base_case(case):
-    return case.removesuffix('-spare').removesuffix('-nofeed')
+    return case.removesuffix('-feed-spare').removesuffix('-spare').removesuffix('-nofeed')
 
 
 def fed(case):
     """Whether the service of a closed case is fed heart rate by test code."""
-    return base_case(case) in BINNING and not case.endswith(('-nofeed', '-spare'))
+    return base_case(case) in BINNING and case in (base_case(case), f'{base_case(case)}-feed-spare')
 
 
 def phases(case):
@@ -367,7 +370,7 @@ module PersonalServiceProbe {
     }
     function collected(now) {
         var cs = Store.get("cs");
-        var snap = Snap.get();
+        var snap = Snap.saved();
         if (cs == null || cs["at"] == null || cs["at"] > now || snap == null || snap["t"] != now) {
             System.println("PERSONAL FAIL temporal collection did not persist");
         }
@@ -1387,9 +1390,8 @@ def settle_spare(runner, label, case, results, twin):
 
     The service holds the prober's code and statics for the whole turn, which the real service
     doesn't. Their cost is the difference between the entry heap of a turn in this image and in
-    the same turn of the case run without the prober (`twin`). A binning case is measured without
-    the test code that feeds the service its heart rate, so that code is neither resident nor
-    charged: its twin is the same case, unprobed and unfed."""
+    the same turn of the case run without the prober (`twin`). Both builds use the same
+    heart-rate source, so the synthetic iterator's cost is never charged back."""
     for turn in CLOSED[case]:
         if not turn.measure:
             continue
@@ -1417,7 +1419,7 @@ def expand(cases):
                 raise ValueError(f'{case}: its baseline {base_case(case)} is not selected, so nothing would be measured')
             # Its baseline's expansion runs it, after that baseline, wherever it was listed.
             continue
-        names.extend(name for name in (case, f'{case}-nofeed', f'{case}-spare')
+        names.extend(name for name in (case, f'{case}-nofeed', f'{case}-spare', f'{case}-feed-spare')
                      if (name in CLOSED or name == case) and name not in names)
     return names
 
@@ -1437,8 +1439,8 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
             label = f'{case}-{theme}'
             try:
                 bad = (None, {'passed': False})
-                # A binning case is measured without the feed, so the baseline is its unprobed twin without it.
-                baseline = f'{base_case(case)}-nofeed-{theme}' if base_case(case) in BINNING else f'{base_case(case)}-{theme}'
+                base = base_case(case)
+                baseline = f'{base}-nofeed-{theme}' if base in BINNING and not fed(case) else f'{base}-{theme}'
                 if case.endswith('-spare'):
                     if baseline not in results:
                         raise ValueError(f'{label}: its baseline {baseline} has no result, so nothing would be measured')
