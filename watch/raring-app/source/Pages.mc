@@ -349,7 +349,13 @@ module Pages {
             var learning = left[1] != null && left[1].equals("learning");
             // The wider learning line stays above the last dot and beside the aim box.
             Draw.text(dc, learning ? 70 : 66, learning ? 142 : 158, left[0], learning ? 22 : quiet ? 18 : 20, quiet ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-            Draw.text(dc, learning ? 74 : 66, learning ? 163 : 176, left[1], learning ? 18 : 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            var labelSize = learning ? 18 : 14;
+            if (learning) {
+                while (labelSize > Draw.LEAST && Draw.width(dc, left[1], labelSize) > 74 - (130 - Draw.room(163, labelSize) / 2)) {
+                    labelSize--;
+                }
+            }
+            Draw.text(dc, learning ? 74 : 66, learning ? 163 : 176, left[1], labelSize, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
         }
         dashboardNight(dc, t);
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
@@ -409,21 +415,23 @@ module Pages {
         var wordSize = 21;
         var wordY = 69;
         var gap = 4;
-        var scoreWidth = Draw.width(dc, score, 46);
+        var scoreSize = 46;
+        var scoreWidth = Draw.width(dc, score, scoreSize);
         if (word != null) {
-            // The Start arc has its own stroke inside the bezel. Leave room
-            // for it before fitting the word against the Recovery score.
+            // Leave room for the Start arc. A wider system font may need a
+            // smaller score even at the smallest status-label size.
             while (true) {
                 var right = 130 + Draw.room(wordY, wordSize) / 2 - 6;
                 var start = right - scoreWidth - gap - Draw.width(dc, word, wordSize);
-                if (start >= left || wordSize == 18) {
+                if (start >= left || scoreSize == 40) {
                     if (start < x) { x = start < left ? left : start; }
                     break;
                 }
-                wordSize--;
+                if (wordSize > 18) { wordSize--; }
+                else { scoreSize--; scoreWidth = Draw.width(dc, score, scoreSize); }
             }
         }
-        Draw.text(dc, x, rec == null ? 60 : wordY, score, 46, rec == null ? Draw.grey : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, x, rec == null ? 60 : wordY, score, scoreSize, rec == null ? Draw.grey : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_LEFT);
         Draw.text(dc, x + scoreWidth + gap, wordY, word, wordSize, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
 
         var reads = t[:reads];

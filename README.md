@@ -35,11 +35,11 @@ This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosola
 
 | Display | Garmin watches |
 | --- | --- |
-| MIP | fēnix 9 Pro Solar and 8 Solar (47 / 51 mm); fēnix 7 and 7 Pro (7S 42 mm, 7 47 mm, 7X 51 mm, including the 47 / 51 mm Pro Solar no-Wi-Fi editions) |
+| MIP | fēnix 9 Pro Solar (inReach) and 8 Solar (47 / 51 mm); fēnix 7 and 7 Pro (7S 42 mm, 7 47 mm, 7X 51 mm, including the 47 / 51 mm Pro Solar no-Wi-Fi editions) |
 | MIP | Enduro 2, 3 and 4 (51 mm); tactix 7 and tactix 8 Solar (51 mm); quatix 7 (47 mm) and 7X Solar (51 mm); Forerunner 955 / 955 Solar |
 | AMOLED | Forerunner 165 / 165 Music, 170 / 170 Music, 265 / 265S, 570 (42 / 47 mm), 965 and 970 |
 | AMOLED | Venu 3 / 3S, Venu 4 (41 / 45 mm) and vívoactive 6 |
-| AMOLED | epix Pro (Gen 2), fēnix 8 AMOLED, fēnix 9 AMOLED and fēnix 9 Pro AMOLED (43 / 47 / 51 mm each, except epix Pro starts at 42 mm) |
+| AMOLED | epix Pro (Gen 2) (42 / 47 / 51 mm); fēnix 8, 9 and 9 Pro AMOLED (43 / 47 / 51 mm) |
 
 Both packages need Connect IQ 5.2 or later and scalable system fonts. Raring and Raring Face use black on AMOLED; MIP supports light and dark. See the [watch list](https://raring.app/guide.html#devices) for Garmin models that share a device target and the difference between simulator and physical-watch checks. See [Connect IQ development](docs/connect-iq.md) for sideloading, simulator checks and logging.
 
