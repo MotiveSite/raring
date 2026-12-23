@@ -5,10 +5,9 @@
 
 The simulator's capture is the display's bounding square, with its device art in
 the corners. The display is the inscribed circle, so each image is cut to that
-circle on a transparent background; the site draws the bezel in CSS. A 260 px
-memory-in-pixel (MIP) screen is doubled with nearest-neighbour so its pixels stay
-crisp; an AMOLED screen is kept as captured. Writes <prefix>-<shot>.png for every
-device directory in shots-dir.
+circle on a transparent background. Only the mask is resampled; the PNG keeps
+one pixel per simulator display pixel, for both the thumbnail and the viewer.
+Writes <prefix>-<shot>.png for every device directory in shots-dir.
 
 MIP watches show both themes. An AMOLED watch is black-backed and dark only: its
 shots are listed here by name, no light shot is ever written for it, and a device
@@ -23,11 +22,11 @@ from PIL import Image, ImageDraw
 MIP = {
     "fenix9prosolar47mm": ("fenix", [
         "dashboard-dark", "today-dark", "made-dark", "week-dark",
-        "trends-dark", "bigger-dark", "lastnight-dark", "review-dark", "face-dark", "face-light",
+        "trends-dark", "bigger-dark", "lastnight-dark", "morning-dark", "review-dark", "face-dark", "face-light",
     ]),
 }
-# Shots taken of every AMOLED device. Add "face-dark" once the adapted face lands.
-AMOLED_SHOTS = ["dashboard-dark", "today-dark", "trends-dark"]
+AMOLED_SHOTS = ["dashboard-dark", "face-dark"]
+NATIVE_SIZE = {"fenix9prosolar47mm": 260, "fr970": 454, "venu3s": 390}
 
 
 def disc(image: Image.Image) -> Image.Image:
@@ -53,20 +52,17 @@ def main() -> int:
     for device in devices:
         prefix, names = MIP.get(device, (device, AMOLED_SHOTS))
         for name in names:
-            if device not in MIP and name.endswith("-light"):
-                raise SystemExit(f"{device}: AMOLED shots are dark only, not {name}")
             source = shots / device / f"{name}.png"
             if not source.exists():
                 missing.append(str(source))
                 continue
-            image = Image.open(source)
-            if image.width != image.height:
-                raise SystemExit(f"{source}: expected a square display, got {image.size}")
-            if device in MIP:
-                image = image.resize((image.width * 2, image.height * 2), Image.NEAREST)
             target = assets / f"{prefix}-{name}.png"
-            disc(image).save(target, optimize=True)
-            print(target, image.size)
+            with Image.open(source) as image:
+                expected = NATIVE_SIZE.get(device, image.width)
+                if image.size != (expected, expected):
+                    raise SystemExit(f"{source}: expected a native {expected}×{expected} display, got {image.size}")
+                disc(image).save(target, optimize=True)
+                print(target, image.size)
     if missing:
         print("missing:", *missing, sep="\n  ", file=sys.stderr)
         return 1

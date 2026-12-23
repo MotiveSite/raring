@@ -11,6 +11,7 @@ per line. Exits 1 if it finds a problem.
 """
 import os
 import re
+import struct
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -38,6 +39,7 @@ class Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.ids, self.links, self.sources, self.problems = set(), [], [], []
+        self.watch_images = []
         self.csp = self.canonical = None
         self.in_script = False
         self.scripts = 0
@@ -72,6 +74,8 @@ class Page(HTMLParser):
         if tag == "img":
             if "src" in a:
                 self.sources.append(a["src"])
+                if a["src"].startswith("assets/watch/"):
+                    self.watch_images.append((a["src"], a.get("width"), a.get("height")))
             if not a.get("alt", "").strip() and a.get("alt") != "":
                 self.problems.append(f"image {a.get('src')} has no alt attribute")
             if not (a.get("width") and a.get("height")):
@@ -134,6 +138,18 @@ def main() -> int:
                 ids = parsed[path.name].ids if path.name in parsed else set()
                 if fragment not in ids:
                     found.append(f"{name}: {href} has no #{fragment}")
+        for src, width, height in p.watch_images:
+            # The viewer sizes its fit mode from these intrinsic dimensions.
+            path = root / src
+            if path.is_file():
+                with path.open("rb") as png:
+                    header = png.read(24)
+                if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+                    found.append(f"{name}: {src} is not a PNG with dimensions")
+                else:
+                    actual = struct.unpack(">II", header[16:])
+                    if (width, height) != tuple(map(str, actual)):
+                        found.append(f"{name}: {src} width and height should be {actual[0]}×{actual[1]}")
         text = " ".join(p.text)
         hit = forbidden and forbidden.search(text + " " + (root / name).read_text(encoding="utf-8"))
         if hit:

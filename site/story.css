@@ -52,7 +52,8 @@ button { cursor: pointer; font: inherit; color: inherit; touch-action: manipulat
 .requirements figcaption { font-size: var(--text-md); text-align: center; margin-top: var(--space-md); }
 html:has(dialog[open]) { overflow: hidden; }
 dialog {
-  --diameter: min(62vw, calc(100dvh - 80px), 760px);
+  --fit-limit: calc(var(--capture-width, 260px) * 1.5);
+  --diameter: min(62vw, calc(100dvh - 80px), var(--fit-limit));
   --color-focus: var(--color-apricot);
   border: 0; width: fit-content; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem); padding: 0;
   background: var(--color-ink); color: var(--color-paper); overscroll-behavior: contain;
@@ -98,7 +99,7 @@ dialog button:active { background: var(--color-paper); color: var(--color-ink); 
 }
 @media (max-width: 72rem) {
   .viewer-layout { column-gap: var(--space-lg); }
-  dialog { --diameter: min(56vw, calc(100dvh - 80px)); }
+  dialog { --diameter: min(56vw, calc(100dvh - 80px), var(--fit-limit)); }
   dialog button { padding-inline: var(--space-sm); }
 }
 @media (max-width: 60rem) {
@@ -106,11 +107,17 @@ dialog button:active { background: var(--color-paper); color: var(--color-ink); 
   .opening .course { --diameter: 26vw; }
   .compare { grid-template-columns: var(--pair-columns); }
   .entry { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
-  dialog { --diameter: min(calc(100dvw - 2rem), 34rem); max-width: 100%; max-height: 100dvh; }
+  dialog {
+    --fit-limit: var(--capture-width, 260px);
+    /* Leave room below the image for controls and the caption on short phones. */
+    --diameter: min(calc(100dvw - 2rem), max(12rem, calc(100dvh - 19rem)), var(--fit-limit));
+    max-width: 100%; max-height: 100dvh;
+  }
   .viewer-layout {
-    grid-template-columns: minmax(0, 1fr) auto; width: calc(var(--diameter) + 2rem); padding: var(--space-md);
+    grid-template-columns: minmax(0, 1fr) auto; width: min(100dvw, max(24rem, calc(var(--diameter) + 2rem))); padding: var(--space-md);
     grid-template-areas: 'title close' 'board board' 'controls controls' 'words words'; grid-template-rows: auto; gap: var(--space-md);
   }
+  .board { justify-self: center; }
   .viewer-title h2 { font-size: min(1.75rem, 11vw); text-transform: none; }
   .model, .hint { font-size: var(--text-sm); margin-top: var(--space-2xs); }
   .reading { font-size: 1rem; line-height: 1.4; }
@@ -138,7 +145,7 @@ dialog button:active { background: var(--color-paper); color: var(--color-ink); 
   .contents a:last-child { grid-column: 1 / -1; }
 }
 @media (min-width: 35rem) and (max-width: 60rem) and (max-height: 52rem) and (orientation: landscape) {
-  dialog { --diameter: min(43dvw, calc(100dvh - 2rem)); }
+  dialog { --diameter: min(43dvw, calc(100dvh - 2rem), var(--fit-limit)); }
   .viewer-layout {
     width: min(100dvw, 58rem);
     grid-template-columns: var(--diameter) minmax(0, 1fr) auto;

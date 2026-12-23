@@ -15,14 +15,21 @@ function setZoom(large) {
   viewer.querySelector('.hint').textContent = large
     ? 'Drag or use arrow keys to pan.'
     : `Screen ${visible.indexOf(current) + 1} of ${visible.length}`;
-  board.scrollLeft = (board.scrollWidth - board.clientWidth) / 2;
-  board.scrollTop = (board.scrollHeight - board.clientHeight) / 2;
+  // Start above and slightly right of center so the top readings are in view.
+  board.scrollLeft = (board.scrollWidth - board.clientWidth) * .55;
+  board.scrollTop = (board.scrollHeight - board.clientHeight) / 4;
 }
 function show(shot) {
   current = shot;
-  image.src = shot.querySelector('img').src;
-  image.alt = shot.querySelector('img').alt;
-  viewer.querySelector('.model').textContent = shot.dataset.watch;
+  const thumb = shot.querySelector('img');
+  const width = thumb.getAttribute('width');
+  const height = thumb.getAttribute('height');
+  image.width = Number(width);
+  image.height = Number(height);
+  image.src = shot.href;
+  image.alt = thumb.alt;
+  viewer.style.setProperty('--capture-width', `${width}px`);
+  viewer.querySelector('.model').textContent = `${shot.dataset.watch} · ${width} × ${height} px capture`;
   viewer.querySelector('h2').textContent = shot.dataset.name;
   viewer.querySelector('.meaning').textContent = shot.dataset.reading;
   if (!viewer.open) viewer.showModal();
