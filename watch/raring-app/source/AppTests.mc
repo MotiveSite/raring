@@ -5934,7 +5934,8 @@ function aFirstImportDoesNotWaitForTheRoutineMorningRead(logger as Test.Logger) 
     PersonalAppHost.opening(now);
     PersonalAppHost.resume();
     Test.assertEqual(1, net.calls);
-    Test.assert(Store.get(PersonalReads.CURSOR) != null && PersonalReads.due(now, true) == null);
+    Test.assert(Store.get(PersonalReads.CURSOR) != null && Store.get("ga") == null && PersonalReads.due(now, true));
+    Test.assert(!PersonalForegroundReads.opening(now, null) && net.calls == 1);
     net.reply.invoke(500, null);
     Test.assert(PersonalAppHost.actions.historyRetry() && PersonalAppHost.retryPace.queue.size() == 1);
     return true;
