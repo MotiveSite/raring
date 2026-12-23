@@ -13,6 +13,21 @@ fails=0
 ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 
+# The app and its optional face must target the same watches and API floor.
+python3 - <<'PY' || exit 1
+from xml.etree import ElementTree
+
+
+def targets(package):
+    app = ElementTree.parse(f'watch/raring-{package}/manifest.xml').getroot().find('{*}application')
+    ids = [product.attrib['id'] for product in app.findall('{*}products/{*}product')]
+    assert ids and len(ids) == len(set(ids)), f'Empty or duplicate targets in Raring {package}'
+    return set(ids), app.attrib['minApiLevel']
+
+
+assert targets('app') == targets('face'), 'Raring app and face target different devices or API levels'
+PY
+
 work=$(scripts/scratch-dir.sh raring-test-watch-names)
 trap 'rm -rf "$work"' EXIT
 tree=$work/tree

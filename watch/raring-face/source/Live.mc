@@ -37,7 +37,7 @@ module Live {
         _hrId = new Complications.Id(Complications.COMPLICATION_TYPE_HEART_RATE);
         _font = style.font(i, "hr");
         var base = style.baseline(i);
-        _textY = base - Graphics.getFontAscent(_font);
+        _textY = base - Ui.ascent(_font);
         // col_val's digit ink starts 17 px above the baseline and is 18 px high.
         _inkY = base - 17;
         _dashW = dc.getTextWidthInPixels("-", _font);
@@ -68,7 +68,9 @@ module Live {
         var moveIcon = oldLeft != newLeft;
         var x = Ui.min(oldLeft, newLeft) + (moveIcon ? 0 : _prefixW);
         var end = Ui.max(oldLeft + _prefixW + _textW, newLeft + _prefixW + w);
-        dc.setClip(x, _inkY, end - x, 18);
+        // Scaled glyphs can round outwards by a native pixel at either edge.
+        var pad = Ui.k == 1.0 ? 0 : 1;
+        dc.setClip(x, _inkY - pad, end - x, 18 + 2 * pad);
         dc.setColor(_fg, _bg); dc.clear();
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         if (moveIcon) { dc.drawBitmap(newLeft, _heartTop, _heart); }

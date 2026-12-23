@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the watch-face bitmap font sets. Run in nix develop .#watch.
 
-The face is laid out on 260 px. Each AMOLED screen width has its own set in
+The face is laid out on 260 px. Other supported screen widths get a set in
 resources-round-<width>x<width>/fonts, drawn at the screen's pixels (the
 layout's size times width / 260).
 
@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FACE = ROOT / 'watch/raring-face'
 SOURCES = FACE / 'font-sources'
-AMOLED_WIDTHS = [360, 390, 416, 454, 466]
+SCALED_WIDTHS = [240, 280, 360, 390, 416, 454, 466]
 SCALE = 8
 # A rotated glyph's side bearing can run a pixel past its advance cell.
 LEAD = 2
@@ -113,7 +113,7 @@ def main():
     sets = [(FACE / 'resources/fonts', 1.0, FONTS)]
     # The scaled sets leave out col_tag, which no face code loads.
     used = {n: spec for n, spec in FONTS.items() if n != 'col_tag'}
-    sets += [(FACE / f'resources-round-{w}x{w}/fonts', w / 260, used) for w in AMOLED_WIDTHS]
+    sets += [(FACE / f'resources-round-{w}x{w}/fonts', w / 260, used) for w in SCALED_WIDTHS]
     for dest, k, fonts in sets:
         dest.mkdir(parents=True, exist_ok=True)
         for name, spec in fonts.items():

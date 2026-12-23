@@ -34,6 +34,7 @@ class ScaledDc {
     function setAntiAlias(on) as Void { _dc.setAntiAlias(on); }
     function setColor(foreground, background) as Void { _dc.setColor(foreground, background); }
     function clear() as Void { _dc.clear(); }
+    function setClip(x, y, w, h) as Void { _dc.setClip(_px(x), _px(y), _span(x, w), _span(y, h)); }
     function setPenWidth(w) as Void { _dc.setPenWidth(w == 0 ? 0 : _px(w)); }
 
     private function _px(v) as Number { return Math.round(v * _k).toNumber(); }

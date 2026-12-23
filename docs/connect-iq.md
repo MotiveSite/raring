@@ -13,7 +13,7 @@ Use the same developer key and app ID for an update. Uninstalling the app remove
 
 ## Display differences
 
-Both packages use a 260 px layout scaled to the display. Raring and Raring Face use black on AMOLED. With always-on enabled, Raring Face draws only a dim clock in low power, alternating between two non-overlapping rows each minute. It does not use partial updates on AMOLED. Garmin controls always-on and when the display turns off. On MIP, the face retains its light and dark themes and partial updates. See [Garmin's AMOLED guide](https://developer.garmin.com/connect-iq/connect-iq-faq/how-do-i-make-a-watch-face-for-amoled-products/).
+Both packages use a 260 px layout scaled to the display. Raring and Raring Face use black on AMOLED. With always-on enabled, Raring Face draws only a dim clock in low power, alternating between two non-overlapping rows each minute. It does not use partial updates on AMOLED. Garmin controls always-on and when the display turns off. On MIP, the face retains its light and dark themes and partial updates. Face bitmap fonts are generated at each supported display size; partial updates and their clip rectangles use the same scaled coordinates as full draws. See [Garmin's AMOLED guide](https://developer.garmin.com/connect-iq/connect-iq-faq/how-do-i-make-a-watch-face-for-amoled-products/).
 
 On devices that do not expose the day-specific upcoming sleep schedule or native Sleep Score complication, those inputs are unavailable. Raring still uses the other available readings.
 

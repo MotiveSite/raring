@@ -126,7 +126,7 @@ class RaringFaceView extends WatchUi.WatchFace {
         var started = System.getTimer();
         _partialCount++;
         if (_partialAllowed && _model != null) {
-            var changed = Face.partial(dc, _model);
+            var changed = Face.partial(Screen.canvas(dc), _model);
             if (changed == Live.HR) { observe("hr", _model[:r][:hr]); }
             else if (changed == Live.STRESS) { observe("stressNow", _model[:level]); }
         }
@@ -155,7 +155,7 @@ class RaringFaceView extends WatchUi.WatchFace {
         var canvas = Screen.canvas(dc);
         var m = Face.model(canvas);
         Face.draw(canvas, m, null);
-        if (!_amoled) { Face.preparePartial(dc, m); }
+        if (!_amoled) { Face.preparePartial(canvas, m); }
         _model = m;
         var elapsed = System.getTimer() - started;
         var free = System.getSystemStats().freeMemory;

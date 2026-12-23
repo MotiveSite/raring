@@ -1,0 +1,15 @@
+info face="col_exn" size=32 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=0,0
+common lineHeight=38 base=32 scaleW=1024 scaleH=26 pages=1 packed=0
+page id=0 file="col_exn.png"
+chars count=11
+char id=48 x=1 y=1 width=15 height=24 xoffset=0 yoffset=9 xadvance=15 page=0 chnl=15
+char id=49 x=17 y=1 width=9 height=23 xoffset=0 yoffset=9 xadvance=10 page=0 chnl=15
+char id=50 x=27 y=1 width=15 height=23 xoffset=0 yoffset=9 xadvance=15 page=0 chnl=15
+char id=51 x=43 y=1 width=14 height=24 xoffset=0 yoffset=9 xadvance=14 page=0 chnl=15
+char id=52 x=58 y=1 width=17 height=23 xoffset=0 yoffset=9 xadvance=17 page=0 chnl=15
+char id=53 x=76 y=1 width=15 height=24 xoffset=0 yoffset=9 xadvance=15 page=0 chnl=15
+char id=54 x=92 y=1 width=14 height=24 xoffset=0 yoffset=9 xadvance=14 page=0 chnl=15
+char id=55 x=107 y=1 width=14 height=23 xoffset=0 yoffset=9 xadvance=14 page=0 chnl=15
+char id=56 x=122 y=1 width=14 height=24 xoffset=0 yoffset=9 xadvance=15 page=0 chnl=15
+char id=57 x=137 y=1 width=15 height=24 xoffset=0 yoffset=9 xadvance=15 page=0 chnl=15
+char id=45 x=153 y=1 width=11 height=6 xoffset=0 yoffset=20 xadvance=12 page=0 chnl=15
