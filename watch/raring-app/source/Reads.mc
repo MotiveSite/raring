@@ -30,8 +30,11 @@ module Reads {
         for (var i = 0; i < data.size(); i++) {
             var row = data[i];
             var generic = row instanceof Dictionary ? row["generic"] : null;
-            var v = generic instanceof Dictionary ? Connect.whole(generic["vo2MaxValue"]) : null;
-            if (v == null) { continue; }
+            var raw = generic instanceof Dictionary ? generic["vo2MaxValue"] : null;
+            if (raw instanceof Dictionary) { raw = raw["value"]; }
+            var n = Connect.number(raw);
+            if (n == null || n <= 0) { continue; }
+            var v = (n + 0.5).toNumber();
             var d = Clock.parse(row["calendarDate"]);
             if (out == null || d == null || at == null || d >= at) {
                 out = v;

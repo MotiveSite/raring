@@ -478,7 +478,7 @@ class PersonalMorning extends PersonalReadJob {
     private var _end;
     private var _automatic;
     private var _step = 0;
-    private var _fields = {};
+    private var _fields;
     private var _todayComplete = false;
     hidden var _nights = 0;
 
@@ -509,13 +509,13 @@ class PersonalMorning extends PersonalReadJob {
         if (rows == null) { ended(PersonalReads.INVALID); return; }
         var fields = rows[Store.dayKey(_day)];
         if (fields != null) {
-            if (kind == :sleep) { _fields = fields; }
+            if (_fields == null) { _fields = fields; }
             else { _fields["hv"] = fields["hv"]; }
         }
         _step++;
         // HRV and sleep can arrive independently for today. Yesterday is a catch-up,
         // not a substitute for the night being checked.
-        var empty = _automatic && !_fields.hasKey("sl");
+        var empty = _automatic && (_fields == null || !_fields.hasKey("sl"));
         if (_step == 2 || (empty && _day < _end)) {
             if (_day == _end) { _todayComplete = Connect.hasRecoveryInputs(_fields); }
             save();
@@ -531,7 +531,7 @@ class PersonalMorning extends PersonalReadJob {
     }
 
     private function save() {
-        if (_fields.size() == 0) { return; }
+        if (_fields == null) { return; }
         // Only a sleep window in this reply can supply its resting HR.
         var we = _fields["we"];
         if (we instanceof Number && we > 0) {
@@ -549,7 +549,7 @@ class PersonalMorning extends PersonalReadJob {
         }
         if (change != PersonalReads.UNCHANGED || Store.days().indexOf(_day) < 0) { Store.putDay(_day, dd); }
         if (Connect.hasNight(_fields)) { _nights++; }
-        _fields = {};
+        _fields = null;
     }
 
     function ended(code) {

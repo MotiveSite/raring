@@ -80,7 +80,7 @@ module PersonalReadings {
         if (measured) {
             // A night whose end can't be read is left unread, its sleep need included, rather than misread or zeroed.
             var raw = row["sleepEndTimestampLocal"];
-            be = wake(raw, d);
+            be = Connect.wakeSeconds(raw, d);
             if (raw != null && be == null) {
                 Log.line("SLEEP end unreadable " + Clock.iso(d));
                 return;
@@ -102,9 +102,9 @@ module PersonalReadings {
         var score = field(overall, "value");
         if ((score instanceof Number || score instanceof Long) && score > 0 && score <= 100 &&
                 !"INVALID".equals(field(overall, "qualifierKey"))) { fields["ss"] = score.toNumber(); }
-        // Connect.minutes adds 30 to the rounded Number before dividing.
+        // Round to whole seconds before converting to the nearest minute.
         var seconds = Connect.inRange(Connect.number(row["sleepTimeSeconds"]), 0, 2147483647 - 30);
-        if (seconds != null) { take(fields, "sl", Connect.minutes(seconds.toDouble())); }
+        if (seconds != null && seconds > 0) { fields["sl"] = ((seconds.toDouble() + 0.5).toNumber() + 30) / 60; }
         // Seconds, as given by Garmin, in whole minutes; 0 is a night spent without waking.
         var awake = row["awakeSleepSeconds"];
         if (Connect.inRange(Connect.number(awake), 0, Connect.AWAKE_MOST * 60) != null) { fields["ab"] = (awake.toDouble() / 60.0 + 0.5).toNumber(); }
@@ -142,7 +142,8 @@ module PersonalReadings {
         var v = Connect.number(raw);
         if (v == null) { return null; }
         v = v.toDouble();
-        return v >= 0.5 && v + 0.5 < 2147483648.0d ? Connect.whole(v) : null;
+        var rounded = v + 0.5;
+        return v >= 0.5 && rounded < 2147483648.0d ? rounded.toNumber() : null;
     }
 
     // True when the characters of `c` from `first` up to `last` are all digits.
@@ -164,15 +165,6 @@ module PersonalReadings {
         var leap = m == 2 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
         // Thirty days, plus one for the odd months up to July and the even ones after; February has 28.
         return d <= (m == 2 ? 28 : 30 + ((m + m / 8) & 1)) + (leap ? 1 : 0) ? Clock.civil(y, m, d) : null;
-    }
-
-    // Garmin sends the end as local epoch milliseconds; any other form is not read.
-    function wake(raw, d) {
-        // Float cannot preserve local epoch milliseconds at contemporary dates.
-        if (!(raw instanceof Long || raw instanceof Number || raw instanceof Double) || raw <= 0) { return null; }
-        var ms = raw.toDouble() - d.toDouble() * 86400000.0d;
-        if (!(ms >= -129600000 && ms <= 129600000) || ms != ms.toLong()) { return null; }
-        return Connect.wakeSeconds(raw, d);
     }
 
 }

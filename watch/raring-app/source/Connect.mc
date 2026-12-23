@@ -82,14 +82,6 @@ module Connect {
         }
     }
 
-    // A positive reading as a whole number, else null: Garmin sends nothing,
-    // zero or a placeholder for a night it has no reading for.
-    function whole(v) {
-        if (v instanceof Dictionary) { v = v["value"]; }
-        if (!(v instanceof Number || v instanceof Float || v instanceof Long || v instanceof Double) || v <= 0) { return null; }
-        return (v + 0.5).toNumber();
-    }
-
     // Garmin's need in minutes: what a night's need can be, else unavailable.
     const NEED_LEAST = 60;
     const NEED_MOST = 1440;
@@ -107,22 +99,19 @@ module Connect {
         return n == null ? null : (n + 0.5).toNumber();
     }
 
-    // When sleep ended, as local seconds into the day `d`, or null: the reply gives
-    // local milliseconds since 1970, which the parser makes a Long or a Double.
-    function wakeSeconds(ms, d) {
-        if (number(ms) == null || ms <= 0) { return null; }
-        var rel = ms.toDouble() / 1000.0 - d.toDouble() * Clock.DAY;
-        return rel >= -WAKE_SPAN && rel <= WAKE_SPAN ? rel.toNumber() : null;
+    // Local epoch milliseconds must be whole and close to the dated night.
+    // A Float cannot preserve local epoch milliseconds at contemporary dates.
+    function wakeSeconds(raw, d) {
+        if (!(raw instanceof Number || raw instanceof Long || raw instanceof Double) || raw <= 0) { return null; }
+        var ms = raw.toDouble() - d.toDouble() * 86400000.0d;
+        var span = WAKE_SPAN * 1000;
+        if (!(ms >= -span && ms <= span) || ms != ms.toLong()) { return null; }
+        return (raw.toDouble() / 1000.0 - d.toDouble() * Clock.DAY).toNumber();
     }
 
     // The counter the bedtime's signature holds, moved when stored summaries changed.
     function bump() {
         var c = Store.get("sc");
         Store.put("sc", (c instanceof Number ? c : 0) + 1);
-    }
-
-    function minutes(seconds) {
-        var s = whole(seconds);
-        return s == null ? null : (s + 30) / 60;
     }
 }
