@@ -132,6 +132,13 @@ module Demo {
                 }
             }
         }
+        if (fixture == :waitingForHrv) {
+            today["t"] = 1.5;
+            today["sl"] = 441;
+            today["nd"] = 480;
+            today["ss"] = 81;
+            Store.put("ga", now - 4 * 60);
+        }
         if (fixture == :night) {
             today["rh"] = 52;
             today["hv"] = 68;

@@ -4,7 +4,6 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 module PersonalAppHost {
-    // In the morning, until last night's HRV arrives from Garmin.
     const WAITING = "Waiting for Garmin";
     // While the app is open, a first read that could not start or stopped early tries again this often.
     const AGAIN = 30;
@@ -86,9 +85,8 @@ module PersonalAppHost {
         if (state == :stopped) { return "Sync stopped"; }
         if (state == :unconnected) { return "Connect Garmin"; }
         if (Store.get(PersonalReads.CURSOR) instanceof Dictionary) { return "Reading your nights"; }
-        var tz = Clock.offset(now);
-        if (Connect.hasHrv(Store.day(Clock.day(now, tz))) || Clock.secondOf(now, tz) < Connect.MORNING) { return null; }
-        return WAITING;
+        var dd = Store.day(PersonalReads.today(now));
+        return Connect.hasRecoveryInputs(dd) ? null : WAITING;
     }
 
     function opening(now) {
@@ -108,7 +106,7 @@ module PersonalAppHost {
     function startReads() as Void {
         var now = Nav.now();
         var historyDue = PersonalForegroundReads.historyDue(now);
-        var due = historyDue || PersonalReads.due(now, true) != null ||
+        var due = historyDue || PersonalReads.due(now, true) ||
             (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
         if (!due) { return; }
         if (!flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening))) { continueOpening(); }
@@ -127,18 +125,17 @@ module PersonalAppHost {
 
     function resume() as Void {
         var now = Nav.now();
-        if (PersonalForegroundReads.historyDue(now) && (firstImport() || Clock.secondOf(now, Clock.offset(now)) >= Connect.MORNING)) {
+        if (PersonalForegroundReads.historyDue(now)) {
             actions.resume(now);
         }
     }
 
     function continueOpening() as Void {
         var now = Nav.now();
-        var historyDue = PersonalForegroundReads.historyDue(now);
-        if (Clock.secondOf(now, Clock.offset(now)) < Connect.MORNING && !(historyDue && firstImport())) { return; }
-        if (historyDue) {
+        if (PersonalForegroundReads.historyDue(now)) {
             actions.resume(now);
         } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)) &&
+                Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
                 !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
             PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
         }

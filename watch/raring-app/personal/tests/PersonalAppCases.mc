@@ -162,7 +162,7 @@ module PersonalAppCases {
             Store.put(PersonalReads.IMPORTED, {"end" => day - 1, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
-            Store.putDay(day, {"hv" => 51, "mu" => 1});
+            Store.putDay(day, {"hv" => 51, "sl" => 420, "nd" => 480, "mu" => 1});
             Store.putDay(day - 1, {"rh" => 69, "hv" => 50, "sl" => 420});
             var month = Clock.month(day);
             for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
@@ -186,7 +186,7 @@ module PersonalAppCases {
             Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW - Reads.WEEK);
-            Store.putDay(day, {"rh" => 51, "hv" => 47, "mu" => 1});
+            Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "mu" => 1});
         }
         if (gate(0)) {
             Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
@@ -194,7 +194,7 @@ module PersonalAppCases {
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
             Store.put("gr", NOW - 59);
-            Store.putDay(day, {"rh" => 51, "hv" => 47, "nb" => 470, "mu" => 1, "eu" => 1});
+            Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "nb" => 470, "mu" => 1, "eu" => 1});
         }
         if (gate(1)) {
             require(Connect.backedOff(Nav.now()) && Store.get("gb") == NOW + 1, "no durable 429 backoff at 1799 seconds");
@@ -237,7 +237,7 @@ module PersonalAppCases {
             Store.put("personalMorning", day);
             // The last request was 59 seconds ago.
             Store.put("gr", NOW - 59);
-            Store.putDay(day, {"rh" => 51, "hv" => 47, "nb" => 470, "mu" => 1, "eu" => 1});
+            Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "nb" => 470, "mu" => 1, "eu" => 1});
             var nights = [51, 52, 55, 56, 57];
             for (var i = 0; i < nights.size(); i++) { Store.putDay(day + nights[i] - 59, night(nights[i])); }
         }
@@ -247,9 +247,11 @@ module PersonalAppCases {
         advance(-242 * 60);
         var scenario = PersonalFixture.scenario();
         var turn = Store.get("fixtureTurn");
+        // Opening is permitted even at this early clock. Keep the foreground inside its
+        // request gap so subsequent observations belong to the registered temporal event.
+        Store.put("gr", Nav.now());
         if (turn == null) {
             Store.put("cs", {"at" => PersonalFixture.previousCollection()});
-            Store.put("gr", Nav.now());
             if (!scenario.equals("closed-no-key") && !scenario.equals("closed-reminder")) {
                 Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
                 Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
@@ -258,6 +260,9 @@ module PersonalAppCases {
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
             if (scenario.equals("closed-faults")) {
                 Store.putDay(day - 1, {"rh" => 51});
+            }
+            if (scenario.equals("closed-morning") || scenario.equals("closed-stop-and-settings")) {
+                for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"be" => 7 * 3600}); }
             }
             if (scenario.equals("closed-reminder")) {
                 Store.putDay(day, {"nb" => 480, "nx" => 480, "c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
@@ -295,7 +300,7 @@ module PersonalAppCases {
                 require(prior[keys[i]] == null && row[keys[i]] == null, "failed background read saved a partial night");
             }
             require(Store.get("gh") == null && Store.get(PersonalReads.BEARER) == null, "failed background read left its lease held");
-            require(Store.get("gb") == NOW - 4 * 3600, "failed background read changed the original backoff");
+            require(Store.get("gb") == NOW - 140 * 60, "failed background read changed the original backoff");
         } else if (scenario.equals("closed-faults") || scenario.equals("closed-empty-ring")) {
             // After the service binned the rest of the night: the ring ends at the bin of the last sample and,
             // when the ring began before the pass, this morning's night has its estimate.
@@ -312,8 +317,7 @@ module PersonalAppCases {
             require(!faults || ((!PersonalFixture.fed() || row["rh"] == PersonalFixture.estimate()) && Store.day(day - 1)["rh"] == 51),
                 "service did not estimate this morning's night from the ring it binned, or an uncovered night replaced a stored one");
         } else if (scenario.equals("closed-recommendation")) {
-            // Both reads stopped at today's night, which has only Garmin's recommendation: yesterday wasn't
-            // asked for, today has no HRV, and the morning isn't done.
+            // Sleep need and an empty HRV reply don't complete today's night or trigger a read of yesterday.
             var snap = Snap.get();
             var row = Store.day(day);
             var wanted = PersonalExpected.day(59);

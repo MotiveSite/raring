@@ -50,23 +50,22 @@ CLOSED = {
     'closed-structured': (Turn('representative', 21600, reply='structured', measure=True), Turn('already-complete', 23400)),
     'closed-no-key': (Turn('no-key', 21600, 20),),
     'closed-competition': (Turn('foreground-held', 21600), Turn('gate-expired', 21721, reply='token-403')),
-    # A walk opens 45 minutes of reads at every event, three walks a morning; then every half hour.
+    # A learned 07:00 wake opens the window even with no steps. Motion in its own right does not.
     'closed-morning': (
-        Turn('before-four', 14399, 20), Turn('walk-01', 14400, 20, 'token-403'),
-        Turn('window-01', 14700, 20, 'token-403'), Turn('window-08', 16800, 20, 'token-403'),
-        Turn('window-end', 17100, 20), Turn('walk-02', 17400, 40, 'token-403'),
-        Turn('walk-03', 20100, 60, 'token-403'), Turn('window-last', 22500, 60, 'token-403'),
-        Turn('movement-limit', 22800, 80), Turn('before-half-hour', 24299, 80),
-        Turn('at-half-hour', 24300, 80, 'token-403'), Turn('noon', 43200),
+        Turn('early-sparse', 14400, reply='token-403'), Turn('walking-within-gap', 14700, 80),
+        Turn('before-window', 22499, 160), Turn('window-start', 22500, reply='token-403'),
+        Turn('within-gap', 23399, 240), Turn('next-window-read', 23400, reply='token-403'),
+        Turn('window-end', 30600, reply='token-403'), Turn('after-window', 30601, 320),
+        Turn('before-sparse', 41399, 400), Turn('late-sparse', 41400, reply='token-403'),
     ),
-    'closed-faults': (Turn('throttled', 14400, 20, 'throttle-429'), Turn('backed-off', 16199, 40),
-                      Turn('allocation', 16200, 40, 'allocation'), Turn('oversize', 18000, 60, 'oversize'),
-                      Turn('string-bound', 18900, 80, 'string-bound'),
+    'closed-faults': (Turn('throttled', 20400, 20, 'throttle-429'), Turn('backed-off', 22199, 40),
+                      Turn('allocation', 22200, 40, 'allocation'), Turn('oversize', 23100, 60, 'oversize'),
+                      Turn('string-bound', 24000, 80, 'string-bound'),
                       Turn('resume', FIXTURE.BINNING_CLOCK, 100, 'structured', measure=True), Turn('settled', 27600)),
     'closed-empty-ring': (Turn('first-pass', FIXTURE.BINNING_CLOCK, reply='structured', measure=True), Turn('settled', 27600)),
-    # Without last night's sleep the morning isn't done, so the half-hour read still comes.
+    # A sleep recommendation and HTTP 204 for HRV are not measured inputs.
     'closed-recommendation': (Turn('recommendation', 21600, reply='recommendation', measure=True),
-                              Turn('not-yet', 23399), Turn('still-waiting', 23400, reply='recommendation')),
+                              Turn('not-yet', 22499), Turn('still-waiting', 22500, reply='recommendation')),
     'closed-reminder': (Turn('registered-reminder', 21 * 3600),),
     'closed-stop-and-settings': (
         Turn('get-401', 21600, reply='get-401'), Turn('token-403', 23400, reply='token-403'),
@@ -859,11 +858,16 @@ def launch(runner, root, case, theme, phase):
                 'setting_empty': value == b''}
 
 
-def closed_walk(runner, scratch, prg, server, index, turn):
+def closed_walk(runner, scratch, prg, server, case, index, turn):
     simulator_glance(scratch / 'home', False)
     env = {**os.environ, 'TMPDIR': str(scratch / 'tmp'), 'HOME': str(scratch / 'home'),
            'XDG_CACHE_HOME': str(Path.home() / '.cache')}
-    sim_env = {**env, 'LD_PRELOAD': os.environ['CIQ_FAKETIME'], 'FAKETIME': f'@{FIXTURE.WATCH_TODAY} 08:00:00'}
+    sdk_clock = '08:00:00'
+    if base_case(case) in BINNING:
+        # SensorHistory measures the requested duration back from SDK time, not the fixture clock.
+        seconds = turn.second
+        sdk_clock = f'{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}'
+    sim_env = {**env, 'LD_PRELOAD': os.environ['CIQ_FAKETIME'], 'FAKETIME': f'@{FIXTURE.WATCH_TODAY} {sdk_clock}'}
     if index:
         launcher = scratch / turn.label
         launcher.mkdir(mode=0o700)
@@ -977,9 +981,8 @@ def closed_walk(runner, scratch, prg, server, index, turn):
                 runner.require(len(sizes) == len(bounds) and all(size >= lower for size, lower in zip(sizes, bounds))
                                and int(finish[2]) == 2, 'representative two-night job differs')
             else:
-                # A night that has only Garmin's recommendation has no sleep yet: the read stops there.
                 count = {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
-                         'recommendation': 2}.get(turn.reply, int(bool(turn.reply)))
+                         'recommendation': 3}.get(turn.reply, int(bool(turn.reply)))
                 runner.require(len(rows) == count and int(finish[2]) == 0, 'unexpected temporal replies')
             runner.require(0 <= elapsed < 30000 and monotonic() - started < 30, f'{turn.label}: service exceeded 30 seconds')
             if turn.reply == 'structured':
@@ -1043,7 +1046,7 @@ def launch_closed(runner, root, case, theme, phase):
             super().__init__('morning-recommendation' if turn.reply == 'recommendation' else 'morning', PORT)
             size = (len(morning) if turn.reply == 'structured' else
                     {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
-                     'recommendation': 2}.get(turn.reply, int(bool(turn.reply))))
+                     'recommendation': 3}.get(turn.reply, int(bool(turn.reply))))
             self.expected = morning[:size]
 
         def reply(self, request, position):
@@ -1064,7 +1067,7 @@ def launch_closed(runner, root, case, theme, phase):
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            results = closed_walk(runner, scratch, prg, server, index, turn)
+            results = closed_walk(runner, scratch, prg, server, case, index, turn)
         except key_check.Failure as error:
             raise ValueError(str(error)) from None
         finally:

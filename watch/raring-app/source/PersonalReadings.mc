@@ -9,6 +9,7 @@ module PersonalReadings {
         if (body instanceof String) {
             var need = {"baseline" => true, "actual" => true, "calendarDate" => true};
             body = PersonalJson.read(body, {"calendarDate" => true, "sleepTimeSeconds" => true,
+                "sleepWindowConfirmed" => true, "napTimeSeconds" => true,
                 "awakeSleepSeconds" => true, "sleepEndTimestampLocal" => true,
                 "sleepStartTimestampGMT" => true, "sleepEndTimestampGMT" => true, "sleepNeed" => need, "nextSleepNeed" => need,
                 "sleepScores" => {"overall" => {"value" => true, "qualifierKey" => true}}});
@@ -51,22 +52,30 @@ module PersonalReadings {
         var needB = b["sleepNeed"];
         var nextA = a["nextSleepNeed"];
         var nextB = b["nextSleepNeed"];
-        if (field(needA, "baseline") != field(needB, "baseline") ||
-                field(needA, "calendarDate") != field(needB, "calendarDate") ||
-                field(nextA, "actual") != field(nextB, "actual") ||
-                field(nextA, "calendarDate") != field(nextB, "calendarDate")) { return false; }
+        if (!sameField(needA, needB, "baseline") || !sameField(needA, needB, "calendarDate") ||
+                !sameField(nextA, nextB, "actual") || !sameField(nextA, nextB, "calendarDate")) { return false; }
         if (!measured) { return true; }
+        var main = mainSleep(a);
+        if (main != mainSleep(b)) { return false; }
+        if (!main) { return true; }
         var scoreA = field(a["sleepScores"], "overall");
         var scoreB = field(b["sleepScores"], "overall");
-        return a["sleepTimeSeconds"] == b["sleepTimeSeconds"] && a["awakeSleepSeconds"] == b["awakeSleepSeconds"] &&
-            a["sleepEndTimestampLocal"] == b["sleepEndTimestampLocal"] &&
-            a["sleepStartTimestampGMT"] == b["sleepStartTimestampGMT"] && a["sleepEndTimestampGMT"] == b["sleepEndTimestampGMT"] &&
-            field(needA, "actual") == field(needB, "actual") &&
-            field(scoreA, "value") == field(scoreB, "value") &&
+        return sameField(a, b, "sleepTimeSeconds") && sameField(a, b, "awakeSleepSeconds") &&
+            sameField(a, b, "sleepEndTimestampLocal") && sameField(a, b, "sleepStartTimestampGMT") &&
+            sameField(a, b, "sleepEndTimestampGMT") && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
             ("INVALID".equals(field(scoreA, "qualifierKey")) == "INVALID".equals(field(scoreB, "qualifierKey")));
     }
 
+    function sameField(a, b, key) { return field(a, key) == field(b, key); }
+
+    function mainSleep(row) {
+        if (row["sleepWindowConfirmed"] == false) { return false; }
+        // Garmin's main duration excludes naps. A nap-only entry cannot replace the night.
+        return whole(row["napTimeSeconds"]) == null || whole(row["sleepTimeSeconds"]) != null;
+    }
+
     function mapSleep(fields, row, d, measured) {
+        measured = measured && mainSleep(row);
         var be = null;
         if (measured) {
             // A night whose end can't be read is left unread, its sleep need included, rather than misread or zeroed.

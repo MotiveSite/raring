@@ -304,9 +304,9 @@ def ordinary_wire(walk):
     routes = {
         'history-read': [(f'/sleep-service/sleep/dailySleepSummariesByDate?startDate={today - timedelta(days=59)}'
                           f'&endDate={today - timedelta(days=55)}', 500, b'{}')],
-        # Today first. The opening read is automatic, so it stops at today's night, which has no sleep yet.
+        # Opening checks both of today's inputs before deciding whether to catch up yesterday.
         'sync-read': days(today) + days(yesterday),
-        'opening-read': days(today)[:1],
+        'opening-read': days(today),
     }
     return [(label, *request) for label in walk['ordinary'] for request in routes[label]]
 

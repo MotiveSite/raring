@@ -71,7 +71,7 @@ class KeyWalkCases {
         _arbitrated = true;
         // This walk keeps the weekly and historical-summary requests settled;
         // the real opening job is due only for the two-night morning window.
-        var due = PersonalReads.due(Nav.now(), true) != null;
+        var due = PersonalReads.due(Nav.now(), true);
         _due = due;
         if (due) { System.println("KEYCHECK launch-due"); }
         var deferred = due && flow.deferOpening(method(:continueOpening));
@@ -86,7 +86,7 @@ class KeyWalkCases {
     }
 
     function continueOpening() as Void {
-        KeyCheckAssert.that(_continuations == 0 && PersonalReads.due(Nav.now(), true) != null &&
+        KeyCheckAssert.that(_continuations == 0 && PersonalReads.due(Nav.now(), true) &&
             Store.get("gh") == null && Nav.now() - Store.get("gr") >= Connect.GAP && !Connect.waiting(),
             "only one due and eligible opening continuation in this launch");
         _continuations++;
@@ -326,7 +326,7 @@ class KeyWalkCases {
             advance(KeyWalk.NOW + Connect.BACKOFF + 1);
             flow.tick();
             KeyCheckAssert.that(_continuations == (resumed ? 1 : 0) &&
-                (_due == resumed || PersonalReads.due(Nav.now(), true) != null),
+                (_due == resumed || PersonalReads.due(Nav.now(), true)),
                 "opening resumes once or remains due for normal scheduling");
         }
         checkRecord();

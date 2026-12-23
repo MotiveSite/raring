@@ -436,13 +436,14 @@ module Pages {
 
         var reads = t[:reads];
         var firstY = 90;
-        if (t[:status] != null) {
+        if (reads.size() == 0 && t[:missing] != null) {
+            Draw.text(dc, x, 87, t[:missing], 16, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, x, 110, t[:sleep] == null ? t[:checked] : t[:sleep], 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+            return;
+        }
+        if (t[:status] != null && t[:missing] == null) {
             var lines = Draw.split(t[:status]);
-            // While Garmin hasn't sent last night, a grey line under the status says what speeds it up.
-            var waiting = t[:status].equals(PersonalAppHost.WAITING);
-            var step = waiting ? 20 : 26;
-            for (var i = 0; i < lines.size(); i++) { Draw.text(dc, left + 8, firstY - (waiting ? 4 : 0) + step * i, lines[i], 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT); }
-            if (waiting) { Draw.text(dc, left + 8, 119, "Open Garmin Connect", 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT); }
+            for (var i = 0; i < lines.size(); i++) { Draw.text(dc, x, firstY + 26 * i, lines[i], 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT); }
             return;
         }
         // Right-align both readings against the widest one, then start both
@@ -476,6 +477,7 @@ module Pages {
             Draw.text(dc, valueEnd, y, r[1], readSize, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
             if (r[2] != null) { Draw.text(dc, valueEnd + 8, y, r[2][0], detailSize, mood(r[2][1]), Graphics.TEXT_JUSTIFY_LEFT); }
         }
+        if (reads.size() == 1 && t[:missing] != null) { Draw.text(dc, x, 115, t[:missing], 16, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT); }
     }
 
     // Running VO2 max over six months as bars, resting heart rate and HRV
@@ -631,10 +633,14 @@ module Pages {
     function morning(dc, c, top) {
         Draw.crumb(dc, "Last night");
         var rows = plan(:morning, c);
-        if (rows == null) { return 0; }
         var lines = [];
         var y = 84;
-        for (var i = 0; i < rows.size(); i++) {
+        if (PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
+            lines.add([Plan.missingNight(c[:dd]), null, Draw.ink]);
+            lines.add([Plan.nightChecked(c), null, Draw.grey]);
+            lines.add(["Sync in Garmin Connect", null, Draw.grey]);
+        }
+        for (var i = 0; rows != null && i < rows.size(); i++) {
             var r = rows[i];
             if (r[3] == :recovery) {
                 hero(dc, 130, 104, r[1], 50, Draw.recColour(c[:dd]["rc"]), "Recovery");
@@ -854,7 +860,7 @@ class PageView extends WatchUi.View {
             id = :today;
             WatchUi.requestUpdate();
         } else if (y < Pages.DASHBOARD_RULE_Y) {
-            if (Pages.plan(:morning, c) != null) {
+            if (Pages.plan(:morning, c) != null || PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
                 push(:morning);
             } else if (PersonalAppHost.status(c[:now]) != null) {
                 push(:garmin);

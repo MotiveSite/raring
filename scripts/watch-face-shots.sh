@@ -73,7 +73,7 @@ for theme in dark light; do
   shot ex-above $theme true "$(snap 67 85 50 70 210)" "$n"
   shot calibrating $theme true "$(snap - 68 50 70 210)" "$n"
   # The app is connected and Garmin hasn't sent last night yet.
-  shot waiting $theme true "$(snap - 68 50 70 210 '"w" => true')" "$n" "" "" "2026-10-26 07:20:00"
+  shot waiting $theme true "$(snap - 68 50 70 210 '"w" => true')" "$n" '["hr", "steps", "sleep", "weather"]' "" "2026-10-26 07:20:00"
   shot stale $theme true "$(snap 67 68 50 70 210 '"age" => 1801')" "$n"
   shot recording $theme true "$base" "$(native 72 12 15 6 null)"
   shot long-stress $theme true "$(snap 67 68 50 70 615)" "$n"

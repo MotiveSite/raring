@@ -75,10 +75,9 @@ def requests(mode, *, today=fixture.WATCH_TODAY):
             read_request('hr', n, n) for n in fixture.watch_heart_dates()] + [
             read_request('age', n, n) for n in (LAST, LAST - 30)] + [
             read_request('vo2', first, last) for first, last in months]
-    # Each two-day round visits today first, one short-lived reply at a time. The automatic
-    # reader stops at a night with no sleep yet, which has only Garmin's recommendation.
+    # Check both independent inputs for today. If sleep hasn't arrived, skip yesterday.
     if mode == 'morning-recommendation':
-        return [token, read_request('sleep', LAST, LAST, today=today)]
+        return [token, *[read_request(kind, LAST, LAST, today=today) for kind in ('sleep', 'hrv')]]
     result = [token] + [read_request(kind, i, i, today=today)
                         for i in (LAST, LAST - 1) for kind in ('sleep', 'hrv')]
     if mode == 'opening':
@@ -104,6 +103,8 @@ class PersonalServer(HTTPServer):
         return payload
 
     def reply(self, request, position):
+        if self.mode == 'morning-recommendation' and request.source == 'hrv':
+            return 204, 'application/json', b''
         payload = self.payload(request, position)
         content = 'text/plain' if request.source == 'token' else 'application/json'
         wire = (payload if request.source == 'token' else json.dumps(payload, separators=(',', ':'))).encode()
@@ -239,7 +240,8 @@ def observations(mode, log):
     require(all(0 < size < FOREGROUND_HEAP for size in used), 'foreground heap sample outside limit')
     require(samples[-1].end() < done.start(), 'completion sample must precede done marker')
     replies = list(re.finditer(r'^PERSONAL reply (\w+) (\d+) (-?\d+)$', log, re.M))
-    expected_replies = [(r.source, -402 if mode == 'oversize' and i in (1, 2) else 200)
+    expected_replies = [(r.source, -402 if mode == 'oversize' and i in (1, 2) else
+                         204 if mode == 'morning-recommendation' and r.source == 'hrv' else 200)
                         for i, r in enumerate(requests(mode))]
     require(len(re.findall(r'^PERSONAL reply\b', log, re.M)) == len(replies)
             and [(m[1], int(m[3])) for m in replies] == expected_replies,

@@ -8,21 +8,6 @@ import Toybox.Time;
 // successful night read records gz [local day, seconds into the day].
 (:background)
 module Connect {
-    // Nothing is asked before 04:00. From then a request is made when the
-    // person opens the app (at most once a minute), and at every temporal
-    // event (five minutes) for WINDOW seconds once they have walked MOVED
-    // steps between two events, MOVES windows a morning. Otherwise every half
-    // hour, from 06:00 even without steps, until noon. The morning is done
-    // when last night's HRV is in.
-    const MORNING = 4 * 3600;
-    const OPENED = 60;
-    const MOVING = 240;
-    const MOVED = 20;
-    const MOVES = 3;
-    const WINDOW = 45 * 60;
-    const RETRY = 1800;
-    const FIRST_WAKE = 6 * 3600;
-    const LATEST = 12 * 3600;
     // The gate: no job within GAP seconds of any request, a held gate is
     // taken as gone HOLD seconds after the later of its start and the last
     // request (a job that died), and no job for BACKOFF seconds after a 429.
@@ -78,20 +63,11 @@ module Connect {
         return dd != null && (dd["rh"] != null || dd["hv"] != null || dd["sl"] != null || dd["ss"] != null);
     }
 
-    // Whether a day has its night's HRV: only then is the morning done.
     function hasHrv(dd) { return dd != null && dd["hv"] != null; }
 
-    // True when the last request began this morning, from 04:00; one from
-    // before then counts as none.
-    function askedToday(now) {
-        var last = Store.get("ga");
-        return last instanceof Number && last <= now && last >= now - Clock.secondOf(now, Clock.offset(now)) + MORNING;
-    }
-
-    // How many windows of requests were opened this morning because the person walked.
-    function moves(now) {
-        var n = Store.get("gm");
-        return askedToday(now) && n instanceof Number ? n : 0;
+    // Resting HR improves Recovery when available but isn't a required input.
+    function hasRecoveryInputs(dd) {
+        return hasHrv(dd) && dd["sl"] != null && dd["nd"] != null;
     }
 
     function request(url, params, options, call) {

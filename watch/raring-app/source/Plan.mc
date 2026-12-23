@@ -64,9 +64,13 @@ module Plan {
             if (hrv != null) { out[:reads].add(hrv); }
             if (rhr != null) { out[:reads].add(rhr); }
         }
-        // Waiting for last night's HRV takes Recovery's place even when the night's resting heart rate is in.
         var status = t[:rec] == null ? PersonalAppHost.status(c[:now]) : null;
         out[:status] = out[:reads].size() == 0 || PersonalAppHost.WAITING.equals(status) ? status : null;
+        if (PersonalAppHost.WAITING.equals(status)) {
+            out[:missing] = missingNight(dd);
+            out[:checked] = nightChecked(c);
+            if (out[:reads].size() == 0 && dd != null && dd["sl"] != null) { out[:sleep] = dur(dd["sl"]) + " asleep"; }
+        }
         var w = week(c);
         out[:paused] = t[:sick];
         for (var i = 0; i < w.size(); i++) {
@@ -445,6 +449,20 @@ module Plan {
 
     const USUAL_NIGHTS = 5;
 
+    function missingNight(dd) {
+        var sleep = dd == null || dd["sl"] == null;
+        var hrv = !Connect.hasHrv(dd);
+        if (sleep && hrv) { return "Sleep + HRV due"; }
+        if (sleep) { return "Sleep due"; }
+        if (hrv) { return "HRV due"; }
+        return "Sleep need due";
+    }
+
+    function nightChecked(c) {
+        var last = PersonalReads.lastAttempt(c[:now]);
+        return last == null || PersonalReads.today(last) != c[:d] ? "Not checked today" : "Checked " + Snap.hm(last);
+    }
+
     function usualMedian(values) {
         return values.size() < USUAL_NIGHTS ? null : Stats.median(values).toNumber();
     }
@@ -515,7 +533,9 @@ module Plan {
             return {:bed => Snap.hm(s["bt"]), :rows => rows};
         }
         var status = PersonalAppHost.status(c[:now]);
-        if (status == null) { status = "Learning your nights"; }
+        if (status == null || (PersonalAppHost.WAITING.equals(status) && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF)) {
+            status = "Learning your nights";
+        }
         return {:status => status, :rows => rows};
     }
 

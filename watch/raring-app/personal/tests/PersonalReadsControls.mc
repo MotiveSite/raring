@@ -103,23 +103,29 @@ class PersonalReadsControlRun {
         seed(1);
         Source.stepsFeed = 0;
         var start = Clock.start(_day, 0);
-        if (!check(PersonalReads.due(start + 14399, true) == null && PersonalReads.due(start + 14400, true) == :opened &&
-                PersonalReads.due(start + 21599, false) == null && PersonalReads.due(start + 21600, false) == :slow &&
-                PersonalReads.due(start + 43200, false) == null, "morning schedule boundary")) { return; }
-        Source.stepsFeed = 20;
-        if (!check(PersonalReads.due(start + 14400, false) == :moved, "movement did not advance morning")) { return; }
-        Store.put("ga", start + 14400);
-        Store.put("gs", 0);
-        if (!check(PersonalReads.due(start + 14639, false) == null && PersonalReads.due(start + 14640, false) == :moved,
-                "movement interval")) { return; }
-        Store.put("gm", Connect.MOVES);
-        if (!check(PersonalReads.due(start + 14640, false) == null, "movement turn ceiling")) { return; }
-        Store.putDay(_day, {"rh" => 51});
-        Store.put("personalMorning", _day);
-        if (!check(PersonalReads.due(_now, false) == :slow, "a morning without HRV was treated as done")) { return; }
+        var wake = start + 6 * 3600;
+        for (var i = 1; i <= 3; i++) { Store.put(Store.dayKey(_day - i), {"be" => 6 * 3600}); }
+        Store.put("ga", wake - 3600);
+        if (!check(PersonalReads.due(start + 900, true) &&
+                !PersonalReads.due(wake - 2701, false) && PersonalReads.due(wake - 2700, false),
+                "early open and learned wake window")) { return; }
+        Store.put("ga", wake + 3600);
+        if (!check(PersonalReads.due(wake + 5400, false) && !PersonalReads.due(wake + 5401, false) &&
+                !PersonalReads.due(wake + 14399, false) && PersonalReads.due(wake + 14400, false),
+                "wake window end and late fallback")) { return; }
+        Store.put(Store.dayKey(_day - 1), {"be" => 14 * 3600});
+        Store.drop("gk");
+        Store.put("ga", wake - 1800);
+        if (!check(!PersonalReads.due(wake, false) && PersonalReads.due(wake + 9000, false),
+                "irregular wake falls back to sparse reads")) { return; }
         Store.putDay(_day, {"rh" => 51, "hv" => 51});
-        if (!check(PersonalReads.due(_now, false) == null, "complete morning polled")) { return; }
+        Store.put("personalMorning", _day);
+        Store.drop("ga");
+        if (!check(PersonalReads.due(_now, false), "HRV alone was treated as complete")) { return; }
+        Store.putDay(_day, {"rh" => 51, "hv" => 51, "sl" => 400, "nd" => 480});
+        if (!check(!PersonalReads.due(_now, false), "complete morning polled")) { return; }
         Store.drop("personalMorning");
+        for (var i = 1; i <= 3; i++) { Store.drop(Store.dayKey(_day - i)); }
 
         if (!check(begin() && _net.count == 1, "first job refused")) { return; }
         var expired = _net.reply;

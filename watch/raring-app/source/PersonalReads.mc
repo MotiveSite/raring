@@ -59,27 +59,72 @@ module PersonalReads {
 
     function today(now) { return Clock.day(now, Clock.offset(now)); }
 
-    function due(now, opened) {
-        if (record() == null || stopped()) { return null; }
-        var sec = Clock.secondOf(now, Clock.offset(now));
-        var d = today(now);
-        if (sec < Connect.MORNING || (Store.get("personalMorning") == d && Connect.hasHrv(Store.readDay(Store.dayKey(d))))) { return null; }
-        var asked = Connect.askedToday(now);
-        var since = asked ? now - Store.get("ga") : now;
-        if (opened) { return since >= Connect.OPENED ? :opened : null; }
-        if (sec >= Connect.LATEST) { return null; }
-        // A walk is MOVED steps since the last event, or today's first MOVED steps before any request
-        // other than an open: an open leaves no baseline, so what the events see doesn't change.
-        var steps = Source.steps();
-        var base = asked ? Store.get("gs") : null;
-        var moved = steps != null && steps - (base == null ? 0 : base) >= Connect.MOVED;
-        if (!moved && base != null && steps != null) { Store.put("gs", steps); }
-        if (!Connect.hasHrv(Store.day(d)) && since >= Connect.MOVING) {
-            var w = Store.get("gv");
-            if (asked && w instanceof Number && now - w < Connect.WINDOW) { return :window; }
-            if (moved && Connect.moves(now) < Connect.MOVES) { return :moved; }
+    const OPEN_GAP = 5 * 60;
+    const WINDOW_GAP = 15 * 60;
+    const SPARSE_GAP = 3 * 3600;
+    const RECHECK_GAP = 2 * 3600;
+    const WAKE_LEAD = 45 * 60;
+    const WAKE_TAIL = 90 * 60;
+
+    function lastAttempt(now) {
+        var last = Store.get("ga");
+        return last instanceof Number && last <= now ? last : null;
+    }
+
+    // Bring times near the latest wake together even if they straddle midnight.
+    function clockDelta(sec, wake) {
+        return (sec - wake + Clock.DAY + Clock.DAY / 2) % Clock.DAY - Clock.DAY / 2;
+    }
+
+    function usualWake(d) {
+        var cached = Store.get("gk");
+        if (cached instanceof Array && cached[0] == d) { return cached[1]; }
+        var wakes = [];
+        var first = null;
+        var lo = 0;
+        var hi = 0;
+        for (var i = 1; i <= 7; i++) {
+            var wake = Bed.wakeOf(Store.readDay(Store.dayKey(d - i)));
+            if (wake == null) { continue; }
+            if (first == null) { first = wake; }
+            var delta = clockDelta(wake, first);
+            if (delta < lo) { lo = delta; }
+            if (delta > hi) { hi = delta; }
+            wakes.add(delta);
         }
-        return sec >= Connect.FIRST_WAKE && since >= Connect.RETRY ? :slow : null;
+        var usual = null;
+        if (wakes.size() >= 3) {
+            if (hi - lo <= WAKE_TAIL) { usual = (first + Stats.median(wakes).toNumber() + Clock.DAY) % Clock.DAY; }
+        } else {
+            var schedule = Source.schedule();
+            if (schedule != null && schedule[1] != null) { usual = Clock.secondOf(schedule[1], Clock.offset(schedule[1])); }
+        }
+        Store.put("gk", [d, usual]);
+        return usual;
+    }
+
+    function completedAt(d) {
+        var at = Store.get("gq");
+        return at instanceof Number && today(at.abs()) == d ? at : null;
+    }
+
+    function due(now, opened) {
+        if (record() == null || stopped() || Connect.backedOff(now)) { return false; }
+        var last = lastAttempt(now);
+        var since = last == null ? SPARSE_GAP : now - last;
+        var d = today(now);
+        if (Store.get("personalMorning") == d && Connect.hasRecoveryInputs(Store.readDay(Store.dayKey(d)))) {
+            // Revisit a finished night once automatically; Garmin may extend it after another sleep.
+            var check = completedAt(d);
+            return check != null && (opened || check > 0) && since >= RECHECK_GAP && now - check.abs() >= RECHECK_GAP;
+        }
+        if (opened) { return since >= OPEN_GAP; }
+        if (since >= SPARSE_GAP) { return true; }
+        if (since < WINDOW_GAP) { return false; }
+        var wake = usualWake(d);
+        if (wake == null) { return false; }
+        var delta = clockDelta(Clock.secondOf(now, Clock.offset(now)), wake);
+        return delta >= -WAKE_LEAD && delta <= WAKE_TAIL;
     }
 
     function morning(now, done, opened, own) {
@@ -90,19 +135,7 @@ module PersonalReads {
     }
 
     function admitMorning(now, opened) {
-        var why = due(now, opened);
-        if (why == null) { return null; }
-        var r = ready(now, false);
-        if (r == null) { return null; }
-        var first = !Connect.askedToday(now);
-        Store.put("gm", Connect.moves(now) + (why == :moved ? 1 : 0));
-        if (why == :moved) { Store.put("gv", now); }
-        Store.put("ga", now);
-        // An open doesn't use up a walk: the next event still counts the steps since the last one.
-        // A missing step reading keeps today's baseline, or leaves none to count from zero.
-        var steps = Source.steps();
-        if (why != :opened && steps != null) { Store.put("gs", steps); } else if (first) { Store.drop("gs"); }
-        return r;
+        return due(now, opened) ? ready(now, false) : null;
     }
 
     const UNCHANGED = 0;
@@ -113,6 +146,14 @@ module PersonalReads {
     function merge(dd, fields) {
         var keys = fields.keys();
         var change = UNCHANGED;
+        // An estimate belongs to a particular main sleep window, not just its date.
+        var previousStart = dd["ws"];
+        var start = fields["ws"];
+        if (dd["rh"] != null && previousStart instanceof Number && previousStart > 0 && start instanceof Number && start > 0 &&
+                (previousStart != start || dd["we"] != fields["we"])) {
+            dd.remove("rh");
+            change = RECOVERY_CHANGED;
+        }
         for (var i = 0; i < keys.size(); i++) {
             var k = keys[i];
             if (dd[k] == fields[k]) { continue; }
@@ -436,10 +477,9 @@ class PersonalMorning extends PersonalReadJob {
     private var _day;
     private var _end;
     private var _automatic;
-    private var _background;
     private var _step = 0;
     private var _fields = {};
-    private var _todaySummary = false;
+    private var _todayComplete = false;
     hidden var _nights = 0;
 
     function initialize(now, r, done, own, automatic, background) {
@@ -449,14 +489,14 @@ class PersonalMorning extends PersonalReadJob {
         _end = PersonalReads.today(now);
         _day = _end;
         _automatic = automatic;
-        _background = background;
     }
 
-    function allowed() {
-        var now = Connect.stamp();
-        var sec = Clock.secondOf(now, Clock.offset(now));
-        return !_automatic || (PersonalReads.today(now) == _end && sec >= Connect.MORNING && (!_background || sec < Connect.LATEST));
+    function start(key) {
+        Store.put("ga", _now);
+        PersonalReadJob.start(key);
     }
+
+    function allowed() { return !_automatic || PersonalReads.today(Connect.stamp()) == _end; }
 
     function next() {
         if (_step == 0) { sleep(_day, _day); }
@@ -469,16 +509,15 @@ class PersonalMorning extends PersonalReadJob {
         if (rows == null) { ended(PersonalReads.INVALID); return; }
         var fields = rows[Store.dayKey(_day)];
         if (fields != null) {
-            if (_day == _end && kind == :sleep) {
-                _todaySummary = fields.hasKey("nb") || fields.hasKey("nx") || fields.hasKey("be") || fields.hasKey("ab");
-            }
-            var keys = fields.keys();
-            for (var i = 0; i < keys.size(); i++) { _fields[keys[i]] = fields[keys[i]]; }
+            if (kind == :sleep) { _fields = fields; }
+            else { _fields["hv"] = fields["hv"]; }
         }
         _step++;
-        // An automatic read stops at a night without sleep: until it is in, there is nothing more to ask for.
+        // HRV and sleep can arrive independently for today. Yesterday is a catch-up,
+        // not a substitute for the night being checked.
         var empty = _automatic && !_fields.hasKey("sl");
-        if (_step == 2 || empty) {
+        if (_step == 2 || (empty && _day < _end)) {
+            if (_day == _end) { _todayComplete = Connect.hasRecoveryInputs(_fields); }
             save();
             if (empty || _day < _end) {
                 Connect.heard();
@@ -493,9 +532,12 @@ class PersonalMorning extends PersonalReadJob {
 
     private function save() {
         if (_fields.size() == 0) { return; }
-        // Only this morning's window counts: a stored one may be older than a reply that had none.
-        var rh = Overnight.fromRing(_fields["ws"], _fields["we"]);
-        if (rh != null) { _fields["rh"] = rh; }
+        // Only a sleep window in this reply can supply its resting HR.
+        var we = _fields["we"];
+        if (we instanceof Number && we > 0) {
+            var rh = Overnight.fromRing(_fields["ws"], we);
+            if (rh != null) { _fields["rh"] = rh; }
+        }
         var dd = Store.dayOrNew(_day);
         var change = PersonalReads.merge(dd, _fields);
         if (change != PersonalReads.UNCHANGED) {
@@ -522,9 +564,14 @@ class PersonalMorning extends PersonalReadJob {
                 }
                 Connect.bump();
                 Store.drop("personalSettle");
-                Snap.refresh(_now, _background);
+                Snap.refresh(_now, _text);
             }
-            if (code == 200 && _todaySummary && Connect.hasHrv(Store.day(_end))) { Store.put("personalMorning", _end); }
+            if (_todayComplete) {
+                var check = PersonalReads.completedAt(_end);
+                if (check == null) { Store.put("gq", _now); }
+                else if (_now - check.abs() >= PersonalReads.RECHECK_GAP) { Store.put("gq", -_now); }
+                Store.put("personalMorning", _end);
+            }
         }
         morningDone(code);
     }
@@ -552,7 +599,7 @@ class PersonalOpening extends PersonalMorning {
     function initialize(now, r, done) { PersonalMorning.initialize(now, r, done, false, true, false); }
 
     function morningDone(code) {
-        if (code == 200 && current() && PersonalForegroundReads.ageDue(_now)) {
+        if (code == 200 && current() && Clock.secondOf(_now, Clock.offset(_now)) >= Bed.CUTOFF && PersonalForegroundReads.ageDue(_now)) {
             _readingAge = true;
             PersonalForegroundReads.age(self, PersonalReads.today(_now));
         } else { PersonalMorning.morningDone(code); }

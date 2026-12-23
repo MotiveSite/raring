@@ -9,7 +9,7 @@ import Toybox.Time;
 // The face finds the app's protected complications by label and reads each as
 // "1|<time>|" and its fields joined by "|", "—" for a value the app does not
 // have, so a missing number is never a zero. Id 0 keeps Recovery, its band and
-// "W" while a connected app waits for last night's HRV; id 1 keeps Exertion,
+// "W" while a connected app waits for the required night inputs; id 1 keeps Exertion,
 // the aim's edges and its provisional flag. The X: and
 // R: extensions in unused v1 fields let either carry the whole summary.
 // Id 2 is the sleep placeholder.
@@ -43,7 +43,7 @@ module Snap {
             "e" => e == null ? null : e.toNumber(),
             "lo" => tg == null ? null : tg[0], "hi" => tg == null ? null : tg[1], "pv" => tg == null ? null : tg[2],
             "r" => rec, "z" => left, "rv" => owed, "sk" => ill,
-            "w" => PersonalReads.record() != null && !PersonalReads.stopped() && !Connect.hasHrv(dd)};
+            "w" => PersonalReads.record() != null && !PersonalReads.stopped() && !Connect.hasRecoveryInputs(dd)};
         bedtime(s, now, tz, skipBed);
         Store.put("sn", s);
         publish(s);

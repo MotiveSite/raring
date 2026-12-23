@@ -142,7 +142,7 @@ def mode_expected(mode, index):
     """What a check mode leaves stored for a night."""
     today = WATCH_DAYS - 1
     if mode == 'morning-recommendation':
-        # The automatic reader stops at today's night, which has only Garmin's recommendation:
+        # The automatic reader checks today's recommendation and empty HRV, not yesterday:
         # today gets no HRV, and yesterday keeps only the estimate the watch gave it.
         if index == today:
             return {k: v for k, v in comparison_expected(index, recommendation=True).items() if k != 'hv'}
@@ -511,7 +511,7 @@ def monkey_literal(value):
 # the SDK still delivers a reply. It holds a ballast across a probe of the same
 # request (the loopback server answers "probe=1" with the same body and doesn't
 # advance its sequence) and grows the ballast by one step per probe until the
-# SDK stops delivering with 200 or the service is within 512 B of its heap.
+# SDK stops delivering a successful reply or the service is within 512 B of its heap.
 # - A bisection from 4,096 B was tried first. A refused probe leaves the heap
 #   different for the next one, so it disagreed with the ascending run (16
 #   steps refused in the bisection, delivered in the scan). The ascending run
@@ -548,17 +548,19 @@ module PersonalSpare {
             _probe = null;
             _authorization = null;
             _source = null;
-        } else if (code == 200) { passed++; }
+        }
         var saved = Storage.getValue("spareRequest");
         var address = saved[0];
         var source = saved[2];
+        var delivered = code == 200 || (code == 204 && source.equals("hrv"));
+        if (!first && delivered) { passed++; }
         var options = {
             :method => source.equals("token") ? Communications.HTTP_REQUEST_METHOD_POST : Communications.HTTP_REQUEST_METHOD_GET,
             :headers => {"Authorization" => saved[1]},
             :responseType => source.equals("hrv") ? Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON :
                 Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN};
         var next = passed + 1;
-        if ((!first && code != 200) || next > (System.getSystemStats().freeMemory - 512) / 64) {
+        if ((!first && !delivered) || next > (System.getSystemStats().freeMemory - 512) / 64) {
             active = false;
             Storage.deleteValue("spareRequest");
             System.println("SERVICE spare " + source + " " + passed * 64);

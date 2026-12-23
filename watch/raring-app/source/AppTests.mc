@@ -1170,16 +1170,17 @@ function appDashboardTellsOfTheGarminAccountOnlyWithoutRecoveryOrReadings(logger
 }
 
 (:test)
-function appMorningWaitsForLastNightsHrvAndTellsTheFace(logger as Test.Logger) as Boolean {
+function appMorningWaitsForRequiredNightInputsAndTellsTheFace(logger as Test.Logger) as Boolean {
     fresh();
     var d = Clock.day(T0, TZ);
     var morning = local(d, 7, 0);
     Store.putDay(d, {});
+    Store.putDay(d - 1, {"rc" => 82, "hv" => 62, "sl" => 420, "nd" => 480});
     // Not connected: nothing to wait for.
     Test.assert(!Snap.refresh(morning, false)["w"]);
     connected(morning);
-    // Before 04:00 the night isn't over; from then, until its HRV, Raring is waiting.
-    Test.assert(Plan.dashboard(Plan.ctx(local(d, 3, 59), TZ))[:status] == null);
+    // Early wakes can see what is missing without a time-of-day gate.
+    Test.assert(Plan.dashboard(Plan.ctx(local(d, 3, 59), TZ))[:missing].equals("Sleep + HRV due"));
     Test.assertEqual(PersonalAppHost.WAITING, Plan.dashboard(Plan.ctx(morning, TZ))[:status]);
     var snap = Snap.refresh(morning, false);
     Test.assert(snap["w"] == true && snap["r"] == null);
@@ -1191,6 +1192,9 @@ function appMorningWaitsForLastNightsHrvAndTellsTheFace(logger as Test.Logger) a
     Test.assert(plan[:reads].size() == 1 && PersonalAppHost.WAITING.equals(plan[:status]));
     Test.assert(Snap.refresh(morning, false)["w"] == true);
     Store.putDay(d, {"sl" => 420, "hv" => 48});
+    Test.assert(Plan.dashboard(Plan.ctx(morning, TZ))[:missing].equals("Sleep need due"));
+    Test.assert(Snap.refresh(morning, false)["w"] == true);
+    Store.putDay(d, {"sl" => 420, "hv" => 48, "nd" => 480});
     Test.assert(PersonalAppHost.status(morning) == null);
     snap = Snap.refresh(morning, false);
     value = Snap.recoveryValue(snap);
@@ -3012,6 +3016,9 @@ class PersonalTestReads {
     // With a window: the night's sleep, in seconds, and its end as Garmin would send it.
     var slept = null;
     var end = null;
+    var sleepNeed = null;
+    var confirmed = null;
+    var nap = null;
     // The code Garmin answers for today's and yesterday's HRV, with no body: 204 for a date with none.
     var hrvCode = null;
     var hrvBefore = null;
@@ -3064,6 +3071,9 @@ class PersonalTestReads {
                 var row = {"calendarDate" => date, "sleepEndTimestampLocal" => (Clock.parse(date).toLong() * 86400 + 24447) * 1000l,
                     "sleepStartTimestampGMT" => window[0] * 1000l, "sleepEndTimestampGMT" => window[1] * 1000l};
                 if (slept != null) { row["sleepTimeSeconds"] = slept; }
+                if (sleepNeed != null) { row["sleepNeed"] = {"actual" => sleepNeed}; }
+                if (confirmed != null) { row["sleepWindowConfirmed"] = confirmed; }
+                if (nap != null) { row["napTimeSeconds"] = nap; }
                 if (end != null) { row["sleepEndTimestampLocal"] = end; }
                 return [200, [row]];
             }
@@ -3710,13 +3720,11 @@ function syncNowCatchesUpOnePassATickThenAsksForTheLastTwoNights(logger as Test.
 }
 
 (:test)
-function syncNowWaitsForTheOpeningCatchUpAndLeavesTheMorningAlone(logger as Test.Logger) as Boolean {
+function syncNowWaitsForTheOpeningCatchUpAndCountsAsAnAttempt(logger as Test.Logger) as Boolean {
     var server = syncDay(false);
     var now = Nav.clock;
     var d = Clock.day(now, Clock.offset(now));
     Store.put("ga", now - 7200);
-    Store.put("gs", 123);
-    Store.put("gm", 3);
     // The opening catch-up is running when Sync now is pressed.
     Nav.catchUp();
     var timer = Nav.boot;
@@ -3724,7 +3732,7 @@ function syncNowWaitsForTheOpeningCatchUpAndLeavesTheMorningAlone(logger as Test
     Test.assert(Menu.sync(now, null) == :syncing && Nav.boot == timer && Nav.after != null);
     catchUpTicks();
     Test.assert(Connect.transport.calls.size() == 5);
-    Test.assert(Store.get("ga") == now - 7200 && Store.get("gs") == 123 && Store.get("gm") == 3);
+    Test.assert(Store.get("ga") == now && !PersonalReads.due(now, true));
     Test.assert(!Connect.hasNight(Store.day(d)) && Store.day(d - 1)["hv"] != null);
     Test.assert(Store.get("gz")[0] == d);
     Source.feed = null;
@@ -3817,94 +3825,96 @@ function syncNowSaysAskGarminNowUntilAnAnswerFromToday(logger as Test.Logger) as
 }
 
 (:test)
-function aMorningWithSleepButNoHrvIsNotDoneAndReadsEveryFiveMinutesAfterAWalk(logger as Test.Logger) as Boolean {
+function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) as Boolean {
     var server = syncDay(true);
     var net = Connect.transport;
     var now = Nav.clock;
     var d = PersonalReads.today(now);
-    server.window = [NIGHT, NIGHT + 28800];
+    for (var i = 1; i <= 14; i++) { Store.putDay(d - i, {"be" => 7 * 3600, "hv" => 46, "sl" => 420, "nd" => 480}); }
+    Store.put("ga", now - PersonalReads.WINDOW_GAP);
+    server.window = [now - 28860, now - 60];
     server.slept = 25290;
+    server.sleepNeed = 480;
     server.hrvCode = 204;
     Source.stepsFeed = 0;
-    // Today's sleep, its HRV (none yet), then yesterday, which has no sleep.
-    Test.assertEqual(:slow, PersonalReads.due(now, false));
+    Test.assert(PersonalReads.due(now, false));
     Test.assert(PersonalReads.morning(now, null, false, true));
     Test.assert(net.count("SleepSummariesByDate") == 2 && net.count("hrv-service") == 1);
-    Test.assert(net.count("startDate=" + Clock.iso(d) + "&endDate=" + Clock.iso(d)) == 1);
-    Test.assert(Store.day(d)["sl"] == 422 && Store.day(d)["hv"] == null && Store.get("gz")[0] == d);
-    Test.assert(Store.get("personalMorning") == null);
-    // A walk opens a window: a read at every five-minute event for 45 minutes.
-    Source.stepsFeed = 20;
-    var t = now + 300;
-    gateAt(t);
-    Test.assertEqual(:moved, PersonalReads.due(t, false));
-    Test.assert(PersonalReads.morning(t, null, false, true));
-    Test.assert(Store.get("gv") == t && Store.get("gm") == 1);
-    for (var k = 1; k < 9; k++) {
-        gateAt(t + 300 * k);
-        Test.assertEqual(:window, PersonalReads.due(t + 300 * k, false));
-        Test.assert(PersonalReads.morning(t + 300 * k, null, false, true));
-    }
-    gateAt(t + 2700);
-    Test.assert(PersonalReads.due(t + 2700, false) == null && net.count("hrv-service") == 10);
-    // Another walk opens another, up to three a morning.
-    Source.stepsFeed = 40;
-    Test.assertEqual(:moved, PersonalReads.due(t + 2700, false));
-    Store.put("gm", Connect.MOVES);
-    Test.assert(PersonalReads.due(t + 2700, false) == null);
-    Store.put("gm", 1);
-    // Once the HRV is in, the morning is done and nothing more is asked.
+    var dd = Store.day(d);
+    Test.assert(dd["sl"] == 422 && dd["hv"] == null && dd["rc"] == null && Store.get("personalMorning") == null);
+    var ctx = Plan.ctx(now, Clock.offset(now));
+    var plan = Plan.dashboard(ctx);
+    Test.assert(plan[:missing].equals("HRV due") && plan[:checked].equals("Checked 7:00") && plan[:sleep] != null);
+    Test.assert(!PersonalReads.due(now + 899, false));
+    gateAt(now + 900);
     server.hrvCode = null;
-    Test.assert(PersonalReads.morning(t + 2700, null, false, true));
-    Test.assert(Store.day(d)["hv"] == 46 && Store.get("personalMorning") == d);
-    gateAt(t + 3000);
-    Source.stepsFeed = 80;
-    Test.assert(PersonalReads.due(t + 3000, false) == null && PersonalReads.due(t + 3000, true) == null);
+    Test.assert(PersonalReads.morning(now + 900, null, false, true));
+    dd = Store.day(d);
+    Test.assert(dd["hv"] == 46 && dd["rc"] instanceof Number && Store.get("personalMorning") == d);
+    Test.assert(!PersonalReads.due(now + 1200, false) && !PersonalReads.due(now + 1200, true));
     Source.stepsFeed = null;
     Source.feed = null;
     return true;
 }
 
 (:test)
-function anOpenDoesNotUseUpTheWalkTheNextEventWouldHaveSeen(logger as Test.Logger) as Boolean {
-    syncDay(true);
-    var now = Nav.clock;
-    Source.stepsFeed = 20;
-    Test.assertEqual(:opened, PersonalReads.due(now, true));
-    Test.assert(PersonalReads.morning(now, null, true, true));
-    gateAt(now + 240);
-    Test.assertEqual(:moved, PersonalReads.due(now + 240, false));
-    Test.assert(PersonalReads.morning(now + 240, null, false, true));
-    // Inside the walk's window an open reads too, and the window goes on after it.
-    gateAt(now + 300);
-    Test.assert(PersonalReads.morning(now + 300, null, true, true));
-    gateAt(now + 540);
-    Test.assertEqual(:window, PersonalReads.due(now + 540, false));
-    Source.stepsFeed = null;
-    Source.feed = null;
-    return true;
-}
-
-(:test)
-function anOpenBeforeTheWalkIsDoneLeavesTheEventsCountingTodaysSteps(logger as Test.Logger) as Boolean {
-    syncDay(true);
-    // 04:01, before the half-hourly reads, so only the walk can make an event read.
-    var now = local(PersonalReads.today(T0), 4, 1);
+function anEarlyOpenCanReadHrvWithoutSleepOrAWalk(logger as Test.Logger) as Boolean {
+    var server = syncDay(true);
+    var d = PersonalReads.today(Nav.now());
+    var now = local(d, 2, 30);
     gateAt(now);
-    Source.stepsFeed = 19;
+    Source.stepsFeed = 0;
+    server.window = [NIGHT, NIGHT + 28800];
+    server.slept = 25290;
+    server.confirmed = false;
+    Test.assert(PersonalReads.due(now, true));
     Test.assert(PersonalReads.morning(now, null, true, true));
-    Test.assert(PersonalReads.due(now + 240, false) == null);
-    Source.stepsFeed = 20;
-    Test.assertEqual(:moved, PersonalReads.due(now + 540, false));
-    // Once an event has read, a walk is counted from that event's steps.
-    gateAt(now + 540);
-    Test.assert(PersonalReads.morning(now + 540, null, false, true));
-    Store.put("gv", now - Connect.WINDOW);
-    Source.stepsFeed = 39;
-    Test.assert(PersonalReads.due(now + 840, false) == null);
-    Source.stepsFeed = 59;
-    Test.assertEqual(:moved, PersonalReads.due(now + 1140, false));
+    var dd = Store.day(d);
+    Test.assert(dd["hv"] == 46 && dd["sl"] == null && dd["rc"] == null);
+    Test.assert(Snap.get()["w"] == true && Snap.get()["r"] == null);
+    Test.assert(!PersonalReads.due(now + 299, true) && PersonalReads.due(now + 300, true));
     Source.stepsFeed = null;
+    Source.feed = null;
+    return true;
+}
+
+(:test)
+function napDoesNotReplaceTheMainSleepAndReturnToSleepReconciles(logger as Test.Logger) as Boolean {
+    var server = syncDay(true);
+    var t = Nav.now();
+    var d = PersonalReads.today(t);
+    for (var i = 1; i <= 14; i++) { Store.putDay(d - i, {"hv" => 46, "sl" => 450, "nd" => 480}); }
+    var start = t - 28860;
+    var firstEnd = t - 60;
+    server.window = [start, firstEnd];
+    server.slept = 21600;
+    server.sleepNeed = 480;
+    server.confirmed = true;
+    Test.assert(PersonalReads.morning(t, null, true, true));
+    var dd = Store.day(d);
+    var firstScore = dd["rc"];
+    Test.assert(firstScore instanceof Number && dd["sl"] == 360 && dd["we"] == firstEnd);
+    dd["rh"] = 51;
+    Store.putDay(d, dd);
+
+    // A nap-only reply has none of the main night's measurements.
+    gateAt(t + 3600);
+    server.window = [t + 1800, t + 3600];
+    server.slept = 0;
+    server.nap = 3600;
+    Test.assert(PersonalForegroundReads.sync(t + 3600, null, false, true));
+    dd = Store.day(d);
+    Test.assert(dd["sl"] == 360 && dd["we"] == firstEnd && dd["rh"] == 51 && dd["rc"] == firstScore);
+
+    // Garmin later extends the confirmed main sleep; the old window's RHR is retired.
+    gateAt(t + 10800);
+    server.window = [start, firstEnd + 3600];
+    server.slept = 27000;
+    Test.assert(PersonalReads.due(t + 10800, false));
+    Test.assert(PersonalReads.morning(t + 10800, null, false, true));
+    dd = Store.day(d);
+    Test.assert(dd["sl"] == 450 && dd["we"] == firstEnd + 3600 && dd["rh"] == null && dd["rc"] > firstScore);
+    Test.assert(!PersonalReads.due(t + 21600, false) && PersonalReads.due(t + 21600, true));
     Source.feed = null;
     return true;
 }
@@ -3919,6 +3929,7 @@ function aYesterdayWithoutHrvIsNoDataAndTodaysNightStillCompletesTheMorning(logg
     server.window = [NIGHT, NIGHT + 28800];
     server.slept = 25290;
     server.hrvBefore = 204;
+    server.sleepNeed = 480;
     Test.assert(PersonalForegroundReads.sync(now, null, false, true));
     Test.assert(net.count("hrv-service") == 2 && Store.get("gz")[0] == d && Store.get("personalMorning") == d);
     Test.assert(Store.day(d)["hv"] == 46 && Store.day(d)["sl"] == 422);

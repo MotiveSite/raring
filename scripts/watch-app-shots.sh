@@ -407,6 +407,8 @@ shot overview 07:20 "" dashboard
 shot overviewAhead 07:20 "" ahead
 shot overviewNoRecovery 07:20 "" trained
 shot overviewWaiting 08:20 "" trained '"connected" => true'
+shot overviewWaitingForHrv 06:10 "" waitingForHrv '"connected" => true'
+shot lastNightWaitingForHrv 06:10 morning waitingForHrv '"connected" => true'
 shot overviewEmpty 07:20 "" empty
 shot overviewFresh 17:20 "" fresh
 shot todayFresh 17:20 today fresh
