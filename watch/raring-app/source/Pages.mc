@@ -710,7 +710,7 @@ class PageView extends WatchUi.View {
     function onShow() {
         if (!pushed) { Nav.catchUp(); }
         // A demo shot of the menu: the dashboard, then the menu over it, once.
-        if (DEMO != null && DEMO["menu"] == true && !_asked) {
+        if (DEMO != null && DEMO["menu"] == true && !pushed && !_asked) {
             _asked = true;
             Menu.open();
             System.println("Raring demo draw light=" + Draw.light + " page=menu");

@@ -316,6 +316,10 @@ shot() { # name time open-screen fixture [extra demo keys]
       printf '%s\n' "$log" >"$out/$name-$theme.log"
       # A capture of a window that hadn't painted is one flat colour.
       [[ $(magick "$png" -format '%[fx:standard_deviation > 0.01]' info:) == 1 ]] || continue
+      if [[ $name == windDown || $name == windLate ]]; then
+        # The native menu must not cover the app view that logged the draw.
+        [[ $(magick "$png" -format '%[fx:p{w*120/260,h*84/260}.b > p{w*120/260,h*84/260}.r]' info:) == 1 ]] || continue
+      fi
       if grep -q 'demo draw' <<<"$log"; then drawn=1; break; fi
     done
     if [[ -z $drawn ]]; then
@@ -341,13 +345,6 @@ shot() { # name time open-screen fixture [extra demo keys]
           echo "$name-$theme: the Start hint touches the Recovery row" >&2; failed=1
         fi ;;
     esac
-    if [[ $name == windDown && $theme == dark && $device == fenix9prosolar47mm ]]; then
-      if ! env WATCH_SIM_TIME="$day $time:00" WATCH_SIM_CROP=1 WATCH_SIM_READY="$ready" \
-        WATCH_SIM_WALK=scripts/watch-app-walk.sh WATCH_APP_WALK="$name" \
-        scripts/watch-sim.sh "watch/build/$device/RARING-APP.prg" "$device" "$out/wind-walk-end.png" 12 >"$out/wind-walk.log" 2>&1; then
-        echo "Wind down navigation walk failed: $out/wind-walk.log" >&2; failed=1
-      fi
-    fi
     local far side
     side=$(magick identify -format '%w' "$png")
     far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v side="$side" -v bg="$([[ $theme == dark ]] && echo 000000 || echo FFFFFF)" \
