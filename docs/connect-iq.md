@@ -23,6 +23,8 @@ On devices that do not expose the day-specific upcoming sleep schedule or native
 
 Before signing a Store beta that changes the background reader, run `nix develop .#watch -c scripts/heavy --memory-gb 4 python3 scripts/watch-personal-check.py --mode memory` on the combined source. It checks delivery with and without the synthetic heart-rate iterator, including recovery after faults, and requires at least 1,024 B spare for each measured reply. The runner uses the private isolated simulator.
 
+To check page input from the first frame, run the private startup walk with `nix develop .#watch -c scripts/heavy --memory-gb 4 scripts/watch-isolated.sh --private -- python3 scripts/watch-startup-check.py fenix9prosolar47mm pending`. Repeat with `fenix9pro47mm offline` to start with Up instead of Down and exercise a connection failure. The walk uses real simulator buttons, swipes and taps over synthetic stored history, at first draw and again during the opening read. Its timings are simulator observations, not watch latency measurements.
+
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
 ## Read a watch log

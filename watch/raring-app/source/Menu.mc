@@ -6,7 +6,7 @@ import Toybox.WatchUi;
 // I'm sick, Bedtime reminder and the Garmin account. Foreground only (Connect is (:background)
 // and the service has 64 KiB, so Sync now and its words live here).
 //
-// Sync now catches up what the watch kept, one pass per tick of Nav's timer,
+// Sync now catches up what the watch kept, in slices on Nav's timer,
 // and then asks Garmin for the last two nights at once, with their sleep summaries.
 // Its line reports the nights' request only. It asks only when
 // pressed and goes through the same gate as every other request
@@ -88,8 +88,7 @@ module Menu {
         if (connection == :stopped || !Connect.admit(now)) { return :wait; }
         _sync = new MenuSync(now, done);
         syncing = true;
-        // The catch-up is Nav's: one pass a tick, and if the opening one is
-        // still running this waits for it.
+        // If the opening catch-up is still running, use it instead of starting another.
         Nav.after = new Lang.Method(Menu, :ask);
         Nav.catchUp();
         return :syncing;

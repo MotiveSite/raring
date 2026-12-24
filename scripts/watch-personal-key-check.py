@@ -358,10 +358,8 @@ def walk_source(directory, manifest, walk):
                  'function wasUpdated() as Void { wasInstalled(); }')
     replace_host(source / 'Menu.mc', 'function garmin() { return PersonalAppHost.openAccount(_menu); }',
                  'function garmin() { return KeyWalk.current.openAccount(); }')
-    replace_host(source / 'MainView.mc', '                PersonalAppHost.opening(now());\n',
-                 '                KeyWalk.current.arbitrate();\n')
-    replace_host(source / 'MainView.mc', '\n            PersonalAppHost.opening(now());\n',
-                 '\n            KeyWalk.current.arbitrate();\n')
+    replace_host(source / 'MainView.mc', '        PersonalAppHost.opening(t);',
+                 '        KeyWalk.current.arbitrate();')
     scratch_manifest = directory / 'manifest.xml'
     tree = ElementTree.parse(manifest)
     tree.find(f'{{{NAMESPACE}}}application').set('entry', 'KeyWalkApp')

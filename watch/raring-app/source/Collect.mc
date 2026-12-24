@@ -51,6 +51,17 @@ module Collect {
     // One pass. True when it reached `now`; false means call again.
     function run(now) {
         var tz = Clock.offset(now);
+        var done = measure(now, tz);
+        var list = Source.activities(now);
+        ingest(list, now, tz);
+        vo2(now, tz);
+        night(now, tz);
+        if (Store.get("sk") == 1) { markSick(now); }
+        Snap.refresh(now, false);
+        return done;
+    }
+
+    function measure(now, tz) {
         var cs = Store.get("cs");
         var at = cs instanceof Dictionary && cs["at"] instanceof Number ? cs["at"] : null;
         var floor = now - LOOKBACK;
@@ -69,11 +80,6 @@ module Collect {
         if (at == null) { seedEffort(Clock.day(now, tz), Source.dailyTotals()); }
         Store.put("cs", {"at" => cursor});
         if (done) { stepCredit(now, tz, read[2], read[3]); }
-        activities(now, tz);
-        vo2(now, tz);
-        night(now, tz);
-        if (Store.get("sk") == 1) { markSick(now); }
-        Snap.refresh(now, false);
         return done;
     }
 
@@ -179,18 +185,13 @@ module Collect {
         if (Log.changed("steps", (now / 3600).toString())) { Log.obs("steps", delta == null ? "total " + steps + ", no earlier count" : "+" + delta, "meas", "ActivityMonitor.getInfo", now, null); }
     }
 
-    function activities(now, tz) {
-        var list = Source.activities(now);
-        if (list == null) {
-            if (Log.changed("acts", (now / 3600).toString())) { Log.obs("activities", null, "na", "UserProfile.getUserActivityHistory", now, null); }
-            return;
-        }
-        ingest(list, now, tz);
-    }
-
     // Source sorts saved activities [sport, start, seconds] newest first.
     // A known start isn't tallied again, but a late receipt can settle its class.
     function ingest(list, now, tz) {
+        if (list == null) {
+            if (Log.changed("acts", (now / 3600).toString())) { Log.obs("activities", null, "na", "UserProfile.getUserActivityHistory", now, null); }
+            return 0;
+        }
         var receipts = Store.get("cr");
         if (!(receipts instanceof Array)) { receipts = []; }
         var rest = Source.usualRestingHr();
@@ -239,6 +240,7 @@ module Collect {
                 " src=history" + (cls == Act.STRENGTH ? "+completion" : "") + " cov=" + row[5] + "% z2=" + (row[3] < 0 ? "na" : row[3]) +
                 " z45=" + (row[4] < 0 ? "na" : row[4]) + " q=" + (row[3] < 0 ? "na" : "est"));
         }
+        return read;
     }
 
     // Exertion points a strength session of `minutes` adds, up to 8.

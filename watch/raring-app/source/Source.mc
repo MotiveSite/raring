@@ -40,32 +40,38 @@ module Source {
         }
     }
 
-    // Garmin doesn't guarantee an iterator order. Walk the device history
-    // (up to WALK_MAX rows) and return the newest ACTIVITY_ROWS, newest first.
-    // Reuse the oldest slot once the buffer is full to bound background memory.
-    function activities(now) {
+    function activities(now) { return activitySlice(now, [null, [], 0, 0, 0, null], WALK_MAX); }
+
+    // Walk state: [iterator, newest rows, walked, nulls, direction flags, previous start].
+    // The service reads in one pass. The foreground yields even after opening
+    // the native iterator. False means more to read; null means unavailable.
+    function activitySlice(now, walk, limit) {
         try {
-            var it = null;
-            if (activityFeed != null) {
-                it = activityFeed.invoke();
-            } else {
-                if (!(UserProfile has :getUserActivityHistory)) {
-                    note(now, "api=none");
+            var it = walk[0];
+            if (it == null) {
+                if (activityFeed != null) {
+                    it = activityFeed.invoke();
+                } else {
+                    if (!(UserProfile has :getUserActivityHistory)) {
+                        note(now, "api=none");
+                        return null;
+                    }
+                    it = UserProfile.getUserActivityHistory();
+                }
+                if (it == null) {
+                    note(now, "iterator=null");
                     return null;
                 }
-                it = UserProfile.getUserActivityHistory();
+                if (limit < WALK_MAX) { walk[0] = it; return false; }
             }
-            if (it == null) {
-                note(now, "iterator=null");
-                return null;
-            }
-            var rows = [] as Array<Array<Number>>;
-            var walked = 0;
-            var nulls = 0;
-            var later = 0;
-            var earlier = 0;
-            var prev = null;
-            while (walked < WALK_MAX) {
+            var rows = walk[1];
+            var walked = walk[2];
+            var nulls = walk[3];
+            var directions = walk[4];
+            var prev = walk[5];
+            var stop = walked + limit;
+            if (stop > WALK_MAX) { stop = WALK_MAX; }
+            while (walked < stop) {
                 var a = it.next();
                 if (a == null) { break; }
                 walked++;
@@ -77,21 +83,25 @@ module Source {
                     continue;
                 }
                 var start = unixStart(begun.value(), now);
-                if (prev != null) {
-                    if (start > prev) { later++; } else if (start < prev) { earlier++; }
-                }
+                if (prev != null && start != prev) { directions = directions | (start > prev ? 1 : 2); }
                 prev = start;
-                var row = [sport, start, length.value()];
                 if (rows.size() < ACTIVITY_ROWS) {
-                    rows.add(row);
+                    rows.add([sport, start, length.value()]);
                 } else {
-                    // The first of the oldest rows, by slot.
+                    // Garmin does not promise an order; replace the first oldest slot.
                     var low = 0;
                     for (var i = 1; i < ACTIVITY_ROWS; i++) { if (rows[i][1] < rows[low][1]) { low = i; } }
-                    if (start > rows[low][1]) { rows[low] = row; }
+                    if (start > rows[low][1]) { rows[low] = [sport, start, length.value()]; }
                 }
             }
-            // Newest first, by insertion.
+            if (walked == stop && stop < WALK_MAX) {
+                walk[2] = walked;
+                walk[3] = nulls;
+                walk[4] = directions;
+                walk[5] = prev;
+                return false;
+            }
+            // Newest first, preserving slot order for ties.
             for (var i = 1; i < rows.size(); i++) {
                 var row = rows[i];
                 var j = i - 1;
@@ -101,7 +111,7 @@ module Source {
                 }
                 rows[j + 1] = row;
             }
-            var order = later > 0 && earlier == 0 ? "oldest-first" : earlier > 0 && later == 0 ? "newest-first" : later > 0 ? "mixed" : "-";
+            var order = ["-", "oldest-first", "newest-first", "mixed"][directions];
             var n = rows.size();
             note(now, "rows=" + walked + " kept=" + n + " newest=" + (n == 0 ? "-" : describe(rows[0])) +
                 " oldest=" + (n == 0 ? "-" : describe(rows[n - 1])) + " nulls=" + nulls + " order=" + order +

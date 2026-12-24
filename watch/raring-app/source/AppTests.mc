@@ -2685,6 +2685,32 @@ function appSourceKeepsTheNewestActivitiesInAnyOrder(logger as Test.Logger) as B
 }
 
 (:test)
+function appSourceResumesTheSameActivityWalkAcrossSlices(logger as Test.Logger) as Boolean {
+    fresh();
+    Source.activityFeed = new Lang.Method(Feed, :activityHistory);
+    var history = oldHistory(T0, 70);
+    Feed.history = [];
+    for (var i = 0; i < history.size(); i++) { Feed.history.add(history[(i * 17) % 70]); }
+    var full = Source.activities(T0);
+    var cursor = [null, [], 0, 0, 0, null];
+    var partial = Source.activitySlice(T0, cursor, 9);
+    // Opening the iterator is not itself a scan.
+    Test.assert(partial == false && cursor[2] == 0);
+    var steps = 0;
+    while (partial == false && steps < 9) {
+        partial = Source.activitySlice(T0, cursor, 9);
+        steps++;
+    }
+    Test.assert(steps == 8 && partial instanceof Array && partial.size() == full.size());
+    for (var i = 0; i < full.size(); i++) {
+        for (var j = 0; j < full[i].size(); j++) { Test.assertEqual(full[i][j], partial[i][j]); }
+    }
+    Source.activityFeed = null;
+    Feed.history = [];
+    return true;
+}
+
+(:test)
 function appSourceEvictsTheFirstOfTwoTiedOldestActivities(logger as Test.Logger) as Boolean {
     fresh();
     Source.activityFeed = new Lang.Method(Feed, :activityHistory);
@@ -2785,8 +2811,8 @@ function appSavedWorkoutsCountFromTheEndOfOldestFirstHistory(logger as Test.Logg
     Feed.history.add(new FakeActivity(Activity.SPORT_RUNNING, now - 2 * 3600, 1800));
     Feed.history.add(new FakeActivity(Activity.SPORT_RUNNING, now - 3600, 1800));
     Test.assert(Goals.progress(Goals.STRENGTH, ws)[0] == 0);
-    Collect.activities(now, TZ);
-    Collect.activities(now, TZ);
+    Collect.ingest(Source.activities(now), now, TZ);
+    Collect.ingest(Source.activities(now), now, TZ);
     var saved = Store.day(d);
     Test.assert(saved != null);
     var rows = saved["as"];
@@ -2796,7 +2822,7 @@ function appSavedWorkoutsCountFromTheEndOfOldestFirstHistory(logger as Test.Logg
     var sd = Store.day(d)["sd"];
     Test.assert(sd == 30 && Store.day(d)["am"] == 90);
     // Reading the same history again counts nothing twice.
-    Collect.activities(now, TZ);
+    Collect.ingest(Source.activities(now), now, TZ);
     Test.assert(Store.day(d)["as"].size() == 3 && Store.day(d)["sd"] == sd);
     Source.feed = null;
     Source.activityFeed = null;

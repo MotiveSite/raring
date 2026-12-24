@@ -9,6 +9,7 @@ import Toybox.WatchUi;
 // the app is open. Foreground only.
 module Nav {
     var boot = null;
+    var _collection = null;
     var tz = null;
     var _pendingReminder = null;
     var _openedReminder = null;
@@ -94,37 +95,37 @@ module Nav {
         return [v, new ReviewDelegate(v)];
     }
 
-    // Reads what the watch kept since the last pass, a pass per tick until
-    // it has caught up, then redraws.
+    // A timer does not run in parallel with input and paint. Give the next
+    // slice its own interval after this one, even if this one ran long.
     function catchUp() {
         if (DEMO != null || boot != null) { return; }
+        _collection = new ForegroundCollection();
         boot = new Timer.Timer();
-        boot.start(new Lang.Method(Nav, :step), 50, true);
+        schedule();
     }
 
-    // The screen is redrawn when the pass ends, not after every pass: a page
-    // draw costs far more than a tick.
+    function schedule() { boot.start(new Lang.Method(Nav, :step), 50, false); }
+
     function step() as Void {
+        if (boot == null) { return; }
         var done = true;
         try {
-            done = Collect.run(now());
+            done = _collection.step(now());
         } catch (e instanceof Lang.Exception) {
             Log.line("ERR catch-up " + e.getErrorMessage());
         }
-        if (done && boot != null) {
-            boot.stop();
-            boot = null;
-            if (after != null) {
-                var next = after;
-                after = null;
-                next.invoke(now());
-                PersonalAppHost.opening(now());
-                WatchUi.requestUpdate();
-                return;
-            }
-            PersonalAppHost.opening(now());
-            WatchUi.requestUpdate();
+        if (!done) { schedule(); return; }
+        boot.stop();
+        boot = null;
+        _collection = null;
+        var t = now();
+        if (after != null) {
+            var next = after;
+            after = null;
+            next.invoke(t);
         }
+        PersonalAppHost.opening(t);
+        WatchUi.requestUpdate();
     }
 
     // Pushes a screen and keeps the one underneath for Back.
@@ -148,5 +149,62 @@ module Nav {
         if (Clock.secondOf(c[:now], c[:tz]) < 12 * 3600 && dd["mu"] != 1 && Plan.morning(c) != null) { return :morning; }
         if (dd["eu"] != 1 && eveningAvailable(c)) { return :evening; }
         return null;
+    }
+}
+
+// The view can paint saved data while this catches up. On the foreground VM,
+// do not combine heart-rate, activity history and publication in one callback.
+class ForegroundCollection {
+    const ACTIVITY_SLICE = 32;
+    private var _phase = :measure;
+    private var _walk = [null, [], 0, 0, 0, null];
+    private var _walkAt;
+    private var _rows;
+    private var _row = 0;
+    private var _activityBudget = 0;
+
+    function step(now) {
+        var tz = Clock.offset(now);
+        if (_phase == :measure) {
+            // Keep the collector's per-pass allowance without rescanning history every pass.
+            _activityBudget += Collect.ACTIVITIES_PER_RUN;
+            if (Collect.measure(now, tz)) {
+                _walkAt = now;
+                _phase = :walk;
+            }
+        } else if (_phase == :walk) {
+            var rows = Source.activitySlice(_walkAt, _walk, ACTIVITY_SLICE);
+            if (rows != false) {
+                _walk = null;
+                if (rows == null) {
+                    Collect.ingest(null, now, tz);
+                    _phase = :records;
+                } else {
+                    _rows = rows;
+                    _phase = :ingest;
+                }
+            }
+        } else if (_phase == :ingest) {
+            // Skip a few known rows, but do at most one workout's HR walk per callback.
+            var end = _row + 4;
+            while (_row < _rows.size() && _row < end) {
+                var read = Collect.ingest([_rows[_row]], now, tz);
+                _row++;
+                if (read > 0) { _activityBudget -= read; break; }
+            }
+            if (_row == _rows.size() || _activityBudget == 0) { _phase = :records; }
+        } else if (_phase == :records) {
+            Collect.vo2(now, tz);
+            Collect.night(now, tz);
+            if (Store.get("sk") == 1) { Collect.markSick(now); }
+            _phase = :publish;
+        } else if (_phase == :publish) {
+            Snap.refresh(now, false);
+            // Personal reads start in the next callback, not under publication.
+            _phase = :done;
+        } else {
+            return true;
+        }
+        return false;
     }
 }
