@@ -66,8 +66,7 @@ module PersonalReadings {
         var needB = b["sleepNeed"];
         var nextA = a["nextSleepNeed"];
         var nextB = b["nextSleepNeed"];
-        if (!sameField(needA, needB, "baseline") || !sameField(needA, needB, "calendarDate") ||
-                !sameField(nextA, nextB, "actual") || !sameField(nextA, nextB, "calendarDate")) { return false; }
+        if (!sameDatedValue(needA, needB, "baseline") || !sameDatedValue(nextA, nextB, "actual")) { return false; }
         if (!measured) { return true; }
         var main = mainSleep(a);
         if (main != mainSleep(b)) { return false; }
@@ -79,6 +78,8 @@ module PersonalReadings {
             a["sleepEndTimestampGMT"] == b["sleepEndTimestampGMT"] && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
             ("INVALID".equals(field(scoreA, "qualifierKey")) == "INVALID".equals(field(scoreB, "qualifierKey")));
     }
+
+    function sameDatedValue(a, b, key) { return sameField(a, b, key) && sameField(a, b, "calendarDate"); }
 
     function sameField(a, b, key) { return field(a, key) == field(b, key); }
 

@@ -15,6 +15,8 @@ import Toybox.WatchUi;
 // views never do (WatchUi is not available there).
 (:background :glance)
 class RaringApp extends Application.AppBase {
+    static var notificationData = null;
+
     function initialize() { AppBase.initialize(); }
 
     function getServiceDelegate() { return [new RaringService()]; }
@@ -23,6 +25,11 @@ class RaringApp extends Application.AppBase {
     // simulator opens the app rather than the glance.
     (:glance :glanceView)
     function getGlanceView() { return [new RaringGlance()]; }
+
+    function onStart(state as Dictionary or Null) as Void {
+        // onStart also runs in the service and glance, which have no views.
+        notificationData = state == null ? null : state[:launchedFromNotification];
+    }
 
     // Settings and key-flow shutdown are only installed in the foreground.
     private var _settings = null;
@@ -65,14 +72,19 @@ class RaringService extends System.ServiceDelegate {
     function onTemporalEvent() as Void {
         var now = Time.now().value();
         collectTemporal(now);
-        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { Background.exit(null); }
+        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { finishTemporal(); }
     }
 
     function collectTemporal(now) {
         Collect.run(now);
     }
 
-    function onMorning(code, nights) as Void { Background.exit(null); }
+    function onMorning(code, nights) as Void { finishTemporal(); }
+
+    function finishTemporal() {
+        Remind.check(Time.now().value());
+        Background.exit(null);
+    }
 
     function onActivityCompleted(activity as { :sport as Activity.Sport, :subSport as Activity.SubSport }) as Void {
         var now = Time.now().value();

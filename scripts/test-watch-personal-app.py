@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host-side checks of the Personal suite's case selection and spare-memory floor: no simulator needed."""
 import importlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -10,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 app = importlib.import_module('watch-personal-app')
+sleep = importlib.import_module('watch-sleep-check')
 
 
 class Runner:
@@ -42,6 +44,26 @@ class SpareFloor(unittest.TestCase):
 
 
 class Selection(unittest.TestCase):
+    def test_each_saved_lead_gets_a_fed_baseline_and_measurement(self):
+        for lead in (30, 60, 90):
+            case = f'closed-faults-{lead}'
+            twin = case + '-feed-spare'
+            self.assertIn(case, app.MEMORY_CASES)
+            self.assertEqual(app.STORED_LEADS[case], lead)
+            self.assertEqual(app.expand((case,)), [case, twin])
+            self.assertTrue(app.fed(case) and app.fed(twin))
+            self.assertEqual(app.CLOSED[case], app.CLOSED['closed-faults'])
+
+    def test_structured_sleep_reply_has_the_bedtime_fields(self):
+        for index in (app.FIXTURE.WATCH_DAYS - 2, app.FIXTURE.WATCH_DAYS - 1):
+            payload = app.FIXTURE.watch_payload('sleep', index, index, structured=True)
+            self.assertEqual(len(json.dumps(payload, separators=(',', ':')).encode()), 4111)
+            row = payload[0]
+            self.assertIs(row['sleepWindowConfirmed'], True)
+            need = row['nextSleepNeed']
+            self.assertEqual(need['calendarDate'], str(app.FIXTURE.watch_day(index) + app.FIXTURE.DAY))
+            self.assertEqual((need['recommendedBedtimeStartMins'], need['recommendedBedtimeEndMins']), (1320, 1360))
+
     def test_a_spare_case_alone_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'baseline closed-structured is not selected'):
             app.expand(('closed-structured-spare',))
@@ -81,6 +103,16 @@ class Selection(unittest.TestCase):
             (Path(home) / '.Garmin/ConnectIQ/simulator.ini').write_text('UseHttpsRequirements=0\n')
             outcome = app.suite(Runner, Path(home), ('closed-structured-spare',))
         self.assertEqual(outcome['closed-structured-spare-light'], {'passed': False})
+
+
+class EveningWalk(unittest.TestCase):
+    def test_uses_the_in_window_pass_not_the_first_entry(self):
+        due = int(sleep.BED.timestamp()) - 3600
+        log = (f'SERVICE entry at={due - 60} used=41000\nSLEEP idle\n'
+               f'SERVICE entry at={due + 240} used=41000\nSLEEP evening slot at={due + 240}\n')
+        sleep.verify('evening', log, [], [])
+        with self.assertRaisesRegex(ValueError, 'missing line'):
+            sleep.verify('evening', log.splitlines()[0] + '\nSLEEP idle\n', [], [])
 
 
 DEBUG = ('<annotationEntry annotation="background" class="Collect" module="globals" symbol="run"/>'

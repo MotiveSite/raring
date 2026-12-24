@@ -12,6 +12,30 @@ module Nav {
     var _collection = null;
     var _retried = false;
     var tz = null;
+    var _pendingReminder = null;
+    var _openedReminder = null;
+
+    function readReminder() {
+        var data = RaringApp.notificationData;
+        if (data != null) {
+            RaringApp.notificationData = null;
+            var valid = data instanceof Array && data.size() == 4 && Remind.MARKER.equals(data[0]) &&
+                data[1] instanceof Number && data[1] != _openedReminder &&
+                data[2] instanceof Number && data[3] instanceof Number && data[3] > data[2];
+            _pendingReminder = valid ? data : null;
+        }
+    }
+
+    function takeReminder(c) {
+        readReminder();
+        var data = _pendingReminder;
+        _pendingReminder = null;
+        if (data != null) {
+            _openedReminder = data[1];
+            SleepStory.refresh(c[:now], c[:tz]);
+        }
+        return data;
+    }
     // What to do with the time when the catch-up ends, in place of the opening
     // reads: Sync now's request. Null when nothing waits for it.
     var after = null;
@@ -50,7 +74,16 @@ module Nav {
         }
         var c = context();
         if (Goals.owed(c[:d]) != null) { return reviewScreen(); }
-        return page(:dashboard);
+        return entry(c);
+    }
+
+    // Called after the setup/review gate, using the current snapshot and time.
+    function entry(c) {
+        var data = takeReminder(c);
+        if (data == null) { return page(:dashboard); }
+        var p = new PageView(:sleep);
+        p.openReminder(data);
+        return [p, new PageDelegate(p)];
     }
 
     // A page as the first screen, the dashboard when the app opens.
@@ -60,6 +93,7 @@ module Nav {
     }
 
     function reviewScreen() {
+        readReminder();
         var v = new ReviewView(true);
         return [v, new ReviewDelegate(v)];
     }

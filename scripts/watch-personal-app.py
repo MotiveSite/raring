@@ -31,7 +31,9 @@ CONSUMER_ID = '2bec8b08c7ff4b9fa8e977b9ab09b461'
 PUBLICATION_FILE = 'app-publication.json'
 THEMES = ('dark', 'light')
 STORED_LEADS = {f'closed-faults-{lead}': lead for lead in (30, 60, 90)}
-MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', *STORED_LEADS)
+# closed-reminder's late sync catches a sleep reply the measured spare does not: it depends on heap layout.
+MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', 'closed-reminder',
+                *STORED_LEADS)
 SERVICE_HEAP = 57_344
 # Every reply must be delivered with this much spare; the goal is twice as much.
 SPARE_FLOOR = 1024
@@ -72,6 +74,9 @@ CLOSED = {
     'closed-sleep-trial': (Turn('late-night-sync', 19 * 3600 + 2400, reply='structured'),
                           Turn('lead-90-silent', 20 * 3600 + 1800), Turn('lead-60-silent', 21 * 3600),
                           Turn('lead-30-silent', 21 * 3600 + 1800), Turn('verify-silent', 21 * 3600 + 2100)),
+    'closed-reminder': (Turn('late-night-sync', 19 * 3600 + 2400, reply='structured'),
+                        Turn('before-cue', 21 * 3600 - 300), Turn('registered-cue', 21 * 3600),
+                        Turn('still-in-window', 21 * 3600 + 300), Turn('after-cue', 21 * 3600 + 900)),
     'closed-stop-and-settings': (
         Turn('get-401', 21600, reply='get-401'), Turn('token-403', 23400, reply='token-403'),
         Turn('token-401', 25200, reply='token-401'), Turn('stopped', 27000),
@@ -80,6 +85,7 @@ CLOSED = {
 }
 # The service bins a night's heart rate itself in these: its collector reads minutely samples.
 BINNING = ('closed-faults', 'closed-empty-ring')
+SLEEP_CASES = ('closed-sleep-trial', 'closed-reminder')
 # A case with a measured turn runs again as `<case>-spare`: an image that also holds the prober, which
 # measures that turn's replies and leaves every other turn as it is.
 CLOSED.update({f'{case}-spare': turns for case, turns in CLOSED.items() if any(turn.measure for turn in turns)})
@@ -251,7 +257,7 @@ def overlay(name, source, case=None):
               'function onStop(state as Dictionary or Null) as Void { System.println("APP stop"); if (_exit != null) { _exit.invoke(); } }')
         # What the scheduled service turns do is the shipped code; these lines only mark where a turn starts and ends.
         patch('    function onTemporalEvent() as Void {\n', '    function onTemporalEvent() as Void {\n        System.println("APP service temporal start");\n')
-        patch('false, true)) { Background.exit(null); }', 'false, true)) { System.println("APP service temporal done"); Background.exit(null); }')
+        patch('false, true)) { finishTemporal(); }', 'false, true)) { System.println("APP service temporal done"); finishTemporal(); }')
         patch('(activity as { :sport as Activity.Sport, :subSport as Activity.SubSport }) as Void {\n',
               '(activity as { :sport as Activity.Sport, :subSport as Activity.SubSport }) as Void {\n        System.println("APP service activity start");\n')
         patch('        Collect.run(now);\n        Background.exit(null);', '        Collect.run(now);\n        System.println("APP service activity done");\n        Background.exit(null);')
@@ -271,11 +277,14 @@ def overlay(name, source, case=None):
             patch('function getGlanceView() { return [new RaringGlance()]; }',
                   'function getGlanceView() { Connect.transport = new PersonalPassiveTransport(); return [new RaringGlance()]; }')
         if case in CLOSED:
-            patch('        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { Background.exit(null); }',
+            patch('        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { finishTemporal(); }',
                   '        if (!PersonalReads.morning(now, method(:onMorning), false, true)) {\n'
-                  '            PersonalServiceProbe.finish(null, 0);\n            Background.exit(null);\n        }')
-            patch('function onMorning(code, nights) as Void { Background.exit(null); }',
-                  'function onMorning(code, nights) as Void { PersonalServiceProbe.finish(code, nights); Background.exit(null); }')
+                  '            finishTemporal(null, 0);\n        }')
+            patch('function onMorning(code, nights) as Void { finishTemporal(); }',
+                  'function onMorning(code, nights) as Void { finishTemporal(code, nights); }')
+            patch('    function finishTemporal() {\n        Remind.check(Time.now().value());',
+                  '    function finishTemporal(code, nights) {\n        Remind.check(Connect.clock);\n'
+                  '        PersonalServiceProbe.finish(code, nights);')
             patch('        var now = Time.now().value();\n        collectTemporal(now);',
                   '        var now = PersonalServiceProbe.begin();\n        collectTemporal(now);\n        PersonalServiceProbe.collected(now);')
             patch('    function collectTemporal(now) {\n        Collect.run(now);\n    }',
@@ -286,7 +295,7 @@ def overlay(name, source, case=None):
             patch('function onAppUpdate() as Void { onAppInstall(); }', 'function wasUpdated() as Void { wasInstalled(); }')
         else:
             # Foreground cases do not drive the registered service's clock.
-            patch('        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { Background.exit(null); }',
+            patch('        if (!PersonalReads.morning(now, method(:onMorning), false, true)) { finishTemporal(); }',
                   '        Background.exit(null);')
             # The simulator raises onAppInstall on every launch; its service turn would race the foreground being watched.
             patch('function onAppInstall()', 'function wasInstalled()')
@@ -303,7 +312,8 @@ def overlay(name, source, case=None):
                 registration = '''        if (BUILD_ID.equals("personal-app-changed")) {
             var prefs = Store.get("sleepCue");
             PersonalAppCases.require(prefs instanceof Array && prefs[0] == 60 && prefs[1] == 21 * 60 &&
-                Store.get("br") == 1 && Store.get("bm") == 20802, "update changed saved bedtime state");
+                Store.get("br") == 1 && Store.get("bm") == 20802 && !Remind.enabled(),
+                "update changed saved bedtime state or enabled a previously saved lead");
             System.println("APP kept bedtime preferences");
         } else {
             Store.put("sleepCue", [60, 21 * 60]);
@@ -314,12 +324,13 @@ def overlay(name, source, case=None):
             patch('        Background.registerForTemporalEvent(new Time.Duration(5 * 60));\n', registration)
             patch('        if (Background has :registerForActivityCompletedEvent) { Background.registerForActivityCompletedEvent(); }\n', '')
         if case in CLOSED:
-            # Give the simulator's initial alarm a controlled deadline, so it
-            # delivers the first registered event after foreground Back.
-            patch('Background.registerForTemporalEvent(new Time.Duration(5 * 60));',
-                  f'var turn = Store.get("fixtureTurn");\n        Background.registerForTemporalEvent(new Time.Moment('
+            # Register the controlled alarm after the foreground fixture has prepared storage.
+            patch('        Background.registerForTemporalEvent(new Time.Duration(5 * 60));\n', '')
+            patch('        PersonalAppCases.prepare();',
+                  f'        PersonalAppCases.prepare();\n        var turn = Store.get("fixtureTurn");\n'
+                  f'        Background.registerForTemporalEvent(new Time.Moment('
                   f'Time.now().value() + (turn == null || turn < {len(CLOSED[case])} ? 10 : 300)));')
-            if case == 'closed-sleep-trial':
+            if case in SLEEP_CASES:
                 patch('        return Nav.first();', '        return [new PersonalSleepSetup(), new WatchUi.BehaviorDelegate()];')
                 patch('import Toybox.Time;', 'import Toybox.Time;\nimport Toybox.WatchUi;')
     elif name == 'Glance.mc' and case == 'closed-stop-and-settings':
@@ -433,7 +444,7 @@ class PersonalNightIter {{
     function heap(stage) {''')
         source = replace(source, '        Source.stepsFeed = turn[1];', '''        Source.stepsFeed = turn[1];
         Source.feed = new Lang.Method(PersonalServiceProbe, :minutely);''')
-    if case == 'closed-sleep-trial':
+    if case in SLEEP_CASES:
         source = replace(source, '        Connect.clock = now;', '''        Connect.clock = now;
         Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];''')
     return source
@@ -877,7 +888,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
     env = {**os.environ, 'TMPDIR': str(scratch / 'tmp'), 'HOME': str(scratch / 'home'),
            'XDG_CACHE_HOME': str(Path.home() / '.cache')}
     sdk_clock = '08:00:00'
-    if scenario(case) in BINNING:
+    if scenario(case) in BINNING or turn.label == 'registered-cue':
         # SensorHistory measures the requested duration back from SDK time, not the fixture clock.
         seconds = turn.second
         sdk_clock = f'{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}'
@@ -933,12 +944,12 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                                'click', '1'], message='closed fixture button failed')
 
             wait(r'APP (?:dashboard|cleared|sleep-setup)', 'closed fixture did not open')
+            cursor = app_log.stat().st_size
             if turn.label == 'service-after-clear':
                 key_check.close_app()
             else:
                 press('esc')
             wait(r'APP foreground-exit', 'foreground did not close')
-            cursor = app_log.stat().st_size
             started = monotonic()
             terminal = rf'SERVICE finish {index} (declined|-?\d+) (\d+) (\d+) (\d+)'
             result = subprocess.run([os.environ['WATCH_SIM_WAIT_FOR'], '--log', str(app_log),
@@ -959,8 +970,9 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             entry = re.search(rf'SERVICE entry ({index}) (\d+)', observed)
             collected = re.search(r'SERVICE collected (\d+)', observed)
             finish = re.search(terminal, observed)
-            runner.require(entry, f'{turn.label}: no registered temporal event (wait {result.returncode}, '
-                           f'lines {len(observed.splitlines())}, launches {observed.count("SERVICE entry ")})')
+            entries = re.findall(r'(?m)^SERVICE entry (\d+) \d+$', observed)
+            runner.require(entry, f'{turn.label}: no registered temporal event for turn {index} (wait {result.returncode}, '
+                           f'observed turns {entries})')
             runner.require(collected, f'{turn.label}: no temporal collection (wait {result.returncode}, '
                            f'{context}; after {stages[-1] if stages else "launch"})')
             runner.require(result.returncode == 0 and finish, f'{turn.label}: scheduled morning result never arrived '
@@ -972,6 +984,10 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             runner.require([source for source, _, _ in replies] == [row['source'] for row in rows],
                            f'{turn.label}: missing SDK callbacks')
             codes = [int(code) for _, code, _ in replies]
+            sent = len(re.findall(r'^REMIND sent$', observed, re.M))
+            if case in SLEEP_CASES:
+                runner.require(sent == (1 if turn.label == 'registered-cue' else 0),
+                               f'{turn.label}: expected a single cue only in the registered slot')
             want = {'get-401': '401', 'token-403': '403', 'token-401': '401', 'structured': '200',
                     'recommendation': '200', 'string-bound': '-400', 'allocation': '-403',
                     'throttle-429': '429'}.get(turn.reply, 'declined')
@@ -1001,12 +1017,16 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             summary = {'requests': len(rows), 'body_bytes': sizes, 'result': finish[1],
                        'nights': int(finish[2]), 'elapsed_ms': elapsed, 'sampled_heap_bytes': samples,
                        'sdk_reply_codes': codes}
+            if case in SLEEP_CASES:
+                summary['bedtime_reminders_sent'] = sent
             # What the service logged after each reply: free heap once its callback had the reply.
             summary['free_after_reply_bytes'] = free_observations(runner, turn.label, observed, codes, turn.measure)
             if 'WATCH_PRIVATE_EVIDENCE' in os.environ:
                 service = '\n'.join(re.findall(r'(?m)^(?:SERVICE [a-z]+ [a-z0-9 -]+|NET personal .+? status=-?\d+ ms=\d+ free=\d+)$', observed)) + '\n'
                 scan_evidence(service.encode())
-                (Path(os.environ['WATCH_PRIVATE_EVIDENCE']) / f'{scratch.name}-{turn.label}-service.txt').write_text(service)
+                evidence = Path(os.environ['WATCH_PRIVATE_EVIDENCE'])
+                (evidence / f'{scratch.name}-{turn.label}-service.txt').write_text(service)
+
             if re.search(r'(?m)^SERVICE spare ', observed):
                 spare = [(kind, int(bytes_)) for kind, bytes_ in re.findall(r'(?m)^SERVICE spare (\w+) (-?\d+)$', observed)]
                 runner.require([kind for kind, _ in spare] == [row['source'] for row in rows],

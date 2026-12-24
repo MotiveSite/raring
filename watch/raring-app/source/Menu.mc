@@ -40,6 +40,7 @@ module Menu {
         if (WindDown.plan(Bed.evening(now, c[:tz]), c) != null) {
             m.addItem(new WatchUi.MenuItem("Wind down", null, :wind, null));
         }
+        m.addItem(new WatchUi.MenuItem("Bedtime reminder", cueLabel(), :remind, null));
         m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
         m.addItem(new WatchUi.MenuItem("Weight", null, :weight, null));
         m.addItem(new WatchUi.MenuItem("About", null, :about, null));
@@ -175,11 +176,19 @@ module Menu {
             if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
             i = _menu.findItemById(:weightCheck);
             if (i >= 0 && Weight.dashboard(now) == null) { _menu.deleteItem(i); }
+            i = _menu.findItemById(:remind);
+            if (i >= 0) { _menu.getItem(i).setSubLabel(cueLabel()); }
         }
         WatchUi.requestUpdate();
     }
 
     function changed(code) as Void { refresh(); }
+
+    function cueLabel() {
+        var lead = Remind.settings()[0];
+        if (lead == 0) { return "Off"; }
+        return SleepCueMenu.hasSchedule() ? lead + " min before bed" : "Needs Garmin sleep schedule";
+    }
 
     function choose(item) {
         var id = item.getId();
@@ -196,6 +205,8 @@ module Menu {
             v.pushed = true;
             if (v.openWind(Nav.context())) { Nav.open(v, new PageDelegate(v)); }
             else { Pages.open(:sleep); }
+        } else if (id == :remind) {
+            SleepCueMenu.open(0, null);
         } else if (id == :garmin) {
             return garmin();
         } else if (id == :weightCheck) {

@@ -33,7 +33,7 @@ class SleepCheck extends RaringApp {
 class SleepEveningCheck extends RaringApp {
     function getInitialView() {
         SleepFixture.prepare();
-        Background.registerForTemporalEvent(new Time.Duration(300));
+        Background.registerForTemporalEvent(new Time.Moment(Time.now().value() + 15));
         return [new SleepIdleView(), new WatchUi.BehaviorDelegate()];
     }
 
@@ -47,7 +47,7 @@ class SleepEveningCheck extends RaringApp {
 class SleepServiceCheck extends RaringApp {
     function getInitialView() {
         SleepFixture.prepare();
-        Background.registerForTemporalEvent(new Time.Duration(300));
+        Background.registerForTemporalEvent(new Time.Moment(Time.now().value() + 15));
         return [new SleepIdleView(), new WatchUi.BehaviorDelegate()];
     }
 
@@ -79,7 +79,8 @@ module SleepFixture {
     // should settle yesterday and today to 50 min; evening starts from that result.
     function seed(now) {
         var d = Clock.day(now, Clock.offset(now));
-        var evening = BUILD_ID.equals("sleep-evening");
+        var cue = BUILD_ID.equals("sleep-cue");
+        var evening = cue || BUILD_ID.equals("sleep-evening");
         for (var k = 59; k >= (evening ? 0 : 1); k--) {
             var dd = {"rh" => k == 0 ? 61 : 53, "hv" => k == 0 ? 47 : 42,
                 "nd" => 510, "ss" => k == 0 ? 78 : 76,
@@ -116,6 +117,7 @@ module SleepFixture {
         setSchedule(now);
         if (evening) {
             Store.put("sleepCue", [60, -1]);
+            if (cue) { Store.put(Remind.SETTINGS, [60, -1]); }
             Store.put("bm", d - 1);
             Store.put("personalMorning", d);
             Store.put("sc", 2);
@@ -202,7 +204,10 @@ class SleepEveningService extends RaringService {
             System.println("SLEEP FAIL evening service altered saved bedtime preferences or attempt");
             return;
         }
-        System.println("SLEEP evening silent");
+        var tz = Clock.offset(now);
+        var wake = Clock.start(Clock.day(now, tz) + 1, tz) + 24300;
+        var due = wake - (505 + 60) * 60;
+        if (now >= due && now <= due + 300) { System.println("SLEEP evening slot at=" + now); }
     }
 }
 

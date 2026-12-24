@@ -48,8 +48,6 @@ module Collect {
     // The local day whose foreground records have not been settled yet.
     const OWED_NIGHT = "collectNight";
 
-    function num(v) { return v instanceof Number || v instanceof Float ? v : 0; }
-
     // One pass. True when it reached `now`; false means call again.
     function run(now) {
         var tz = Clock.offset(now);
@@ -112,8 +110,8 @@ module Collect {
                 if (reached <= cursor) { reached = end; }
             }
             var dd = Store.dayOrNew(d);
-            dd["t"] = num(dd["t"]) + tally.weighted;
-            dd["c"] = num(dd["c"]) + tally.covered;
+            dd["t"] = Score.num(dd["t"]) + tally.weighted;
+            dd["c"] = Score.num(dd["c"]) + tally.covered;
             // Without a resting and a maximum heart rate there are no weights
             // to apply: that day's Exertion is unavailable, not low.
             if (rest == null || max == null) { dd["nw"] = 1; }
@@ -182,7 +180,7 @@ module Collect {
         }
         if (delta != null && delta > 0) {
             var share = cover > 0 ? low.toFloat() / cover : 1.0;
-            dd["t"] = num(dd["t"]) + STEP_CREDIT * delta / 1000.0 * share;
+            dd["t"] = Score.num(dd["t"]) + STEP_CREDIT * delta / 1000.0 * share;
         }
         dd["s"] = steps;
         Store.putDay(d, dd);
@@ -235,9 +233,9 @@ module Collect {
             var row = Act.row(start, seconds, cls, tally, Act.kind(sport, cls, start, end, receipts));
             rows.add(row);
             dd["as"] = rows;
-            dd["aw"] = num(dd["aw"]) + tally.weighted;
-            dd["am"] = num(dd["am"]) + row[1];
-            dd["hm"] = num(dd["hm"]) + (tally.hard + 30) / 60;
+            dd["aw"] = Score.num(dd["aw"]) + tally.weighted;
+            dd["am"] = Score.num(dd["am"]) + row[1];
+            dd["hm"] = Score.num(dd["hm"]) + (tally.hard + 30) / 60;
             if (cls == Act.STRENGTH) { creditStrength(dd, row[1]); }
             Store.putDay(d, dd);
             Log.line("ACT sport=" + sport + " start=" + start + " min=" + row[1] + " class=" + Act.words(cls) +
@@ -251,8 +249,8 @@ module Collect {
     function lifting(minutes) { return 4.0 * Stats.clamp(minutes / 45.0, 0.0, 2.0); }
 
     function creditStrength(dd, minutes) {
-        dd["sd"] = num(dd["sd"]) + minutes;
-        dd["lf"] = num(dd["lf"]) + lifting(minutes);
+        dd["sd"] = Score.num(dd["sd"]) + minutes;
+        dd["lf"] = Score.num(dd["lf"]) + lifting(minutes);
     }
 
     // Log the available night readings when they change and settle the day.

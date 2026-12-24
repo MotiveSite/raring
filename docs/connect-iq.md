@@ -16,7 +16,7 @@ The target is automatic setup completion and a resumable first import of all ava
 
 Recovery needs usable overnight HRV and measured sleep for the correct night, sleep need and a comparable baseline. Raring's overnight resting HR estimate uses qualifying data inside Garmin's sleep window, not Garmin's daily resting HR or the wearer's profile setting. Read independent valid inputs without guessing a score. The background collector should check around expected waking without steps, respect request admission and Garmin backoff, keep incomplete nights pending, and catch up on open. Check that delayed or empty replies, updates to main sleep, naps, and midnight do not turn yesterday's result into today's. Scheduled wake is not detected waking and a successful reply is not proof that it contains usable data.
 
-Keep diagnostics, test coverage and background morning reads intact. Require at least **1,024 B** free at the tightest representative simulator reply, including structured sleep replies with dated bedtime guidance, empty history and interrupted cases. Measure the exact candidate on physical watches before pursuing more memory headroom; simulator margins are not hardware evidence.
+Keep diagnostics, test coverage and background morning reads intact. Require at least **1,024 B** free at every representative simulator reply, including structured sleep replies with dated bedtime guidance, empty history and interrupted cases. Run the fault/resume case with the overnight heart-rate feed and bedtime reminders Off and at 30, 60 and 90 minutes on Solar and fr970. Code that only the bedtime reminder runs in the service is marked `(:extendedCode)`, which pages it in instead of holding it in the heap; keep code on the reply path out of it. A sleep reply can also fail with `-403` in particular heap layouts while the measured spare is above the floor, so the gate replays a late sync without the prober too. Measure the exact candidate on physical watches before pursuing more memory headroom; simulator margins are not hardware evidence.
 
 ## Verify the next watch stories
 
@@ -25,7 +25,7 @@ Keep diagnostics, test coverage and background morning reads intact. Require at 
 | Stress | Navigate there directly after Today by touch and buttons. Show current stress, the last hour and a direction only with enough recent samples. Show today's time in stress with measured coverage and movement; no measurement is not calm time. Check gaps, activity and midnight without changing scores or the native face hold. |
 | Weight | Keep Garmin weight and optional body fat distinct. Verify the solid blue trend against open amber marks for individual readings, gaps and partial history. The series colours do not grade the reading. Verify Off and 4/7/14-day reminder intervals; essential sync always takes priority. |
 | Sleep | From Today, open a day-aware plan for the next sleep opportunity. Keep Garmin's dated next bedtime range distinct from retrospective Alignment. Use a credible wake and sleep need; don't add debt again to Garmin's adjusted need. Show estimated debt and change only when supported. Test an attainable range or time, and silence for stale, invalid or infeasible data. In Week, compare bedtime rhythm and debt only across comparable nights with enough coverage. Keep the three existing activity goals; no Sleep Score or timing goal. |
-| Wind down | The planning-only trial opens Wind down manually from the Start menu when there is an actionable bedtime. It has no Raring bedtime notifications or controls and keeps earlier preferences untouched. Test expiration and revalidation, a quiet display with readable bedtime and wake, and no notification or displaced sync after upgrading with a saved lead. For a later cue, require fresh opt-in; test at most one timely reminder for a useful change and revalidate when opened. Leave Garmin's own reports alone. |
+| Wind down | The Start menu offers Wind down when there is an actionable bedtime. Bedtime reminder defaults to Off; a saved lead from an older build does not re-enable delivery. Choose 30, 60 or 90 minutes to opt in. Test at most one cue for a useful, feasible change, with a reason, and revalidate when opened. Essential collection and Garmin reads run first. Missed slots, an overlapping fixed Garmin cue, Do Not Disturb when exposed, and I’m sick suppress delivery. Keep bedtime and wake readable without a countdown or grade. Leave Garmin's own reports alone. |
 
 These are acceptance targets, not evidence of delivery. Confirm any unsettled Stress sample or coverage cutoffs, sleep comparison minimums, wake targets or reminder timing with the maintainer before choosing them; trial or simulator settings aren't final thresholds. Use synthetic fixtures and observation-driven tests; verify live timing, actual complication delivery, display overlays, phone settings and notification behavior separately on physical watches. Keep real evidence private.
 
@@ -41,6 +41,13 @@ Use the same developer key and app ID for an update. Uninstalling the app remove
 ## Run tests
 
 `just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
+
+Use the Personal replay for the background memory gate. Run this once with `--device fenix9prosolar47mm` and once with `--device fr970`:
+
+```bash
+nix develop .#watch -c scripts/heavy --memory-gb 5 \
+  python3 scripts/watch-personal-check.py --device fenix9prosolar47mm --mode memory
+```
 
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 

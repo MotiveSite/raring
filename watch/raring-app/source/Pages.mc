@@ -718,6 +718,8 @@ class PageView extends WatchUi.View {
         }
         var c = Nav.pageContext();
         if (reviewDue(c) || pushed) { return; }
+        var data = Nav.takeReminder(c);
+        if (data != null) { openReminder(data); }
         if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
         _asked = true;
         var due = Nav.dueUpdate(c);
@@ -728,6 +730,14 @@ class PageView extends WatchUi.View {
             Pages.markUpdate(c, "mu");
             Pages.open(:morning);
         }
+    }
+
+    function openReminder(data) {
+        id = :sleep;
+        _windEvening = data[1];
+        _windBed = data[2];
+        _windWake = data[3];
+        _asked = true;
     }
 
     function openWind(c) {
@@ -1127,7 +1137,7 @@ class ReviewView extends WatchUi.View {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             return true;
         }
-        var p = Nav.page(:dashboard);
+        var p = Nav.entry(Nav.context());
         WatchUi.switchToView(p[0], p[1], WatchUi.SLIDE_LEFT);
         return true;
     }

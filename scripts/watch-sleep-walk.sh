@@ -33,7 +33,7 @@ capture() {
 wait_service() {
   if ! await "$1" 420; then
     ! grep -Eq "$failure" "$log" || fail 'the app reported an error'
-    if [[ $scenario == evening ]]; then
+    if [[ $scenario == evening || $scenario == cue ]]; then
       ! awk -v start="${WATCH_SLEEP_WINDOW_START:?}" '/SERVICE entry at=/ {
         split($0, fields, "at="); at = fields[2]+0; if (at >= start && at <= start+300) seen=1
       } END {exit !seen}' "$log" || fail "service started in the window but did not report $1"
@@ -54,7 +54,12 @@ case "$scenario" in
     ;;
   evening)
     need '^SLEEP idle$' 30
-    finished='^(Background: )?SLEEP evening silent$'
+    finished='^(Background: )?SLEEP evening slot at=[0-9]+$'
+    ;;
+  cue)
+    need '^SLEEP idle$' 30
+    capture "$out/pre-cue.png"
+    finished='^(Background: )?REMIND sent$'
     ;;
   service)
     need '^SLEEP idle$' 30
@@ -81,6 +86,15 @@ if [[ $mode == manual ]]; then
 fi
 wait_service "$finished"
 if [[ $scenario == evening ]]; then capture "$out/evening-silent.png"; fi
+if [[ $scenario == cue ]]; then
+  deadline=$((SECONDS + 15))
+  while ((SECONDS < deadline)); do
+    capture "$out/evening-cue.png"
+    different=$( (magick compare -metric AE "$out/pre-cue.png" "$out/evening-cue.png" null: 2>&1 || true) | awk 'NR == 1 { print int($1) }')
+    if [[ $different =~ ^[0-9]+$ && $different -gt 300 ]]; then break; fi
+  done
+  [[ $different =~ ^[0-9]+$ && $different -gt 300 ]] || fail 'no native notification rendered'
+fi
 
 if [[ $mode == manual ]]; then
   # Reopen in the same simulator only after the service has reported; don't

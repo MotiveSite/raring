@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Personal reads against independent invented observations and loopback replies.
 
-Watch shell, heavy pool: python3 scripts/watch-personal-check.py [EVIDENCE_DIR]
+Watch shell, heavy pool: python3 scripts/watch-personal-check.py [--device DEVICE] [--mode MODE] [EVIDENCE_DIR]
 Already inside watch-isolated.sh --private: python3 scripts/watch-personal-check.py
 """
 import hashlib
@@ -491,6 +491,7 @@ def private_main(mode=None):
 
 
 def main():
+    global DEVICE
     args = sys.argv[1:]
     if os.environ.get('WATCH_PERSONAL_CLOSE') == '1' and len(args) == 4:
         close_app(*args)
@@ -519,6 +520,11 @@ def main():
             print(json.dumps(part.launch(sys.modules[__name__], root, args[1], args[2], args[3])))
         return
     require(not any(name.startswith('WATCH_PERSONAL_') for name in os.environ), 'caller Personal override is not allowed')
+    device = []
+    if args and args[0] == '--device':
+        require(len(args) >= 2 and args[1] in ('fenix9prosolar47mm', 'fr970'), 'choose Solar or fr970 for the check')
+        device, args = args[:2], args[2:]
+        DEVICE = os.environ['WATCH_TEST_DEVICE'] = device[1]
     mode = None
     if len(args) >= 2 and args[0] == '--mode':
         mode, args = args[1], args[2:]
@@ -536,7 +542,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         options = ['--evidence', str(out)]
     command = ['scripts/watch-isolated.sh', '--private', *options, '--', 'python3', str(Path(__file__).resolve())]
-    os.execv(command[0], command + (['--mode', mode] if mode is not None else []))
+    os.execv(command[0], command + device + (['--mode', mode] if mode is not None else []))
 
 
 if __name__ == '__main__':

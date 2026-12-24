@@ -2,6 +2,18 @@ import Toybox.Lang;
 
 (:background)
 module Bed {
+    const CUTOFF = 4 * 3600;
+    const STEP = 300;
+    const EARLIER = 900;
+    const MAX_MOVE = 5400;
+    function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
+
+    // A Garmin entry can date the night differently from where it ended.
+    function wakeOf(dd) {
+        var s = dd == null ? null : dd["be"];
+        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
+    }
+
     function nightMinute(raw) {
         var n = Connect.number(raw);
         if (n == null || n < 0 || n >= 1440 || n != n.toNumber()) { return null; }
@@ -15,28 +27,17 @@ module Bed {
         return a != null && b != null && a < b && b - a <= 180 ? a * 2048 + b : 0;
     }
 
-    // A Garmin entry can date the night differently from where it ended.
-    function wakeOf(dd) {
-        var s = dd == null ? null : dd["be"];
-        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
-    }
-}
-
-module Bed {
-    const CUTOFF = 4 * 3600;
-    const STEP = 300;
-    const EARLIER = 900;
-    const MAX_MOVE = 5400;
-    function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
-
+    (:extendedCode)
     function sameZone(d, tz, row) {
         return row != null && row["be"] != null && row["we"] == Clock.start(d, tz) + row["be"];
     }
 
+    (:extendedCode)
     function fresh(now, d, tz, row) {
         return sameZone(d, tz, row) && row["sl"] != null && row["we"] <= now && Clock.day(row["we"], tz) == d;
     }
 
+    (:extendedCode)
     function baseline(d, tz, need) {
         var floor = d - 3;
         while (need == null && d > floor) {
@@ -47,14 +48,15 @@ module Bed {
         return need;
     }
 
-    function need(d, tz, adjusted, baseline, debt) {
-        if (adjusted != null && adjusted > 0) { return adjusted; }
+    (:extendedCode)
+    function fallbackNeed(d, tz, baseline, debt) {
         if (baseline == null || debt == null) { return baseline; }
         var prior = Store.day(d - 1);
         return sameZone(d - 1, tz, prior) && Collect.debt(prior) != null ? baseline + (debt > 30 ? 30 : debt) : baseline;
     }
 
     // [latest bedtime, start of feasible range if any, scheduled wake].
+    (:extendedCode)
     function window(wake, need, range, midnight, tz, offsetAt) {
         var bed = (wake - (need * 60 + 0.5).toNumber()) / STEP * STEP;
         var start = null;
@@ -70,7 +72,8 @@ module Bed {
         return [bed, start, wake];
     }
 
-    // Wind down uses the current confirmed night and a same-zone, dated schedule.
+    // A cue only uses the current confirmed night and a same-zone, dated schedule.
+    (:extendedCode)
     function cue(now, d, tz) {
         var schedule = Source.schedule();
         if (schedule == null) { return null; }
@@ -82,7 +85,10 @@ module Bed {
         if (wall < 57600 || wall >= Clock.DAY + CUTOFF || Clock.day(wake, tz) != d + 1) { return null; }
         var row = Store.day(d);
         if (!fresh(now, d, tz, row)) { return null; }
-        var minutes = need(d, tz, row["pn"], baseline(d, tz, row["nb"]), Collect.debt(row));
+        var minutes = row["pn"];
+        if (minutes == null || minutes <= 0) {
+            minutes = fallbackNeed(d, tz, baseline(d, tz, row["nb"]), Collect.debt(row));
+        }
         if (minutes == null || minutes < 240 || minutes > 720) { return null; }
         var times = window(wake, minutes, row["pr"], midnight, tz, new Lang.Method(Clock, :offset));
         var bed = times[0];
@@ -91,7 +97,9 @@ module Bed {
             Clock.offset(wake) != tz || Clock.offset(reference) != tz || Clock.offset(bed) != tz) { return null; }
         return times;
     }
+}
 
+module Bed {
     function inputs(now, tz) {
         var d = evening(now, tz);
         var dd = Store.day(d);
@@ -114,7 +122,8 @@ module Bed {
         var scheduled = input["usual"] != true;
         var debt = input["debt"];
         var baseline = input["baseline"];
-        var minutes = need(d, tz, input["next"], baseline, debt);
+        var next = input["next"];
+        var minutes = next != null && next > 0 ? next : fallbackNeed(d, tz, baseline, debt);
         if (minutes == null || minutes < 240 || minutes > 720) { return null; }
         // On an offset transition use elapsed time from the dated wake only.
         var times = window(wake, minutes, tz == wz ? input["range"] : null, Clock.start(d, tz), tz, offsetAt);

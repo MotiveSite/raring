@@ -250,7 +250,8 @@ module PersonalAppCases {
 
     function prepareClosed(day) {
         var scenario = PersonalFixture.scenario();
-        advance(scenario.equals("closed-sleep-trial") ? 0 : -242 * 60);
+        var reminder = scenario.equals("closed-reminder");
+        advance(reminder || scenario.equals("closed-sleep-trial") ? 0 : -242 * 60);
         var turn = Store.get("fixtureTurn");
         // Opening is permitted even at this early clock. Keep the foreground inside its
         // request gap so subsequent observations belong to the registered temporal event.
@@ -266,13 +267,14 @@ module PersonalAppCases {
             if (scenario.equals("closed-faults")) {
                 Store.putDay(day - 1, {"rh" => 51});
                 var lead = PersonalFixture.storedLead();
-                if (lead != 0) { Store.put("sleepCue", [lead, -1]); }
+                if (lead != 0) { Store.put(Remind.SETTINGS, [lead, -1]); }
             }
             if (scenario.equals("closed-morning") || scenario.equals("closed-stop-and-settings")) {
                 for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"be" => 7 * 3600}); }
             }
-            if (scenario.equals("closed-sleep-trial")) {
+            if (reminder || scenario.equals("closed-sleep-trial")) {
                 Store.put("sleepCue", [90, -1]);
+                if (reminder) { Store.put(Remind.SETTINGS, [60, -1]); }
                 Store.put("br", 1);
                 Store.put("bm", day - 1);
                 // No measured sleep yet; the last foreground plan is from yesterday.
@@ -294,6 +296,15 @@ module PersonalAppCases {
                     Store.putDay(d, dd);
                 }
             }
+        } else if (reminder) {
+            var seen = Store.get("bm");
+            var due = NOW + 13 * 3600;
+            require(turn <= 2 ? seen == day - 1 : seen instanceof Array && seen[0] == day && seen[1] == due,
+                "cue was not attempted exactly once");
+            require(Remind.settings()[0] == 60 && Store.get("sleepCue")[0] == 90,
+                "registered cue changed stored consent or legacy state");
+            require(Store.day(day)["pn"] == 480 && Store.get("personalMorning") == day,
+                "late sleep summary did not persist");
         } else if (scenario.equals("closed-sleep-trial")) {
             Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
             var prefs = Store.get("sleepCue");
@@ -316,9 +327,8 @@ module PersonalAppCases {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");
         } else if (scenario.equals("closed-faults") && turn <= 5) {
-            var prefs = Store.get("sleepCue");
             var lead = PersonalFixture.storedLead();
-            require(lead == 0 ? prefs == null : prefs[0] == lead && prefs[1] == -1, "sleep reminder lead did not persist");
+            require(Remind.settings()[0] == lead && Remind.enabled() == (lead != 0), "sleep reminder lead did not persist");
             var row = Store.day(day);
             var prior = Store.day(day - 1);
             require(prior["rh"] == 51 && row["rh"] == null && Store.get("personalMorning") == null && Store.get("gz") == null,

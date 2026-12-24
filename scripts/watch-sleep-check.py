@@ -29,13 +29,14 @@ BED = WAKE - timedelta(minutes=505)
 FAILURE = personal.FAILURE + r"|SLEEP FAIL"
 SERVICE_REPLY = re.compile(r"^SERVICE reply (\w+) (-?\d+) (\d+)$", re.M)
 SERVICE_HEAP = 56 * 1024
-FRAMES = ("dashboard.png", "evening-silent.png", "final.png")
+FRAMES = ("dashboard.png", "evening-silent.png", "evening-cue.png", "final.png")
+EVENING_CASES = ("evening", "cue")
 
 
 class SleepServer(personal.PersonalServer):
     def __init__(self, case):
         self.case = case
-        expected = [] if case == "evening" else personal.requests("morning", today=TODAY)
+        expected = [] if case in EVENING_CASES else personal.requests("morning", today=TODAY)
         super().__init__("morning", PORT, expected=expected)
 
     def payload(self, request, position):
@@ -63,7 +64,8 @@ def build(case, out):
     src = ROOT / "watch/raring-app"
     manifest = ElementTree.parse(src / "manifest.xml")
     ns = "http://www.garmin.com/xml/connectiq"
-    entry = {"morning": "SleepCheck", "evening": "SleepEveningCheck", "service": "SleepServiceCheck"}[case]
+    entry = {"morning": "SleepCheck", "evening": "SleepEveningCheck", "cue": "SleepEveningCheck",
+             "service": "SleepServiceCheck"}[case]
     manifest.find(f"{{{ns}}}application").set("entry", entry)
     ElementTree.register_namespace("iq", ns)
     manifest.write(out / "manifest.xml", encoding="unicode")
@@ -128,14 +130,17 @@ def verify(case, log, sources, replies):
         match(log, rf"^SLEEP morning day={DAY} sc=1 today=\[89, 47, 440, 510, 78\] "
                    r"summaries=\[480, 505, 24300, 15\] debts=40\.00,50\.00$")
         match(log, rf"^SLEEP snap bed={bed} need=505(?:\.0+)? debt=50 wake={int(WAKE.timestamp())} from=schedule$")
-    elif case == "evening":
+    elif case in EVENING_CASES:
         idle = match(log, r"^SLEEP idle$")
-        entry = match(log, r"^SERVICE entry at=(\d+) used=(\d+)$")
-        silent = match(log, r"^SLEEP evening silent$")
-        require(idle.start() < entry.start() < silent.start(), "evening observations out of order")
-        require(0 <= int(entry[1]) - (bed - 3600) <= 300, "service did not run in the old reminder window")
-        require(0 < int(entry[2]) < SERVICE_HEAP, "invalid evening service memory sample")
-        require(not re.search(r"^SLEEP dashboard|^REMIND ", log, re.M), "a dashboard or reminder opened in the service walk")
+        observed = match(log, r"^SLEEP evening slot at=(\d+)$")
+        entry = match(log, rf"^SERVICE entry at={observed[1]} used=(\d+)$")
+        require(idle.start() < entry.start() < observed.start(), "evening observations out of order")
+        require(0 <= int(observed[1]) - (bed - 3600) <= 300, "service did not run in the reminder window")
+        require(0 < int(entry[1]) < SERVICE_HEAP, "invalid evening service memory sample")
+        require(not re.search(r"^SLEEP dashboard", log, re.M), "dashboard opened in the service walk")
+        sent = list(re.finditer(r"^REMIND sent$", log, re.M))
+        require((len(sent) == 1 and observed.start() < sent[0].start()) if case == "cue" else not sent,
+                "only an opted-in reminder should fire in the window")
     else:
         entries = list(re.finditer(r"^SERVICE entry used=(\d+)$", log, re.M))
         require(len(entries) == 1, "service did not run exactly once")
@@ -173,7 +178,12 @@ def launch(case, mode):
 
 def walk(out, case, mode, prg):
     (Path.home() / ".Garmin/ConnectIQ/simulator.ini").write_text("UseHttpsRequirements=0\n")
-    start = (BED - timedelta(minutes=61)).strftime("%F %T") if case == "evening" else f"{TODAY} 08:00:00"
+    start = f"{TODAY} 08:00:00"
+    if case in EVENING_CASES:
+        # Give the scheduled fixture a few seconds before the slot. The manual
+        # fallback can open directly inside it.
+        before = 3610 if mode == "scheduled" else 3600
+        start = (BED - timedelta(seconds=before)).strftime("%F %T")
     with SleepServer(case) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -189,9 +199,10 @@ def walk(out, case, mode, prg):
             server.shutdown()
             worker.join()
         log = re.sub(r"^Background: ", "", (out / "sim.log").read_text(), flags=re.M)
+        evidence = Path(os.environ["WATCH_PRIVATE_EVIDENCE"])
+        (evidence / "observations.txt").write_text(log)
         replies = list(SERVICE_REPLY.finditer(log))
         if case == "service":
-            evidence = Path(os.environ["WATCH_PRIVATE_EVIDENCE"])
             samples = [{"source": r[1], "sdk_status": int(r[2]), "service_free_bytes_after_reply": SERVICE_HEAP - int(r[3])}
                        for r in replies]
             done = re.findall(r"^SERVICE done \[([-\d,. nul]+)\]$", log, re.M)
@@ -213,12 +224,12 @@ def walk(out, case, mode, prg):
 
 def main(out):
     failed = False
-    for case in ("morning", "evening", "service"):
+    for case in ("morning", "evening", "cue", "service"):
         for mode in (("scheduled",) if case == "morning" else ("scheduled", "manual")):
             evidence = out / case / mode
             evidence.mkdir(mode=0o700, parents=True)
             result = subprocess.run(["scripts/watch-isolated.sh", "--private", "--evidence", str(evidence), "--",
-                                     sys.executable, __file__, "--launch", case, mode])
+                                     sys.executable, __file__, "--launch", case, mode, DEVICE])
             if result.returncode != 3:
                 failed |= result.returncode != 0
                 break
@@ -233,7 +244,8 @@ def main(out):
 if __name__ == "__main__":
     os.chdir(ROOT)
     try:
-        if len(sys.argv) == 4 and sys.argv[1] == "--launch":
+        if len(sys.argv) == 5 and sys.argv[1] == "--launch":
+            DEVICE = sys.argv[4]
             sys.exit(launch(sys.argv[2], sys.argv[3]))
         if len(sys.argv) != 2:
             sys.exit(__doc__)
