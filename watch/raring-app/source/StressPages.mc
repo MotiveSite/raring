@@ -6,9 +6,10 @@ module Stress {
     const END_X = 216;
 
     function hasDetails(s, c) {
-        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) || s.current != null ||
-                (s.result != null && s.result.lastAt != null)) { return true; }
         var at = c[:now];
+        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) ||
+                (s.current != null && s.currentAt != null && s.currentAt <= at) ||
+                (s.result != null && s.result.lastAt != null && s.result.valid(at, c[:tz]))) { return true; }
         var from = Stats.clamp(at - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), at);
         return Stress.workouts(c, from, at).size() > 0;
     }
@@ -17,7 +18,7 @@ module Stress {
         Draw.crumb(dc, "Stress");
         var at = c[:now];
         var result = s.result;
-        if (result != null && (at < result.at || at - result.at > 2 * Stress.REFRESH)) { result = null; }
+        if (result != null && (!result.valid(at, c[:tz]) || at - result.at > 2 * Stress.REFRESH)) { result = null; }
         var plot = result == null ? null : result.hour;
         var value = s.currentAt != null && at >= s.currentAt && at - s.currentAt <= 2 * Stress.REFRESH ? s.current : null;
         var direction = result == null || result.lastAt == null || at - result.lastAt > Stress.CADENCE_MAX ? null : result.direction;
@@ -81,7 +82,7 @@ module Stress {
         var r = s.result;
         if (Clock.secondOf(c[:now], c[:tz]) < Stress.DAY_START) {
             Draw.centre(dc, 116, "Daytime starts at 07:00", 22, Draw.ink);
-        } else if (r == null || !r.wide || r.day != c[:d] || r.at <= r.dayFrom) {
+        } else if (r == null || !r.wide || !r.valid(c[:now], c[:tz]) || r.at <= r.dayFrom) {
             Draw.centre(dc, 123, s.pending ? "Reading history" : "No usable history", 22, Draw.grey);
         } else {
             Draw.centre(dc, 70, hhmm(r.dayFrom) + "–" + hhmm(r.at), 18, Draw.grey);
@@ -102,7 +103,7 @@ module Stress {
         Draw.crumb(dc, "Movement");
         Draw.centre(dc, 69, "Today · last 2 h", 18, Draw.grey);
         var r = s.result;
-        var plot = r != null && r.wide && r.day == c[:d] && r.at <= c[:now] ? r.movement : null;
+        var plot = r != null && r.wide && r.valid(c[:now], c[:tz]) ? r.movement : null;
         var until = plot == null ? c[:now] : plot.until;
         var from = plot == null ? Stats.clamp(until - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), until) : plot.from;
         var rows = Stress.workouts(c, from, until);

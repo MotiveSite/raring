@@ -145,6 +145,65 @@ function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger)
     } finally { fresh(); }
 }
 
+(:test)
+function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger) as Boolean {
+    fresh();
+    var view = new PageView(:stressToday);
+    try {
+        var d = Clock.civil(2027, 1, 19);
+        var now = local(d, 12, 0);
+        Nav.clock = now;
+        Goals.confirm(d, Goals.settings());
+        var c = Nav.context();
+        var read = new Stress.Read(now, c[:tz], true);
+        for (var i = 0; i <= 10; i++) { read.sample(now - i * 180, 58); }
+        var s = new Stress.Session();
+        view.stressSession = s;
+        s.result = finishStress(read);
+        s.current = 58;
+        s.currentAt = now;
+        Test.assert(wrote(view, "30 min covered"));
+        var dc = new PageDc();
+        Draw.begin(dc);
+        var shifted = Plan.ctx(now, c[:tz] + 3600);
+        Test.assertEqual(c[:d], shifted[:d]);
+        Stress.today(dc, s, shifted);
+        Test.assert(!stressWrote(dc, "30 min covered"));
+        Nav.clock = now - 30 * 60;
+        dc = new PageDc();
+        Draw.begin(dc);
+        Stress.today(dc, s, Nav.context());
+        Test.assert(!stressWrote(dc, "07:00–12:00") && !stressWrote(dc, "30 min covered"));
+        Test.assert(wrote(view, "Reading history") && s.result == null && s.currentAt == null);
+        return true;
+    } finally { view.onHide(); fresh(); }
+}
+
+(:test)
+function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) as Boolean {
+    fresh();
+    var s = new Stress.Session();
+    try {
+        var now = local(Clock.civil(2027, 1, 19), 12, 0);
+        Nav.clock = now;
+        s.start(true, now, Clock.offset(now));
+        s.step();
+        Test.assertEqual(now, s.currentAt);
+        Nav.clock = now + 20;
+        s.step();
+        // Still after the read's start, but before the last observed time.
+        var rewound = now + 10;
+        Nav.clock = rewound;
+        s.step();
+        Test.assert(s.pending && s.result == null && s.currentAt == rewound);
+        for (var i = 0; s.pending && i < 60; i++) { s.step(); }
+        Test.assert(!s.pending && s.result != null && s.result.at == rewound);
+        s.start(true, rewound, Clock.offset(rewound) + 3600);
+        Test.assert(s.pending && s.result == null && s.currentAt == null);
+        return true;
+    } finally { s.stop(); fresh(); }
+}
+
 (:debug)
 function stressWrote(dc, text) {
     for (var i = 0; i < dc.text.size(); i++) {

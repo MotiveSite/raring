@@ -103,6 +103,7 @@ module Stress {
         const LIMIT = 520;
         const SLICE = 24;
         var at;
+        var tz;
         var day;
         var dayFrom;
         var hour;
@@ -129,8 +130,9 @@ module Stress {
         private var _joined = false;
         private var _from;
 
-        function initialize(now, tz, details) {
+        function initialize(now, offset, details) {
             at = now;
+            tz = offset;
             wide = details;
             day = Clock.day(now, tz);
             var midnight = Clock.start(day, tz);
@@ -144,6 +146,7 @@ module Stress {
             }
         }
 
+        function valid(now, offset) { return at <= now && tz == offset && day == Clock.day(now, offset); }
         function period() { return at - _from + Stress.CADENCE_MAX; }
         function attach(iterator) { _iterator = iterator; }
 
@@ -254,15 +257,19 @@ module Stress {
         private var _details;
         private var _timer;
         private var _read;
+        private var _clock;
 
-        function start(details) {
-            if (active) { return; }
+        function start(details, now, tz) {
+            var reset = observe(now, tz);
+            if (active) {
+                if (reset) { _timer.stop(); schedule(50); }
+                return;
+            }
             if (!Stress.supportsLive() && !Stress.supportsHistory()) { pending = false; return; }
             active = true;
             _details = details;
             _timer = new Timer.Timer();
-            var now = Nav.now();
-            if (result != null && now >= result.at && now - result.at < Stress.REFRESH && (!details || result.wide)) {
+            if (result != null && result.valid(now, tz) && now - result.at < Stress.REFRESH && (!details || result.wide)) {
                 pending = false;
                 schedule((Stress.REFRESH - (now - result.at)) * 1000);
             } else {
@@ -280,22 +287,37 @@ module Stress {
 
         private function schedule(ms) { _timer.start(method(:step), ms, false); }
 
-        private function begin() {
-            var now = Nav.now();
+        private function observe(now, tz) {
+            if (_clock == null) { _clock = [now, tz]; return false; }
+            var changed = now < _clock[0] || tz != _clock[1] || Clock.day(now, tz) != Clock.day(_clock[0], tz);
+            _clock[0] = now;
+            _clock[1] = tz;
+            if (changed) {
+                // Neither a completed result nor any remaining iterator slice belongs to this clock.
+                _read = null;
+                result = null;
+                current = null;
+                currentAt = null;
+                pending = true;
+            }
+            return changed;
+        }
+
+        private function begin(now, tz) {
             recording = Stress.recording();
-            current = recording ? null : attempt(LIVE);
+            current = recording ? null : attempt(LIVE, now, tz);
             currentAt = now;
-            _read = new Read(now, Clock.offset(now), _details);
-            _read.attach(attempt(HISTORY));
+            _read = new Read(now, tz, _details);
+            _read.attach(attempt(HISTORY, now, tz));
             WatchUi.requestUpdate();
             return false;
         }
 
         // A native API can fail independently of the other reading. Keep one handler:
         // Connect IQ includes the foreground exception table in the background image.
-        private function attempt(read) {
+        private function attempt(read, now, tz) {
             try {
-                if (read == BEGIN) { return begin(); }
+                if (read == BEGIN) { return begin(now, tz); }
                 if (read == LIVE) { return Stress.live(); }
                 if (read == HISTORY) { return Stress.history(_read.period()); }
                 return _read.step();
@@ -304,7 +326,10 @@ module Stress {
 
         function step() as Void {
             if (!active) { return; }
-            var done = attempt(_read == null ? BEGIN : SLICE);
+            var now = Nav.now();
+            var tz = Clock.offset(now);
+            observe(now, tz);
+            var done = attempt(_read == null ? BEGIN : SLICE, now, tz);
             if (done == false) { schedule(50); return; }
             result = done == true ? _read : null;
             _read = null;
