@@ -24,7 +24,7 @@ On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals 
 
 ## What comes next
 
-These are target behaviors, not an implementation order or a claim about current Store downloads. Start with the [contribution guide](CONTRIBUTING.md) and confirm the scope with the project maintainer before starting feature work.
+These are target behaviors, not an implementation order or a claim about current Store downloads. Confirm the scope with the project maintainer before starting feature work. External contributors can use the [contribution guide](CONTRIBUTING.md) to submit a pull request; maintainer-authorized changes can land directly on `main` under the [working rules](AGENTS.md).
 
 - **At setup and on waking:** Once a key is accepted, leave setup and start importing automatically; finish the available history and resume after an interruption. Keep navigation responsive. Have Recovery and Exertion ready without needing to walk or open the app as soon as their inputs permit. Say what is pending and catch up on open. The face still tells the time and shows native readings without the app; only show fresh app summaries, and guide the wearer to connect or refresh when needed.
 - **During the day:** Put Stress immediately after Today. Show now and the last hour, direction only when the readings support it, and today's duration with coverage and movement for context. Stress does not change either score; holding Stress on the face still opens Garmin's glance where supported.
