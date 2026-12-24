@@ -174,7 +174,7 @@ def launch(case, mode):
 
 def walk(out, case, mode, prg):
     (Path.home() / ".Garmin/ConnectIQ/simulator.ini").write_text("UseHttpsRequirements=0\n")
-    start = (BED - timedelta(hours=1)).strftime("%F %T") if case == "evening" else f"{TODAY} 08:00:00"
+    start = (BED - timedelta(minutes=61)).strftime("%F %T") if case == "evening" else f"{TODAY} 08:00:00"
     with SleepServer(case) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()

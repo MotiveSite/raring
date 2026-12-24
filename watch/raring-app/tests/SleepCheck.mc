@@ -120,9 +120,6 @@ module SleepFixture {
             Store.put("sc", 2);
             Snap.refresh(now, false);
             SleepStory.refresh(now, Clock.offset(now));
-            Connect.bump();
-            SleepStory.refresh(now, Clock.offset(now));
-            System.println("SLEEP invalidated sc=" + Store.get("sc"));
             Background.registerForTemporalEvent(new Time.Duration(300));
         }
         Store.put("seeded", 1);
@@ -172,6 +169,12 @@ class SleepCheckView extends PageView {
         if (BUILD_ID.equals("sleep-evening")) {
             s = Snap.sleep();
             if (s == null || s["bt"] == null) { return; }
+            if (Store.get("sc") == 2) {
+                Connect.bump();
+                var c = Nav.context();
+                SleepStory.refresh(c[:now], c[:tz]);
+                System.println("SLEEP invalidated sc=" + Store.get("sc"));
+            }
             if (Time.now().value() < s["bt"] - 3600) { return; }
             System.println("SLEEP window");
         } else {
