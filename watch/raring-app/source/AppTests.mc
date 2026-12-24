@@ -4588,9 +4588,15 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     Test.assert(night["sl"] == 420 && night["ss"] == 64 && night["nd"] == 500 && night["nb"] == 480 && night["nx"] == 510);
     Test.assert(night["be"] == 21600 && night["ab"] == 10 && night["we"] - night["ws"] == 39600);
     Test.assert(night["lt"] == 3 * 3600 + 1 && night["pn"] == 510 && night["pr"] == Bed.packRange(1320, 1380));
-    var duplicate = liveSleepRow(date, d);
-    duplicate["nextSleepNeed"]["recommendedBedtimeEndMins"] = 0;
-    var paired = PersonalReadings.sleepRows([liveSleepRow(date, d), duplicate], d, d)[key];
+    var original = liveSleepRow(date, d);
+    var duplicate = {};
+    var fields = original.keys();
+    for (var i = 0; i < fields.size(); i++) { duplicate[fields[i]] = original[fields[i]]; }
+    duplicate["nextSleepNeed"] = {"calendarDate" => original["nextSleepNeed"]["calendarDate"], "actual" => 510,
+        "recommendedBedtimeStartMins" => 1320, "recommendedBedtimeEndMins" => 0};
+    var paired = PersonalReadings.sleepRows([original, duplicate], d, d);
+    Test.assert(paired != null);
+    paired = paired[key];
     Test.assert(paired["sl"] == 420 && paired["nd"] == 500 && paired["nx"] == 510);
     Test.assert(paired["lt"] == 0 && paired["pn"] == 0 && paired["pr"] == 0);
     var hrv = PersonalReadings.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
