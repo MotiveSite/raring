@@ -52,14 +52,13 @@ module Remind {
         var bed = snap["bt"];
         var due = bed - lead * 60;
         if (now < due || now > due + 300) { skipped("outside window"); return; }
-        if (snap["sc"] != Store.get("sc")) { skipped("plan changed"); return; }
         var schedule = Source.schedule();
-        if (schedule == null || schedule[0] != snap["sr"] || schedule[1] != snap["bw"]) { skipped("schedule changed"); return; }
         var device = System.getDeviceSettings();
+        if (schedule == null || schedule[0] != snap["sr"] || schedule[1] != snap["bw"] ||
+            snap["sc"] != Store.get("sc") || snap["h24"] != device.is24Hour) { skipped("plan changed"); return; }
         if (overlaps(due, prefs[1]) || overlaps(now, prefs[1]) || (device has :doNotDisturb && device.doNotDisturb)) {
             skipped("quiet"); return;
         }
-        if (snap["h24"] != device.is24Hour || snap["title"] == null) { return; }
         var options = {:body => snap["body"], :data => [MARKER, evening, bed, snap["bw"]]};
         try {
             // A restart between submission and storage must not give a second buzz.

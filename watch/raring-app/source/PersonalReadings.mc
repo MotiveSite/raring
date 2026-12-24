@@ -136,17 +136,17 @@ module PersonalReadings {
 
     function timing(fields, row, d, next, be, ws, we) {
         var confirmed = row["sleepWindowConfirmed"] == true;
-        var start = Connect.wakeSeconds(row["sleepStartTimestampLocal"], d);
-        var zone = be == null || we == null ? null : d * Clock.DAY + be - we;
-        // An actual local start, not UTC rendered with the current watch zone.
-        // Exclude a night that crossed an offset change from timing history.
-        fields["lt"] = confirmed && ws != null && zone != null && start != null &&
-            start >= -8 * 3600 && start < 4 * 3600 && start < be &&
-            d * Clock.DAY + start - ws == zone ? start + 8 * 3600 + 1 : 0;
         var dated = confirmed && next instanceof Dictionary && exactDate(next["calendarDate"]) == d + 1;
-        fields["pn"] = dated ? Connect.summaryNeed(next["actual"]) : null;
-        if (fields["pn"] == null) { fields["pn"] = 0; }
+        var need = dated ? Connect.summaryNeed(next["actual"]) : null;
+        fields["pn"] = need == null ? 0 : need;
         fields["pr"] = dated ? Bed.packRange(next["recommendedBedtimeStartMins"], next["recommendedBedtimeEndMins"]) : 0;
+        fields["lt"] = 0;
+        if (!confirmed || ws == null || we == null || be == null) { return; }
+        // Compare the event offsets without deriving a start from the watch's current zone.
+        var start = Connect.wakeSeconds(row["sleepStartTimestampLocal"], d);
+        if (start != null && start >= -8 * 3600 && start < 4 * 3600 && start < be && start - be == ws - we) {
+            fields["lt"] = start + 8 * 3600 + 1;
+        }
     }
 
     function utcSeconds(raw) {
