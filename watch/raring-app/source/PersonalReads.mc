@@ -199,9 +199,29 @@ module PersonalForegroundReads {
     }
 
     var _watchedJob = null;
-    var _wakeAt = null;
+    var _syncAt = null;
+    var _morningAt = null;
     var _deadlineTimer = null;
-    var _morningAfterCatchUp = false;
+    var _morning = null;
+
+    class MorningWake {
+        var due;
+        private var _revision;
+        private var _day;
+        private var _attempt;
+
+        function initialize(at) {
+            due = at;
+            _day = PersonalReads.today(at);
+            _revision = Weight.revision();
+            _attempt = Store.get("ga");
+        }
+
+        function current(now) {
+            return _revision != null && Weight.revision() == _revision && Store.get(PersonalReads.STOPPED) != _revision &&
+                Store.get("ga") == _attempt && (now < due || PersonalReads.today(now) == _day);
+        }
+    }
 
     function watchExpiry(job) {
         if (_watchedJob != null) { _watchedJob.discard(); }
@@ -215,52 +235,82 @@ module PersonalForegroundReads {
         scheduleDeadline();
     }
 
-    // Lease expiry and deferred admission share one timer, leaving room for
-    // sliced catch-up and Stress history on devices with limited timers.
-    function wakePriority(at) {
-        if (_wakeAt != null && _wakeAt <= at) { return; }
-        _wakeAt = at;
+    function wakeSync(at) {
+        _syncAt = at;
+        scheduleDeadline();
+    }
+
+    function reserveMorning(now, due) {
+        if (_morning == null || !_morning.current(now)) { _morning = new MorningWake(due); }
+        _morningAt = morningGate(now);
         scheduleDeadline();
     }
 
     // The SDK promises a callback when a request returns, not that every request returns.
     function expire() as Void {
-        var wake = _wakeAt != null && Connect.stamp() >= _wakeAt;
-        if (wake) { _wakeAt = null; }
         var job = _watchedJob;
         if (job != null && !job.current()) { job.discard(); }
-        if (wake) { resumePriority(); }
+        var now = Connect.stamp();
+        if (_syncAt != null && now >= _syncAt) { resumePriority(); }
+        else if (_morningAt != null && now >= _morningAt) { resumeMorning(now); }
         scheduleDeadline();
     }
 
     function resumePriority() {
-        Menu.resumeQueued();
-        resumeMorning();
-    }
-
-    function resumeMorning() {
-        // The collector will hand this wake back once, without another timer tick.
-        if (Nav.boot != null) {
-            _morningAfterCatchUp = true;
-            return;
-        }
-        var deferred = _morningAfterCatchUp;
-        _morningAfterCatchUp = false;
         var now = Connect.stamp();
-        if (Menu.syncing || historyDue(now)) { return; }
-        var at = Weight.morningAt(deferred && Connect.backedOff(now) ? Weight.gateAt(now) : now);
-        if (at == null) { return; }
-        if (at > now || Weight.gateAt(now) > now) { Weight.wakeMorning(now, at); }
-        else { opening(now, new Lang.Method(PersonalAppHost, :openingDone)); }
+        _syncAt = Menu.resumeQueued();
+        if (_morning == null && !historyDue(now)) {
+            var due = Weight.morningAt(now);
+            if (due != null) { _morning = new MorningWake(due); }
+        }
+        resumeMorning(now);
+        scheduleDeadline();
     }
 
-    function catchUpEnded() {
-        if (_morningAfterCatchUp) { resumeMorning(); }
+    function morningGate(now) {
+        var gate = Weight.gateAt(now);
+        return gate > _morning.due ? gate : _morning.due;
     }
 
+    function resumeMorning(now) {
+        _morningAt = null;
+        if (_morning == null) { return; }
+        if (!_morning.current(now) || historyDue(now)) { _morning = null; return; }
+        // These completion paths will hand the work back, not the timer.
+        if (Nav.boot != null || Menu.syncing) { return; }
+        var at = morningGate(now);
+        if (at > now) { _morningAt = at; return; }
+        if (opening(now, new Lang.Method(PersonalAppHost, :openingDone))) { return; }
+        // Admission can lose to a service request after the first gate check.
+        at = morningGate(now);
+        if (at > now) { _morningAt = at; }
+        else { _morning = null; }
+    }
+
+    function recheckMorning() {
+        if (_morning == null) { return; }
+        resumeMorning(Connect.stamp());
+        scheduleDeadline();
+    }
+
+    function clearMorning() {
+        _morning = null;
+        _morningAt = null;
+    }
+
+    function closeDeadlines() {
+        clearMorning();
+        _syncAt = null;
+        _watchedJob = null;
+        if (_deadlineTimer != null) { _deadlineTimer.stop(); _deadlineTimer = null; }
+    }
+
+    // Lease expiry and both admission deadlines share one timer, leaving room
+    // for sliced catch-up and Stress history on devices with limited timers.
     function scheduleDeadline() {
         if (Connect.clock != null) { return; }
-        var at = _wakeAt;
+        var at = _syncAt;
+        if (_morningAt != null && (at == null || _morningAt < at)) { at = _morningAt; }
         if (_watchedJob != null) {
             var expires = _watchedJob.expiresAt();
             if (at == null || expires < at) { at = expires; }
@@ -278,6 +328,7 @@ module PersonalForegroundReads {
     function opening(now, done) {
         var r = PersonalReads.admitMorning(now, true);
         if (r == null) { return false; }
+        if (_morning != null) { clearMorning(); scheduleDeadline(); }
         new PersonalOpening(now, r, done).start(r["key"]);
         return true;
     }
@@ -287,6 +338,7 @@ module PersonalForegroundReads {
         if (r == null) { return false; }
         var job = new PersonalSync(now, r, done, own);
         watchExpiry(job);
+        if (_morning != null) { clearMorning(); scheduleDeadline(); }
         job.start(r["key"]);
         return true;
     }
@@ -672,7 +724,7 @@ class PersonalWeekly extends PersonalReadJob {
     }
     function ended(code) {
         var done = finish();
-        if (done != null) { done.invoke(code); }
+        if (done != null) { done.invoke(code); PersonalForegroundReads.recheckMorning(); }
     }
 }
 

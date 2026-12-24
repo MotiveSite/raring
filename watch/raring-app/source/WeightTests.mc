@@ -262,19 +262,10 @@ function weightReadLeavesTheSlotForAnImminentMorningRead(logger as Test.Logger) 
 
 (:test)
 function morningWakeSurvivesBackToDashboardCatchUp(logger as Test.Logger) as Boolean {
-    syncDay(true);
-    var before = Nav.clock;
-    var day = WeightTestData.seed(before, Weight.revision());
-    Store.drop("personalMorning");
-    PersonalAppHost._opened = true;
-    var net = new WeightTestTransport();
-    Connect.transport = net;
-    var due = before + PersonalReads.OPEN_GAP;
-    Nav.clock = due - 1;
-    Connect.clock = Nav.clock;
-    Test.assert(!Weight.start(Nav.clock, Weight.tail(day), net.method(:done)));
+    var net = reserveImminentMorning();
+    var due = Nav.clock + 1;
     PersonalForegroundReads.expire();
-    Test.assert(PersonalForegroundReads._wakeAt == due && net.count == 0);
+    Test.assert(PersonalForegroundReads._morningAt == due && net.count == 0);
 
     // Returning from Check weight reveals the root and starts another catch-up.
     Nav.catchUp();
@@ -284,7 +275,7 @@ function morningWakeSurvivesBackToDashboardCatchUp(logger as Test.Logger) as Boo
     Connect.clock = due;
     PersonalForegroundReads.expire();
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == null);
+    Test.assert(net.count == 0 && PersonalForegroundReads._morningAt == null && PersonalForegroundReads._morning != null);
     Test.assert(catchUpTicks() > 0 && Nav.boot == null);
     Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
     net.deliver(200, "header.payload.signature");
@@ -297,7 +288,7 @@ function morningWakeSurvivesBackToDashboardCatchUp(logger as Test.Logger) as Boo
     Nav.catchUp();
     catchUpTicks();
     PersonalForegroundReads.expire();
-    Test.assert(PersonalReads.due(Nav.clock, true) && net.count == 2 && PersonalForegroundReads._wakeAt == null);
+    Test.assert(PersonalReads.due(Nav.clock, true) && net.count == 2 && PersonalForegroundReads._morning == null);
     fresh();
     return true;
 }
@@ -311,7 +302,7 @@ function deferredMorningRespectsNewHoldAndBackoff(logger as Test.Logger) as Bool
 }
 
 (:debug)
-function checkDeferredMorningGate(key, wait) {
+function reserveImminentMorning() {
     syncDay(true);
     var before = Nav.clock;
     var day = WeightTestData.seed(before, Weight.revision());
@@ -319,21 +310,27 @@ function checkDeferredMorningGate(key, wait) {
     PersonalAppHost._opened = true;
     var net = new WeightTestTransport();
     Connect.transport = net;
-    var due = before + PersonalReads.OPEN_GAP;
-    Nav.clock = due - 1;
+    Nav.clock = before + PersonalReads.OPEN_GAP - 1;
     Connect.clock = Nav.clock;
     Test.assert(!Weight.start(Nav.clock, Weight.tail(day), net.method(:done)));
+    return net;
+}
+
+(:debug)
+function checkDeferredMorningGate(key, wait) {
+    var net = reserveImminentMorning();
+    var due = Nav.clock + 1;
     Nav.catchUp();
     Nav.clock = due;
     Connect.clock = due;
     PersonalForegroundReads.expire();
     Store.put(key, due);
     catchUpTicks();
-    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == due + wait);
+    Test.assert(net.count == 0 && PersonalForegroundReads._morningAt == due + wait);
     Nav.clock = due + wait - 1;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == due + wait);
+    Test.assert(net.count == 0 && PersonalForegroundReads._morningAt == due + wait);
     Nav.clock++;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
@@ -342,7 +339,140 @@ function checkDeferredMorningGate(key, wait) {
     Test.assert(net.count == 2 && net.request.find("/sleep-service/") != null);
     net.deliver(503, null);
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 2 && PersonalForegroundReads._wakeAt == null);
+    Test.assert(net.count == 2 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+}
+
+(:debug)
+function morningWaitingOnAge(net) {
+    Store.drop("fx");
+    Nav.catchUp();
+    Nav.step();
+    Test.assert(PersonalForegroundReads.weekly(Nav.clock, net.method(:done), false, true));
+    net.deliver(200, "header.payload.signature");
+    Test.assert(net.count == 2 && net.request.find("fitnessage-service") != null);
+    var gate = Nav.clock + Connect.HOLD + 1;
+    Nav.clock++;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(PersonalForegroundReads._morningAt == null && PersonalForegroundReads._morning != null);
+    catchUpTicks();
+    Test.assert(net.count == 2 && PersonalForegroundReads._morningAt == gate);
+    return gate;
+}
+
+(:test)
+function pendingMorningSurvivesLate429AndRevisedDeadline(logger as Test.Logger) as Boolean {
+    var net = reserveImminentMorning();
+    var gate = morningWaitingOnAge(net);
+    var pending = PersonalForegroundReads._morning;
+    var stale = net.reply;
+    Nav.clock = gate - 1;
+    Connect.clock = Nav.clock;
+    net.deliver(429, null);
+    var backoff = Nav.clock + Connect.BACKOFF;
+    Test.assert(PersonalForegroundReads._morning == pending && PersonalForegroundReads._morningAt == backoff);
+    Nav.clock = gate;
+    Connect.clock = Nav.clock;
+    stale.invoke(200, null);
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && Store.get("fx") == null && PersonalForegroundReads._morningAt == backoff);
+
+    // Another reader's late 429 extends backoff after our new deadline was set.
+    Nav.clock = backoff - 1;
+    Connect.clock = Nav.clock;
+    Store.put("gb", Nav.clock);
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && PersonalForegroundReads._morningAt == backoff);
+    var later = Nav.clock + Connect.BACKOFF;
+    Nav.clock = backoff;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && PersonalForegroundReads._morning == pending && PersonalForegroundReads._morningAt == later);
+
+    Nav.catchUp();
+    Nav.clock = later - 1;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2);
+    Nav.clock = later;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && PersonalForegroundReads._morning == pending && PersonalForegroundReads._morningAt == null);
+    catchUpTicks();
+    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
+    net.deliver(200, "header.payload.signature");
+    Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    net.deliver(503, null);
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 4 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function pendingMorningUsesShorterGateAfterAgeReply(logger as Test.Logger) as Boolean {
+    var net = reserveImminentMorning();
+    var gate = morningWaitingOnAge(net);
+    net.deliver(503, null);
+    var earlier = gate - Connect.HOLD - 1 + Connect.GAP;
+    Test.assert(net.count == 2 && PersonalForegroundReads._morningAt == earlier);
+    Nav.clock = earlier - 1;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2);
+    Nav.clock = earlier;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null && PersonalForegroundReads._morning == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function previousMorningWakeIsSatisfiedByAnotherAttempt(logger as Test.Logger) as Boolean {
+    var net = reserveImminentMorning();
+    Nav.clock++;
+    Connect.clock = Nav.clock;
+    Test.assert(PersonalReads.morning(Nav.clock, null, true, true));
+    net.deliver(503, null);
+    // A delayed callback cannot turn the old intent into the next morning attempt.
+    Nav.clock += PersonalReads.OPEN_GAP;
+    Connect.clock = Nav.clock;
+    Test.assert(PersonalReads.due(Nav.clock, true));
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 1 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function pendingMorningCancelsOnStopRotationOrAppExit(logger as Test.Logger) as Boolean {
+    for (var i = 0; i < 3; i++) {
+        var net = reserveImminentMorning();
+        var due = Nav.clock + 1;
+        // A stopped connection, different key, or app exit cannot inherit this wake.
+        if (i == 0) { Store.put(PersonalReads.STOPPED, Weight.revision()); }
+        else if (i == 1) {
+            Store.put(PersonalReads.KEY, {"version" => 1, "revision" => Weight.revision() + 1, "key" => "synthetic-rotated-morning"});
+        } else { PersonalAppHost.exit(); }
+        Nav.clock = due;
+        Connect.clock = due;
+        PersonalForegroundReads.expire();
+        Test.assert(net.count == 0 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+        if (i == 2) {
+            // A new app open evaluates its ordinary reads, not the cancelled alarm.
+            PersonalAppHost.enter();
+            Nav.catchUp();
+            catchUpTicks();
+            Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
+            net.deliver(503, null);
+            PersonalForegroundReads.expire();
+            Test.assert(net.count == 1 && PersonalForegroundReads._morning == null);
+        }
+    }
+    fresh();
+    return true;
 }
 
 (:test)
@@ -365,7 +495,7 @@ function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Log
     Nav.clock = now + Connect.HOLD + 1;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 2 && PersonalForegroundReads._wakeAt == now + Connect.BACKOFF);
+    Test.assert(net.count == 2 && PersonalForegroundReads._syncAt == now + Connect.BACKOFF);
     Nav.clock = now + Connect.BACKOFF;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
@@ -397,7 +527,7 @@ function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     net.deliver(200, "header.payload.signature");
     var late = net.reply;
     Test.assertEqual(:syncing, Menu.sync(now, null));
-    Test.assertEqual(now + Connect.HOLD + 1, PersonalForegroundReads._wakeAt);
+    Test.assertEqual(now + Connect.HOLD + 1, PersonalForegroundReads._syncAt);
     Nav.clock = now + Connect.HOLD;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
@@ -426,7 +556,7 @@ function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     Nav.catchUp();
     catchUpTicks();
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 4 && Store.get("ga") == Nav.clock && PersonalForegroundReads._wakeAt == null);
+    Test.assert(net.count == 4 && Store.get("ga") == Nav.clock && PersonalForegroundReads._syncAt == null && PersonalForegroundReads._morning == null);
 }
 
 (:debug)

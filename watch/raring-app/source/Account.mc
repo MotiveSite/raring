@@ -41,6 +41,7 @@ module PersonalAppHost {
         }
     }
     function exit() {
+        PersonalForegroundReads.closeDeadlines();
         if (_retry != null) { _retry.stop(); }
         if (flow != null) { flow.exit(); }
     }
@@ -73,6 +74,7 @@ module PersonalAppHost {
                 else { actions.resume(now); }
             }
         }
+        PersonalForegroundReads.recheckMorning();
         Menu.refresh();
     }
 
@@ -144,11 +146,15 @@ module PersonalAppHost {
     function openingDone(code, nights) as Void {
         // The reader only invokes this callback for its current lease.
         Connect.free();
+        PersonalForegroundReads.recheckMorning();
         Menu.refresh();
     }
 
     function weeklyDone(code) as Void { Menu.refresh(); }
-    function fillDone(code) as Void { Menu.refresh(); }
+    function fillDone(code) as Void {
+        PersonalForegroundReads.recheckMorning();
+        Menu.refresh();
+    }
 }
 
 class PersonalAppPort extends KeyStorage {

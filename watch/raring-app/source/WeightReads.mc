@@ -25,7 +25,7 @@ module Weight {
         if (Nav.boot != null || Menu.syncing || PersonalForegroundReads.historyDue(now)) { return true; }
         var at = morningAt(now);
         if (at == null) { return false; }
-        wakeMorning(now, at);
+        PersonalForegroundReads.reserveMorning(now, at);
         return true;
     }
 
@@ -49,11 +49,6 @@ module Weight {
         if (sent == null || sent != Store.get("gr")) { return false; }
         var held = Store.get("gh");
         return (held == null || held == hold) && gateAt(now) > now;
-    }
-
-    function wakeMorning(now, at) {
-        var gate = gateAt(now);
-        PersonalForegroundReads.wakePriority(gate > at ? gate : at);
     }
 
     // Only an explicit Weight action can admit a read. Even an idle gate

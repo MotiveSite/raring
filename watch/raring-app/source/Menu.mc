@@ -102,7 +102,7 @@ module Menu {
             _sync = new MenuSync(null, done);
             _sync.revision = Weight.revision();
             syncing = true;
-            PersonalForegroundReads.wakePriority(Weight.gateAt(now));
+            PersonalForegroundReads.wakeSync(Weight.gateAt(now));
             return :syncing;
         }
         _sync = new MenuSync(now, done);
@@ -110,19 +110,17 @@ module Menu {
         return :syncing;
     }
 
-    function resumeQueued() as Void {
-        if (_sync == null || _sync.hold != null) { return; }
+    function resumeQueued() as Number or Null {
+        if (_sync == null || _sync.hold != null) { return null; }
         if (_sync.revision != Weight.revision() || PersonalAppHost.connection() != :connected) {
             _sync.ended(null, 0);
-            return;
+            return null;
         }
-        var now = Nav.now();
-        if (!Connect.admit(now)) {
-            PersonalForegroundReads.wakePriority(Weight.gateAt(now));
-            return;
-        }
+        var now = Connect.stamp();
+        if (!Connect.admit(now)) { return Weight.gateAt(now); }
         catchUp(now);
         refresh();
+        return null;
     }
 
     function catchUp(now) {
