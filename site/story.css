@@ -13,6 +13,28 @@
 .opening figcaption { text-wrap: pretty; }
 .opening figcaption strong { font-size: var(--text-section); }
 .privacy-line { text-align: center; margin-inline: auto; }
+#film { margin: var(--space-lg) auto var(--space-md); }
+#film video { display: block; width: 100%; aspect-ratio: 5 / 2; }
+.playback {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center;
+  gap: 0 var(--space-xs); margin-top: var(--space-xs); font-size: var(--text-sm);
+}
+.playback span { color: var(--color-muted); margin-right: var(--space-md); }
+.playback button, #start-film {
+  background: none; font-weight: 650; padding-inline: var(--space-sm);
+  min-height: 44px; border-radius: 100px; border: 1px solid var(--color-rule);
+}
+#toggle { min-width: 5rem; }
+#start-film:not([hidden]) { display: block; margin: 0 auto var(--space-md); }
+@media (hover: hover) {
+  .playback button:hover, #start-film:hover { background: var(--color-ink); color: var(--color-field); }
+}
+@media (max-width: 44rem) {
+  #film { max-width: 28rem; margin-block: var(--space-md); }
+  #film video { aspect-ratio: 27 / 29; }
+  .playback span { width: 100%; text-align: center; margin: 0 auto var(--space-xs); }
+  .playback button { padding-inline: var(--space-xs); }
+}
 .contents { gap: 0 var(--space-lg); margin-block: var(--space-xs); }
 .contents a { font-size: 1rem; text-decoration: underline; }
 .contents a:last-child { color: var(--color-accent); }

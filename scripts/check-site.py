@@ -3,8 +3,9 @@
 
     python3 -I scripts/check-site.py [site-dir]
 
-Only home, setup and the guide load the local image viewer. Every page must have a strict
-Content-Security-Policy, no inline code or third-party resources, local links and
+Only home, setup and the guide load the local image viewer. Home also plays the local film.
+Every page must have a strict Content-Security-Policy, no inline code or third-party
+resources, local links and
 #anchors that resolve and images with alt text and dimensions. Set RARING_SITE_BLOCKLIST to
 also check against a local list of case-insensitive regular expressions, one
 per line. Exits 1 if it finds a problem.
@@ -23,6 +24,7 @@ ALLOWED_HOSTS = {"github.com", "connect.garmin.com", "apps.garmin.com"}
 PLACEHOLDER = "STORE-LINK-PLACEHOLDER"
 CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
 VIEWER_CSP = CSP + "; script-src 'self'; worker-src 'none'"
+HOME_CSP = VIEWER_CSP + "; media-src 'self'"
 
 
 def forbidden_words():
@@ -42,7 +44,7 @@ class Page(HTMLParser):
         self.watch_images = []
         self.csp = self.canonical = None
         self.in_script = False
-        self.scripts = 0
+        self.scripts = []
         self.text = []
 
     def handle_starttag(self, tag, attrs):
@@ -57,10 +59,16 @@ class Page(HTMLParser):
             self.problems.append(f"<{tag}> is not allowed")
         if tag == "script":
             self.in_script = True
-            self.scripts += 1
-            if self.csp != VIEWER_CSP or len(attrs) != 2 or a != {"src": "viewer.js", "defer": None}:
-                self.problems.append("only the deferred local viewer.js after the viewer CSP is allowed")
+            self.scripts.append(a.get("src"))
+            deferred = len(attrs) == 2 and a.get("src") and a == {"src": a["src"], "defer": None}
+            if self.csp not in (HOME_CSP, VIEWER_CSP) or not deferred:
+                self.problems.append("expected deferred local script after the CSP")
             else:
+                self.sources.append(a["src"])
+        if tag in ("video", "source"):
+            if self.csp != HOME_CSP:
+                self.problems.append("only home may play the film")
+            if "src" in a:
                 self.sources.append(a["src"])
         if tag == "meta" and (a.get("http-equiv") or "").lower() == "content-security-policy":
             self.csp = a.get("content")
@@ -112,11 +120,15 @@ def main() -> int:
         found = [f"{name}: {m}" for m in p.problems]
         if p.canonical is not None and not p.canonical.startswith("https://raring.app/"):
             found.append(f"{name}: canonical link {p.canonical} is not on raring.app")
-        viewer = name in {"index.html", "setup.html", "guide.html"}
-        if p.csp != (VIEWER_CSP if viewer else CSP):
+        policy, scripts = CSP, []
+        if name == "index.html":
+            policy, scripts = HOME_CSP, ["viewer.js", "motion.js"]
+        elif name in {"setup.html", "guide.html"}:
+            policy, scripts = VIEWER_CSP, ["viewer.js"]
+        if p.csp != policy:
             found.append(f"{name}: Content-Security-Policy is missing or changed")
-        if p.in_script or p.scripts != (1 if viewer else 0):
-            found.append(f"{name}: expected one viewer script on home, setup and the guide, none elsewhere")
+        if p.in_script or p.scripts != scripts:
+            found.append(f"{name}: expected scripts {scripts}")
         for href in p.links + p.sources:
             if href.startswith(("mailto:", "tel:")):
                 found.append(f"{name}: {href} is not allowed")
@@ -156,7 +168,7 @@ def main() -> int:
             found.append(f"{name}: matches an entry in RARING_SITE_BLOCKLIST")
         problems += found
     for script in root.glob("*.js"):
-        if script.name != "viewer.js":
+        if script.name not in {"viewer.js", "motion.js"}:
             problems.append(f"{script.name}: unexpected script")
         if forbidden and forbidden.search(script.read_text(encoding="utf-8")):
             problems.append(f"{script.name}: matches an entry in RARING_SITE_BLOCKLIST")

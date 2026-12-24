@@ -6,7 +6,7 @@
   <meta name="description" content="Balance effort with recovery, track weekly goals and follow changes in fitness and resting heart rate on your Garmin watch.">
   <meta name="theme-color" content="#fff6e6">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self'; worker-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self'; worker-src 'none'; media-src 'self'">
   <link rel="canonical" href="https://raring.app/">
   <meta property="og:title" content="Raring | Build fitness you can sustain">
   <meta property="og:description" content="Balance effort with recovery, track weekly goals and follow changes in fitness and resting heart rate on your Garmin watch.">
@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="story.css">
   <script defer src="viewer.js"></script>
+  <script defer src="motion.js"></script>
   <title>Raring | Build fitness you can sustain</title>
 </head>
 <body>
@@ -48,38 +49,54 @@
             </div>
           </div>
         </div>
-        <div class="samples">
-          <span id="shows-title">Simulated readings · Tap to enlarge</span>
-          <span id="effort-key"><span><b>Brackets:</b> today’s suggested range.</span> <span><b>Top of fill:</b> Exertion so far.</span></span>
+        <div id="film" hidden>
+          <video muted playsinline loop preload="none" aria-label="Small decisions. Lasting progress." aria-describedby="story">
+            <source src="assets/raring-phone.mp4" media="(max-width: 44rem)" type="video/mp4">
+            <source src="assets/raring-wide.mp4" type="video/mp4">
+          </video>
+          <p id="story" hidden>Raring Face shows Recovery 72, Ready. Four thousand steps running errands add up to 12 points toward today’s suggested range of 55–69. With 62 of 150 Zone 2 minutes recorded this week, I decide to walk home and skip tonight’s run to make time for sleep. I can look back at six months of running VO₂ max and eight weeks of resting pulse.</p>
+          <div class="playback">
+            <span>Simulated readings · 20 s</span>
+            <button type="button" id="toggle">Play</button>
+            <button type="button" id="replay">Replay</button>
+            <button type="button" id="still">View screens</button>
+          </div>
         </div>
-        <div class="course" id="shows" role="group" aria-labelledby="shows-title">
-          <figure id="face">
-            <a class="shot" id="wrist" href="assets/watch/fenix-face-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring Face on fēnix 9 Pro Solar 47 mm"
-               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face"
-               data-reading="Recovery is 72. The brackets mark today’s suggested Exertion range of 55–69 points. The top of the fill shows 12 so far, below the range. Pulse is 78.">
-              <img src="assets/watch/fenix-face-dark.png" width="260" height="260" alt="Raring Face on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
-            </a>
-            <figcaption><strong id="face-title">Today at a glance</strong>Recovery and effort on the optional Raring Face.</figcaption>
-          </figure>
-          <figure id="day">
-            <a class="shot" id="app" href="assets/watch/fenix-dashboard-dark.png" aria-describedby="effort-key" aria-label="Enlarge Dashboard on fēnix 9 Pro Solar 47 mm"
-               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Dashboard"
-               data-reading="The outline marks today’s suggested range, 55–69 points. The fill reaches 12, still 43 points below it. The 88 Zone 2 minutes are for the week.">
-              <img src="assets/watch/fenix-dashboard-dark.png" width="260" height="260" alt="Dashboard on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
-            </a>
-            <figcaption><strong id="week-title">Make room for rest</strong>88 Zone 2 minutes left this week.</figcaption>
-          </figure>
-          <figure>
-            <a class="shot" id="longer" href="assets/watch/fenix-bigger-dark.png" aria-label="Enlarge Bigger picture on fēnix 9 Pro Solar 47 mm"
-               data-watch="fēnix 9 Pro Solar 47 mm" data-name="Bigger picture"
-               data-reading="Resting heart rate (RHR) fell from 55 to 52 beats a minute across eight weeks of seven-night averages. The bars above show six months of running VO₂ max.">
-              <img src="assets/watch/fenix-bigger-dark.png" width="260" height="260" alt="Bigger picture on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
-            </a>
-            <figcaption><strong>See progress</strong>Eight weeks of resting heart rate.</figcaption>
-          </figure>
+        <div id="screens">
+          <div class="samples">
+            <span id="shows-title">Simulated readings · Tap to enlarge</span>
+            <span id="effort-key"><span><b>Brackets:</b> today’s suggested range.</span> <span><b>Top of fill:</b> Exertion so far.</span></span>
+          </div>
+          <div class="course" id="shows" role="group" aria-labelledby="shows-title">
+            <figure id="face">
+              <a class="shot" id="wrist" href="assets/watch/fenix-face-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring Face on fēnix 9 Pro Solar 47 mm"
+                 data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face"
+                 data-reading="Recovery is 72. The brackets mark today’s suggested Exertion range of 55–69 points. The top of the fill shows 12 so far, below the range. Pulse is 78.">
+                <img src="assets/watch/fenix-face-dark.png" width="260" height="260" alt="Raring Face on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+              </a>
+              <figcaption><strong id="face-title">Today at a glance</strong>Recovery and effort on the optional Raring Face.</figcaption>
+            </figure>
+            <figure id="day">
+              <a class="shot" id="app" href="assets/watch/fenix-dashboard-dark.png" aria-describedby="effort-key" aria-label="Enlarge Dashboard on fēnix 9 Pro Solar 47 mm"
+                 data-watch="fēnix 9 Pro Solar 47 mm" data-name="Dashboard"
+                 data-reading="The outline marks today’s suggested range, 55–69 points. The fill reaches 12, still 43 points below it. The 88 Zone 2 minutes are for the week.">
+                <img src="assets/watch/fenix-dashboard-dark.png" width="260" height="260" alt="Dashboard on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+              </a>
+              <figcaption><strong id="week-title">Make room for rest</strong>88 Zone 2 minutes left this week.</figcaption>
+            </figure>
+            <figure>
+              <a class="shot" id="longer" href="assets/watch/fenix-bigger-dark.png" aria-label="Enlarge Bigger picture on fēnix 9 Pro Solar 47 mm"
+                 data-watch="fēnix 9 Pro Solar 47 mm" data-name="Bigger picture"
+                 data-reading="Resting heart rate (RHR) fell from 55 to 52 beats a minute across eight weeks of seven-night averages. The bars above show six months of running VO₂ max.">
+                <img src="assets/watch/fenix-bigger-dark.png" width="260" height="260" alt="Bigger picture on fēnix 9 Pro Solar 47 mm" fetchpriority="high">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
+              </a>
+              <figcaption><strong>See progress</strong>Eight weeks of resting heart rate.</figcaption>
+            </figure>
+          </div>
+          <button type="button" id="start-film" hidden>Play 20-second film</button>
         </div>
         <p class="privacy-line"><a href="privacy.html">We don’t collect your health data.</a></p>
       </div>
