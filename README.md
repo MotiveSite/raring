@@ -1,24 +1,38 @@
 # Raring
 
-Raring is a Garmin watch app from [MotiveSite](https://github.com/MotiveSite). It tracks activities Garmin records, shows today's Exertion and daily aim, and keeps weekly goals and recent trends on the watch. The optional **Raring Face** shows Recovery, Exertion and the daily aim from the app, alongside the clock and readings from the watch. There is no Raring phone app or cloud service.
+Raring is a standalone Garmin Connect IQ watch app from [MotiveSite](https://github.com/MotiveSite) for people who want to train and recover consistently. It helps you decide what is achievable today, what is left this week, and whether your habits are moving your fitness in the direction you want. Garmin records workouts; Raring puts those recordings and everyday movement in context. The optional **Raring Face** shows the app's Recovery, Exertion and daily aim alongside the clock and native Garmin readings. There is no Raring phone app, cloud service, workout recorder or coaching program.
 
 ## Install and connect Garmin
 
-Look for **Raring** in the [Garmin Connect IQ Store](https://apps.garmin.com/). The watch app works on its own. If you also install **Raring Face**, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows.
+Check the [Garmin Connect IQ Store](https://apps.garmin.com/) for **Raring** and **Raring Face** availability on your watch. The watch app works on its own. If you also install the Raring face, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows. Source builds do not establish Store availability or Garmin's approval of Personal API use in a public listing.
 
 1. Open Raring. On **Set your week**, choose your weekly goals or keep the defaults.
 2. On the dashboard, press **Start → Garmin account → Connect**.
-3. On your phone, follow the Garmin notice or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken). Create a key and keep the page open: Garmin only shows the key once.
-4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste the key into **Garmin Personal API key** and save.
-5. Open Raring on the watch. **Key saved** includes the last four characters, so you can check that the watch has the right key. Keep the app open while it reads your last 60 nights. The import can take up to a minute to start and resumes if interrupted.
+3. On your phone, follow the Garmin notice or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken). Create your own key and keep the page open: Garmin only shows it once.
+4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste only your key into **Garmin Personal API key** and save. Raring uses Garmin's official Personal API to read the data it needs from your Garmin account. MotiveSite receives neither your key nor your readings.
+5. Open Raring on the watch. **Key saved** includes the last four characters so you can check which key it accepted. Keep the app open while it reads the available history from the last 60 nights. The import can take up to a minute to start and resumes if interrupted.
 
 If Garmin rejects a replacement key, Raring keeps the old one. Check what you pasted and try again. If Garmin asks you to wait, retry after the time shown.
 
 ## Use Raring
 
-Up and Down cycle through Dashboard, Today, Week, Trends and Bigger picture. On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Back returns to the dashboard and exits from there.
+- **Today:** Use Recovery to understand how you came into the day and Exertion against your daily aim to decide what more is reasonable. See which workouts and everyday movement added effort.
+- **This week:** Choose attainable goals. See what counts and what is left, then review the week before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
+- **Over time:** See how effort relates to the following morning's Recovery. Use longer trends such as resting heart rate, HRV, VO₂ max and Garmin's Fitness Age when available to notice change, not to judge a single day.
 
-Garmin records your workouts. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest 30 minutes of heart rate inside that window. If a reading is missing, Raring shows it as unavailable, not zero.
+On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Up and Down move between pages; Back returns to the dashboard and exits from there. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
+
+## What comes next
+
+These are expected behaviors, not features promised in the current Store downloads:
+
+- **At setup and on waking:** Once a key is accepted, leave setup and start importing automatically; finish the available history and resume after an interruption. Keep navigation responsive. Have Recovery and Exertion ready without needing to walk or open the app as soon as their inputs permit. Say what is pending and catch up on open. The face still tells the time and shows native readings without the app; only show fresh app summaries, and guide the wearer to connect or refresh when needed.
+- **During the day:** Put Stress immediately after Today. Show now and the last hour, direction only when the readings support it, and today's duration with coverage and movement for context. Stress does not change either score; holding Stress on the face still opens Garmin's glance where supported.
+- **Tonight and this week:** Help the wearer choose a feasible bedtime from the day's plan, not reread Garmin's morning report. Make estimated sleep debt and changes visible when supported, along with bedtime rhythm across comparable nights. Give at most one useful opt-in cue, with time to act and a reason. Keep Wind down quiet and withhold advice when inputs are stale or invalid.
+- **Over time:** Show Garmin weight and optional body fat, using a solid blue trend and open amber marks for the individual readings. Offer optional reminders after 4, 7 or 14 days and never put them ahead of essential Garmin sync.
+- **Across watches:** Keep the app and face black on AMOLED, support Solar and other MIP layouts, and keep controls legible across screen sizes. These stories do not call for a face redesign.
+
+See [Connect IQ development](docs/connect-iq.md) for the watch contracts and how to verify them. Use the [package guide](docs/connect-iq-publishing.md) for the separate Store handoff requirements.
 
 ## Build and install a test package
 
@@ -35,7 +49,9 @@ This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosola
 
 ## Website
 
-`just site-preview` serves the static site locally; `just site-check` checks its links and assets. The watch images are simulator captures using synthetic data. Set `RARING_SITE_BLOCKLIST` to a local pattern file for an additional content check. The Pages workflow checks the site but only deploys it when GitHub Pages is configured and `RARING_PAGES_ENABLED` is `true`.
+[raring.app](https://raring.app/) is the GitHub Pages site. Lead with the Store, keep setup compact and illustrated, and show why today, this week and longer-term progress matter. Under **See progress**, use the strongest relevant watch screens; use populated Stress once it is available. Screenshots should stay sharp and unclipped when scaled and reflect the actual watch UI. A preview is not approval to publish.
+
+`just site-preview` serves the site locally; `just site-check` checks links and assets. Watch images use synthetic simulator data. Set `RARING_SITE_BLOCKLIST` to a local pattern file for an additional content check. The Pages workflow only deploys when GitHub Pages is configured and `RARING_PAGES_ENABLED` is `true`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
 
