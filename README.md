@@ -4,7 +4,7 @@ Raring is a standalone Garmin Connect IQ watch app from [MotiveSite](https://git
 
 ## Install and connect Garmin
 
-Check the [Garmin Connect IQ Store](https://apps.garmin.com/) for **Raring** and **Raring Face** availability on your watch. The watch app works on its own. If you also install the Raring face, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows. Source builds do not establish Store availability or Garmin's approval of Personal API use in a public listing.
+Check the [Garmin Connect IQ Store](https://apps.garmin.com/) for **Raring** and **Raring Face** availability on your watch. The watch app works on its own. If you also install the Raring face, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows. A source build does not establish Store availability.
 
 1. Open Raring. On **Set your week**, choose your weekly goals or keep the defaults.
 2. On the dashboard, press **Start → Garmin account → Connect**.
@@ -29,7 +29,7 @@ These are expected behaviors, not features promised in the current Store downloa
 - **At setup and on waking:** Once a key is accepted, leave setup and start importing automatically; finish the available history and resume after an interruption. Keep navigation responsive. Have Recovery and Exertion ready without needing to walk or open the app as soon as their inputs permit. Say what is pending and catch up on open. The face still tells the time and shows native readings without the app; only show fresh app summaries, and guide the wearer to connect or refresh when needed.
 - **During the day:** Put Stress immediately after Today. Show now and the last hour, direction only when the readings support it, and today's duration with coverage and movement for context. Stress does not change either score; holding Stress on the face still opens Garmin's glance where supported.
 - **Tonight and this week:** Help the wearer choose a feasible bedtime from the day's plan, not reread Garmin's morning report. Make estimated sleep debt and changes visible when supported, along with bedtime rhythm across comparable nights. Give at most one useful opt-in cue, with time to act and a reason. Keep Wind down quiet and withhold advice when inputs are stale or invalid.
-- **Over time:** Show Garmin weight and optional body fat, using a solid blue trend and open amber marks for the individual readings. Offer optional reminders after 4, 7 or 14 days and never put them ahead of essential Garmin sync.
+- **Over time:** Show Garmin weight and optional body fat, using a solid blue trend and open amber marks for the individual readings. Those colours identify the series, not your status. Offer optional reminders after 4, 7 or 14 days and never put them ahead of essential Garmin sync.
 - **Across watches:** Keep the app and face black on AMOLED, support Solar and other MIP layouts, and keep controls legible across screen sizes. These stories do not call for a face redesign.
 
 See [Connect IQ development](docs/connect-iq.md) for the watch contracts and how to verify them. Use the [package guide](docs/connect-iq-publishing.md) for the separate Store handoff requirements.
