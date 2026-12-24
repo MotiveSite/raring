@@ -40,14 +40,19 @@ module Stress {
 
     function workouts(c, from, to) {
         var out = [];
-        var dd = c[:dd];
-        var rows = dd == null ? null : dd["as"];
-        if (!(rows instanceof Array)) { return out; }
-        for (var i = 0; i < rows.size(); i++) {
-            var r = rows[i];
-            // Saved rows keep duration rounded to minutes, not an exact end time.
-            var end = r[0] + r[1] * 60;
-            if (r[0] < to && end > from) { out.add([r[0], end]); }
+        if (from >= to) { return out; }
+        // Rows belong to their start day. The collector cannot save a workout
+        // longer than its activity lookback; keep the owning day for the label.
+        var first = Clock.day(from - Collect.ACTIVITY_AGE, c[:tz]);
+        for (var d = c[:d]; d >= first; d--) {
+            var dd = d == c[:d] ? c[:dd] : Store.day(d);
+            var rows = dd == null ? null : dd["as"];
+            if (!(rows instanceof Array)) { continue; }
+            for (var i = 0; i < rows.size(); i++) {
+                var r = rows[i];
+                var end = r[0] + r[1] * 60;
+                if (r[0] < to && end > from) { out.add([r[0], end, d]); }
+            }
         }
         return out;
     }
@@ -61,11 +66,11 @@ module Stress {
         var samples = 0;
 
         function initialize(start, end) {
-            from = start < end ? start : end - 1;
+            from = start;
             until = end;
         }
 
-        function x(at) { return (at - from) * Stress.PLOT_WIDTH / (until - from); }
+        function x(at) { return from == until ? 0 : (at - from) * Stress.PLOT_WIDTH / (until - from); }
 
         private function mark(i, v) {
             if (low[i] == null || v < low[i]) { low[i] = v; }

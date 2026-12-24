@@ -97,6 +97,63 @@ function stressHourCanCrossMidnightButDayAndWorkoutWindowsDoNot(logger as Test.L
 }
 
 (:test)
+function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var d = Clock.civil(2027, 1, 19);
+        var midnight = local(d, 0, 0);
+        var now = midnight + 600;
+        Nav.clock = now;
+        var start = midnight - 12 * 60;
+        Store.putDay(d - 1, {"as" => [[start, 17, Act.CARDIO, -1, -1, 100, 20.0, Act.K_RUN]], "aw" => 20.0});
+        Store.putDay(d, {"c" => 600, "t" => 12.0});
+        var c = Nav.context();
+        var read = new Stress.Read(now, c[:tz], true);
+        var rising = [15, 26, 31, 34, 36, 39, 41, 45, 49, 53, 55, 58];
+        for (var i = 0; i < rising.size(); i++) { read.sample(now - (rising.size() - 1 - i) * 180, rising[i]); }
+        var s = new Stress.Session();
+        s.result = finishStress(read);
+        s.pending = false;
+        s.current = 58;
+        s.currentAt = now;
+        Test.assertEqual(:rising, read.direction);
+        var dc = new PageDc();
+        Draw.begin(dc);
+        Stress.now(dc, s, c);
+        Test.assert(stressWrote(dc, "Trend unclear") && !stressWrote(dc, "Rising") && !stressWrote(dc, "Try a quiet pause?"));
+        dc = new PageDc();
+        Draw.begin(dc);
+        Stress.movement(dc, s, c);
+        Test.assert(stressWrote(dc, "Run · 23:48") && !stressWrote(dc, "No saved workouts"));
+        Test.assert(stressWrote(dc, "Exertion " + Score.exertion(c[:dd]).toNumber()));
+        var lane = 0;
+        for (var i = 0; i < dc.rects.size(); i++) {
+            var bar = dc.rects[i];
+            if (bar[1] == 169 && bar[4] == Draw.ex) {
+                Test.assert(bar[0] == Stress.X && bar[2] == Stress.PLOT_WIDTH / 2 && bar[3] == 4);
+                lane++;
+            }
+        }
+        Test.assertEqual(1, lane);
+        Test.assertEqual(0, Stress.workouts(c, midnight + 300, now).size());
+        Test.assertEqual(0, Stress.workouts(c, midnight, midnight).size());
+        Test.assertEqual(midnight, new Stress.Read(midnight, c[:tz], true).movement.from);
+        Store.putDay(d - 2, {"as" => [[midnight - 25 * 3600, 25 * 60 + 5]]});
+        Test.assertEqual(2, Stress.workouts(c, midnight, now).size());
+        Test.assert(Store.day(d)["as"] == null && Store.day(d - 1)["as"][0][0] == start);
+        return true;
+    } finally { fresh(); }
+}
+
+(:debug)
+function stressWrote(dc, text) {
+    for (var i = 0; i < dc.text.size(); i++) {
+        if (dc.text[i][1].equals(text)) { return true; }
+    }
+    return false;
+}
+
+(:test)
 function stressFollowsTodayAndKeepsWorkoutAndAimSeparate(logger as Test.Logger) as Boolean {
     var now = 12 * 3600;
     var c = {:now => now, :d => 0, :tz => 0,

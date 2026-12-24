@@ -6,8 +6,11 @@ module Stress {
     const END_X = 216;
 
     function hasDetails(s, c) {
-        return (s.pending && (Stress.supportsLive() || Stress.supportsHistory())) || s.current != null ||
-            (s.result != null && s.result.lastAt != null) || Stress.workouts(c, c[:now] - 2 * Stress.HOUR, c[:now]).size() > 0;
+        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) || s.current != null ||
+                (s.result != null && s.result.lastAt != null)) { return true; }
+        var at = c[:now];
+        var from = Stats.clamp(at - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), at);
+        return Stress.workouts(c, from, at).size() > 0;
     }
 
     function now(dc, s, c) {
@@ -18,7 +21,8 @@ module Stress {
         var plot = result == null ? null : result.hour;
         var value = s.currentAt != null && at >= s.currentAt && at - s.currentAt <= 2 * Stress.REFRESH ? s.current : null;
         var direction = result == null || result.lastAt == null || at - result.lastAt > Stress.CADENCE_MAX ? null : result.direction;
-        var moving = s.recording || Nav.boot != null || Stress.workouts(c, at - 2 * Stress.DIRECTION_WINDOW, at).size() > 0;
+        var moving = s.recording || Nav.boot != null || (direction != null &&
+            Stress.workouts(c, at - 2 * Stress.DIRECTION_WINDOW, at).size() > 0);
         var cue = null;
         if (value != null) {
             var word = direction == null || moving ? "Trend unclear" : direction == :rising ? "Rising" :
@@ -100,7 +104,7 @@ module Stress {
         var r = s.result;
         var plot = r != null && r.wide && r.day == c[:d] && r.at <= c[:now] ? r.movement : null;
         var until = plot == null ? c[:now] : plot.until;
-        var from = plot == null ? Stats.clamp(until - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), until - 1) : plot.from;
+        var from = plot == null ? Stats.clamp(until - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), until) : plot.from;
         var rows = Stress.workouts(c, from, until);
         if ((plot != null && plot.samples > 0) || rows.size() > 0) {
             if (plot == null) { plot = new Plot(from, until); }
@@ -119,17 +123,18 @@ module Stress {
         }
         var workout = Nav.boot != null ? "Checking workouts" : "No saved workouts";
         if (rows.size() > 0) {
-            var start = rows[0][0];
+            var latest = rows[0];
             for (var i = 1; i < rows.size(); i++) {
-                if (rows[i][0] > start) { start = rows[i][0]; }
+                if (rows[i][0] > latest[0]) { latest = rows[i]; }
             }
             workout = "Saved workout";
-            var made = Pages.plan(:made, c)[:rows];
+            var today = latest[2] == c[:d];
+            var made = today ? Pages.plan(:made, c)[:rows] : Plan.made({:dd => Store.day(latest[2]), :tz => c[:tz]})[:rows];
             for (var i = 0; i < made.size(); i++) {
                 var m = made[i];
-                if (m[:start] != start) { continue; }
-                workout = m[:name] + " · " + hhmm(start);
-                if (m[:pts] != null) { workout += " · +" + m[:pts] + (m[:pts] == 1 ? " pt" : " pts"); }
+                if (m[:start] != latest[0]) { continue; }
+                workout = m[:name] + " · " + hhmm(latest[0]);
+                if (today && m[:pts] != null) { workout += " · +" + m[:pts] + (m[:pts] == 1 ? " pt" : " pts"); }
                 break;
             }
             if (rows.size() > 1) {
