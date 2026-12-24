@@ -3,6 +3,13 @@ import Toybox.StringUtil;
 import Toybox.System;
 import Toybox.Timer;
 
+// This fixture builds with -r to exercise the release reader. The usual
+// debug capture is excluded; supply the sink only in the Personal check.
+(:background :glance)
+module Log {
+    var capture = null;
+}
+
 module PersonalReadingsCheck {
     function run(done) { new PersonalReadingsCheckRun(done).next(); }
 
