@@ -2,6 +2,33 @@
 
 Use the pinned SDK and build commands in the [README](../README.md#build-and-install-a-test-package). Device definitions live under `~/.Garmin/ConnectIQ/Devices/`. The [Garmin device reference](https://developer.garmin.com/connect-iq/compatible-devices/) lists device APIs, displays and per-app-type memory limits.
 
+## Watch behavior to preserve
+
+- The app owns Recovery, Exertion, daily aim, goals and history. Count Garmin-recorded workouts and separately measured everyday effort; intensity minutes are not zone minutes. Retain local background and saved-activity collection, and catch up on open without blocking navigation. Label estimates and never invent contributions, zones or scores.
+- The face uses independent Garmin-native readings and the app's timestamped summaries. Reject stale, future or incompatible app data; never mix days or calculate another score. Keep the existing protected complication IDs and reserve the range 0–3 for Raring. Preserve native hold targets, including Stress. See the [face guide](../watch/raring-face/README.md) for the current transport and freshness rules.
+- On main the app and face manifests list fēnix 9 Pro Solar 47 mm and Forerunner 970. Use the manifests to check source targets; only the Store establishes download availability. As support expands, exercise small and large round screens, wide fonts, black-only AMOLED and both MIP themes. Check hold targets, system status clearance, partial updates where supported and low-power behavior on the appropriate display.
+
+## Garmin account and morning reads
+
+The official Personal API is the only account route: no legacy login, migration or fallback. Explain what the key is for, who receives it, and where to [get a key from Garmin](https://connect.garmin.com/app/settings/personalApiToken), including where the Garmin notice cannot open a browser. Use one standard Connect IQ setting for the wearer's own key, subject to Garmin's Personal API terms. Validate a replacement before keeping it; don't expose or log it. Retain only data needed for watch features. The face gets no account credentials and makes no account requests.
+
+The target is automatic setup completion and a resumable first import of all available nights in the 60-night window. Test a save with the app open on setup and with it closed, the same key saved again, invalid and interrupted saves, import progress and resumption, and navigation during catch-up. A sideload does not verify delivery through phone settings.
+
+Recovery needs usable overnight HRV and measured sleep for the correct night, sleep need and a comparable baseline. Raring's overnight resting HR estimate uses qualifying data inside Garmin's sleep window, not Garmin's daily resting HR or the wearer's profile setting. Read independent valid inputs without guessing a score. The background collector should check around expected waking without steps, respect request admission and Garmin backoff, keep incomplete nights pending, and catch up on open. Check that delayed or empty replies, updates to main sleep, naps, and midnight do not turn yesterday's result into today's. Scheduled wake is not detected waking and a successful reply is not proof that it contains usable data.
+
+Keep diagnostics, test coverage and background morning reads intact. Require at least **1,024 B** free at the tightest representative simulator reply, including structured, empty and interrupted cases. Measure the exact candidate on physical watches before pursuing more memory headroom; simulator margins are not hardware evidence.
+
+## Verify the next watch stories
+
+| Story | Acceptance checks |
+| --- | --- |
+| Stress | Navigate there directly after Today by touch and buttons. Show current stress, the last hour and a direction only with enough recent samples. Show today's time in stress with measured coverage and movement; no measurement is not calm time. Check gaps, activity and midnight without changing scores or the native face hold. |
+| Weight | Keep Garmin weight and optional body fat distinct. Verify the solid blue trend against open amber marks for individual readings, gaps and partial history. The series colours do not grade the reading. Verify Off and 4/7/14-day reminder intervals; essential sync always takes priority. |
+| Sleep | From Today, open a day-aware plan for the next sleep opportunity. Keep Garmin's dated next bedtime range distinct from retrospective Alignment. Use a credible wake and sleep need; don't add debt again to Garmin's adjusted need. Show estimated debt and change only when supported. Test an attainable range or time, and silence for stale, invalid or infeasible data. In Week, compare bedtime rhythm and debt only across comparable nights with enough coverage. |
+| Wind down | Main has Sleep and This evening pages, with the bedtime reminder on unless the wearer turns it off. For the new cue, preserve explicit Off and require a fresh opt-in; the old default-on state is not consent. Test at most one cue for a useful, feasible change, with the chosen lead and a reason. In Wind down, make the bedtime and wake easy to read, not a countdown or grade. Exercise invalidation, clock changes, reboot and delayed opening without a second or stale cue. Leave Garmin's own reports alone. |
+
+These are acceptance targets, not evidence of delivery. Use synthetic fixtures and observation-driven tests; verify live timing, actual complication delivery, display overlays, phone settings and notification behavior separately on physical watches. Keep real evidence private.
+
 ## Sideload a test build
 
 1. Copy the signed, device-specific `RARING-APP.prg` to `GARMIN/APPS` over USB or MTP. Install the app before the optional `RARING-FACE.prg`.
@@ -21,4 +48,4 @@ Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the
 
 A sideloaded app logs only if a matching file already exists under `GARMIN/APPS/LOGS`. Create `NAME.TXT` using the basename the watch assigned the app. `RUN` marks a background or catch-up pass, and `NET personal` reports the last reply type, status and free memory. An HTTP 200 says Garmin replied, not that Raring could use the body. Match any `CIQ_LOG.YAML` record by app name and time. Keep raw logs private.
 
-The simulator cannot prove physical on-watch delivery, background scheduling or the firmware's LTE overlay.
+Use the app's send outcome and the face's per-source freshness to separate collector failures from delivery failures. Verify on physical watches with matching builds; the simulator cannot prove physical on-watch delivery, background scheduling or the firmware's LTE overlay.
