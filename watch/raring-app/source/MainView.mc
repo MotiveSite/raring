@@ -169,97 +169,97 @@ module Nav {
         if (dd["eu"] != 1 && eveningAvailable(c)) { return :evening; }
         return null;
     }
-}
 
-// The view can paint saved data while this catches up. On the foreground VM,
-// do not combine heart-rate, activity history and publication in one callback.
-class ForegroundCollection {
-    const ACTIVITY_SLICE = 32;
-    private var _phase = :measure;
-    private var _walk;
-    private var _measuredAt;
-    private var _day;
-    private var _offset;
-    private var _rows;
-    private var _row;
+    // The view can paint saved data while this catches up. On the foreground VM,
+    // do not combine heart-rate, activity history and publication in one callback.
+    class ForegroundCollection {
+        const ACTIVITY_SLICE = 32;
+        private var _phase = :measure;
+        private var _walk;
+        private var _measuredAt;
+        private var _day;
+        private var _offset;
+        private var _rows;
+        private var _row;
 
-    function restartWalk() {
-        if (_phase != :walk) { return false; }
-        _walk = [null, [], 0, 0, 0, null];
-        return true;
-    }
-
-    function step(now) {
-        if (_phase == :measure) {
-            var offset = Clock.offset(now);
-            var day = Clock.day(now, offset);
-            if (_day != day) {
-                var owed = Store.get(Collect.OWED_NIGHT);
-                if (owed != null && owed != day) {
-                    Collect.night(owed);
-                    return false;
-                }
-                // Journal the day before advancing pulse, including partial slices.
-                if (owed != day) { Store.save(Collect.OWED_NIGHT, day); }
-                _day = day;
-            }
-            if (Collect.measure(now, offset)) {
-                _measuredAt = now;
-                _offset = offset;
-                _phase = :walk;
-                restartWalk();
-            }
-        } else if (_phase == :walk) {
-            var rows = Source.activitySlice(_measuredAt, _walk, ACTIVITY_SLICE);
-            if (rows != false) {
-                _walk = null;
-                if (rows == null) {
-                    Collect.ingest(null, _measuredAt, _offset);
-                    _phase = :records;
-                } else {
-                    _rows = rows;
-                    _row = 0;
-                    _phase = :ingest;
-                }
-            }
-        } else if (_phase == :ingest) {
-            // Scan all eligible rows regardless of pulse progress. Already saved
-            // starts are deduplicated, so a new launch can start the walk again.
-            var end = _row + 4;
-            while (_row < _rows.size() && _row < end) {
-                var read = Collect.ingest([_rows[_row]], _measuredAt, _offset);
-                _row++;
-                if (read > 0) { break; }
-            }
-            if (_row == _rows.size()) {
-                _rows = null;
-                _phase = :records;
-            }
-        } else {
-            // Finish the measured night before starting another day, unless the
-            // service already settled it between callbacks.
-            if (_phase == :records && Store.get(Collect.OWED_NIGHT) == _day) { Collect.night(_day); }
-            var offset = Clock.offset(now);
-            // A publication and its inputs belong to the same local day.
-            if (offset != _offset || Clock.day(now, offset) != _day) {
-                _phase = :measure;
-            } else if (_phase == :records) {
-                Collect.vo2(_measuredAt, _day);
-                if (Store.get("sk") == 1) { Collect.markSick(_day); }
-                _phase = :publish;
-            } else if (_phase == :publish) {
-                var saved = Snap.saved();
-                if (saved != null && saved["t"] instanceof Number && saved["t"] > _measuredAt && saved["t"] <= now) {
-                    _phase = :measure;
-                    return false;
-                }
-                Snap.refresh(_measuredAt, false);
-                // Personal reads start in the next callback, not under publication.
-                _phase = :done;
-            } else {
-                return true;
-            }
+        function restartWalk() {
+            if (_phase != :walk) { return false; }
+            _walk = [null, [], 0, 0, 0, null];
+            return true;
         }
-        return false;
+
+        function step(now) {
+            if (_phase == :measure) {
+                var offset = Clock.offset(now);
+                var day = Clock.day(now, offset);
+                if (_day != day) {
+                    var owed = Store.get(Collect.OWED_NIGHT);
+                    if (owed != null && owed != day) {
+                        Collect.night(owed);
+                        return false;
+                    }
+                    // Journal the day before advancing pulse, including partial slices.
+                    if (owed != day) { Store.save(Collect.OWED_NIGHT, day); }
+                    _day = day;
+                }
+                if (Collect.measure(now, offset)) {
+                    _measuredAt = now;
+                    _offset = offset;
+                    _phase = :walk;
+                    restartWalk();
+                }
+            } else if (_phase == :walk) {
+                var rows = Source.activitySlice(_measuredAt, _walk, ACTIVITY_SLICE);
+                if (rows != false) {
+                    _walk = null;
+                    if (rows == null) {
+                        Collect.ingest(null, _measuredAt, _offset);
+                        _phase = :records;
+                    } else {
+                        _rows = rows;
+                        _row = 0;
+                        _phase = :ingest;
+                    }
+                }
+            } else if (_phase == :ingest) {
+                // Scan all eligible rows regardless of pulse progress. Already saved
+                // starts are deduplicated, so a new launch can start the walk again.
+                var end = _row + 4;
+                while (_row < _rows.size() && _row < end) {
+                    var read = Collect.ingest([_rows[_row]], _measuredAt, _offset);
+                    _row++;
+                    if (read > 0) { break; }
+                }
+                if (_row == _rows.size()) {
+                    _rows = null;
+                    _phase = :records;
+                }
+            } else {
+                // Finish the measured night before starting another day, unless the
+                // service already settled it between callbacks.
+                if (_phase == :records && Store.get(Collect.OWED_NIGHT) == _day) { Collect.night(_day); }
+                var offset = Clock.offset(now);
+                // A publication and its inputs belong to the same local day.
+                if (offset != _offset || Clock.day(now, offset) != _day) {
+                    _phase = :measure;
+                } else if (_phase == :records) {
+                    Collect.vo2(_measuredAt, _day);
+                    if (Store.get("sk") == 1) { Collect.markSick(_day); }
+                    _phase = :publish;
+                } else if (_phase == :publish) {
+                    var saved = Snap.saved();
+                    if (saved != null && saved["t"] instanceof Number && saved["t"] > _measuredAt && saved["t"] <= now) {
+                        _phase = :measure;
+                        return false;
+                    }
+                    Snap.refresh(_measuredAt, false);
+                    // Personal reads start in the next callback, not under publication.
+                    _phase = :done;
+                } else {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 }

@@ -210,6 +210,15 @@ module Menu {
     }
 
     function garmin() { return PersonalAppHost.openAccount(_menu); }
+
+    class MenuSync {
+        var hold;
+        var done;
+        var revision;
+
+        function initialize(now, callback) { hold = now; done = callback; }
+        function ended(code, nights) as Void { Menu.ended(self, code); }
+    }
 }
 
 class RaringMenu extends WatchUi.Menu2 {
@@ -226,15 +235,6 @@ class RaringMenu extends WatchUi.Menu2 {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         }
     }
-}
-
-class MenuSync {
-    var hold;
-    var done;
-    var revision;
-
-    function initialize(now, callback) { hold = now; done = callback; }
-    function ended(code, nights) as Void { Menu.ended(self, code); }
 }
 
 class MenuDelegate extends WatchUi.Menu2InputDelegate {
