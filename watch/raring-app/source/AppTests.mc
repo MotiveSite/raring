@@ -520,10 +520,22 @@ function appLogIsBoundedAndHoldsNoSecrets(logger as Test.Logger) as Boolean {
         if (Log.capture[i].find("LOG full") == 0) { full++; } else { bytes += Log.capture[i].length() + 1; }
     }
     Test.assert(full == 1 && bytes <= Log.DAY_MAX);
-    // The count survives a restart of the process (it is in storage).
+    Test.assertEqual("LOG full " + bytes + " today, " + bytes + " in all; no more until tomorrow",
+        Log.capture[Log.capture.size() - 1]);
+    var budget = Store.get("lg");
+    Test.assert(budget[2] == bytes && budget[3] == bytes && budget[4] == 1);
+    // The saved full marker suppresses later lines, even with a new sink.
     Log.capture = [];
     Log.line("again");
-    Test.assert(Log.capture.size() == 0 || Log.capture[0].find("LOG full") == 0);
+    Test.assertEqual(0, Log.capture.size());
+    var total = Log.TOTAL_MAX - 1;
+    Store.put("lg", [BUILD_ID, budget[1], 5, total, 0]);
+    Log.line("again");
+    Log.line("again");
+    Test.assertEqual(1, Log.capture.size());
+    Test.assertEqual("LOG full 5 today, " + total + " in all; no more until a new build", Log.capture[0]);
+    budget = Store.get("lg");
+    Test.assert(budget[2] == 5 && budget[3] == total && budget[4] == 1);
     Log.off = true;
     Log.capture = null;
     return true;

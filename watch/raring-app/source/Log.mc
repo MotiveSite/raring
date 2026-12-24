@@ -36,13 +36,11 @@ module Log {
         if (b[4] == 1) { return; }
         if (b[2] + n > DAY_MAX || b[3] + n > TOTAL_MAX) {
             b[4] = 1;
-            var full = "LOG full " + b[2] + " today, " + b[3] + " in all; no more until " + (b[3] + n > TOTAL_MAX ? "a new build" : "tomorrow");
-            Store.put("lg", b);
-            if (Log has :capture && capture != null) { capture.add(full); } else { System.println(full); }
-            return;
+            text = "LOG full " + b[2] + " today, " + b[3] + " in all; no more until " + (b[3] + n > TOTAL_MAX ? "a new build" : "tomorrow");
+        } else {
+            b[2] += n;
+            b[3] += n;
         }
-        b[2] += n;
-        b[3] += n;
         Store.put("lg", b);
         if (Log has :capture && capture != null) { capture.add(text); } else { System.println(text); }
     }
