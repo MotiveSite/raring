@@ -668,6 +668,7 @@ module Pages {
 }
 
 class PageView extends WatchUi.View {
+    const CHECK_IN_Y = 223;
     var id;
     // Whether the page was pushed over another, so Back pops it. The first
     // page isn't: Back goes to the dashboard, and from there leaves the app.
@@ -675,6 +676,7 @@ class PageView extends WatchUi.View {
     private var _top = 0;
     private var _more = 0;
     private var _asked = false;
+    private var _weightAction = null;
     private var _windEvening = null;
     var windTimer = null;
     private var _windAt = null;
@@ -892,6 +894,11 @@ class PageView extends WatchUi.View {
         var dx = x - 130;
         var dy = y - 130;
         if (dx * dx + dy * dy > 130 * 130) { return false; }
+        if (_weightAction != null && x >= 73 && x <= 187 && y >= CHECK_IN_Y && y <= CHECK_IN_Y + 22) {
+            WeightScreens.openCheck();
+            WatchUi.requestUpdate();
+            return true;
+        }
         if (x < Pages.DASHBOARD_SPLIT_X) {
             id = :today;
             WatchUi.requestUpdate();
@@ -943,6 +950,13 @@ class PageView extends WatchUi.View {
         if (at >= 0) { Draw.dots(dc, loop.size(), at); }
         if (id == :week || id == :dashboard) { Draw.startHint(dc); }
         else if (id != :stress && !stressDetails() && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
+        // The first dashboard frame and the collector do not load Weight's cache.
+        _weightAction = id == :dashboard && Nav.boot == null ? WeightNudges.dashboard(c[:now]) : null;
+        if (_weightAction != null) {
+            Draw.ring(dc, 73, CHECK_IN_Y, 114, 22);
+            Draw.centre(dc, CHECK_IN_Y + 16, WeightScreens.dashboardLabel(_weightAction), 15, Draw.ink);
+            if (DEMO != null) { System.println("Raring demo dashboard weight " + WeightScreens.dashboardLabel(_weightAction)); }
+        }
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",

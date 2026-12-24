@@ -97,7 +97,7 @@ if [[ $app == raring-face && ! $private ]]; then
   # wire values feed the face tests; actual SDK delivery is a hardware check.
   mkdir "$scratch/producer"
   for source in watch/raring-app/source/*.mc; do
-    [[ ${source##*/} == AppTests.mc ]] || cp "$source" "$scratch/producer/"
+    [[ ${source##*/} == *Tests.mc ]] || cp "$source" "$scratch/producer/"
   done
   awk '{gsub(/Complications\.updateComplication\(/, "CompanionFixture.capture("); print}' \
     watch/raring-app/source/Snap.mc >"$scratch/producer/Snap.mc"

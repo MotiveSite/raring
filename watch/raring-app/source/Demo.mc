@@ -9,6 +9,25 @@ module Demo {
         return {:launchedFromNotification => [Remind.MARKER, Clock.day(now - Bed.CUTOFF, Clock.offset(now))]};
     }
 
+    function weight(now, d, mode) {
+        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
+        Store.put("weightUnits", :kg);
+        var through = mode == :stale || mode == :nudgeStale ? d - 2 : d;
+        var rows = new [44];
+        for (var i = 0; i < rows.size(); i++) {
+            var ago = rows.size() - 1 - i;
+            if (mode == :sparse) { rows[i] = ago == 9 ? [79100, null] : ago == 0 ? [78700, null] : []; }
+            else if (((mode == :nudge || mode == :nudgeStale) && ago < 7) || (ago > 0 && i % 5 == 0)) { rows[i] = []; }
+            else {
+                var mass = 80200 - i * 36 + (i % 4) * 100;
+                if (i == 17) { mass += 1300; }
+                rows[i] = [mass, i % 6 == 0 ? null : 231 - i / 3];
+            }
+        }
+        WeightHistory.save(1, through, through - rows.size() + 1, rows, now - (d - through) * Clock.DAY);
+        if (mode == :nudge || mode == :nudgeStale) { WeightNudges.settings(7); }
+    }
+
     function start() {
         Log.off = true;
         var now = DEMO["now"];
@@ -16,6 +35,7 @@ module Demo {
         var store = {};
         Store.fake = store;
         var fixture = DEMO["fixture"];
+        if (DEMO["weightFixture"] != null) { weight(now, d, DEMO["weightFixture"]); }
         // I'm sick is on.
         if (DEMO["sick"] == true) { Store.put("sk", 1); }
         // The menu's Sync now says when it last asked.

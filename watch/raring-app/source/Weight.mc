@@ -1,0 +1,306 @@
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.System;
+
+module WeightHistory {
+    const KEY = "weightHistory";
+    const DAYS = 100;
+    const CHUNK = 14;
+
+    function load(revision) {
+        var saved = Store.get(KEY);
+        if (saved instanceof Dictionary && saved["revision"] == revision) { return saved; }
+        return {"revision" => revision, "days" => {}};
+    }
+
+    function revision() {
+        var record = PersonalReads.record();
+        return record == null ? null : record["revision"];
+    }
+
+    // Keys present with an empty array were checked and had no reading. A
+    // missing key is unread, including when a reply couldn't be trusted.
+    function decode(body, first, last) {
+        var summaries = PersonalReadings.field(body, "dailyWeightSummaries");
+        if (!(summaries instanceof Array)) { return null; }
+        var rows = (new [last - first + 1]) as Array<Array or Null>;
+        var timestamps = (new [rows.size()]) as Array<Long or Null>;
+        for (var i = 0; i < summaries.size(); i++) {
+            var day = summaries[i];
+            if (!(day instanceof Dictionary)) { return null; }
+            var d = PersonalReadings.exactDate(day["summaryDate"]);
+            if (d == null || d < first || d > last) { return null; }
+            var latest = day["latestWeight"];
+            var at = d - first;
+            if (latest == null && day["numOfWeightEntries"] == 0) {
+                if (rows[at] != null && rows[at].size() != 0) { return null; }
+                rows[at] = [];
+                continue;
+            }
+            if (!(latest instanceof Dictionary) || day["numOfWeightEntries"] == 0 ||
+                (latest.hasKey("calendarDate") && PersonalReadings.exactDate(latest["calendarDate"]) != d)) { return null; }
+            var mass = Connect.number(latest["weight"]);
+            if (mass == null || !(mass >= 0.01 && mass <= 1000)) { return null; }
+            var grams = Math.round(mass * 1000).toNumber();
+            var fat = Connect.number(latest["bodyFat"]);
+            fat = fat != null && fat >= 0.05 && fat <= 100 ? Math.round(fat * 10).toNumber() : null;
+            var stamp = timestamp(latest["timestampGMT"]);
+            var prior = rows[at];
+            if (prior != null) {
+                if (prior.size() == 0) { return null; }
+                var old = timestamps[at];
+                if (prior[0] == grams && prior[1] == fat) {
+                    if (stamp != null && (old == null || stamp > old)) { timestamps[at] = stamp; }
+                    continue;
+                }
+                if (stamp == null || old == null || stamp == old) { return null; }
+                if (stamp < old) { continue; }
+            }
+            rows[at] = [grams, fat];
+            timestamps[at] = stamp;
+        }
+        for (var i = 0; i < rows.size(); i++) {
+            if (rows[i] == null) { rows[i] = []; }
+        }
+        return rows;
+    }
+
+    function timestamp(raw) {
+        // Float cannot distinguish measurements in contemporary epoch milliseconds.
+        if (!(raw instanceof Long || raw instanceof Double || raw instanceof Number)) { return null; }
+        var n = raw.toDouble();
+        return n > 0 && n < 9007199254740992.0d && n == raw.toLong() ? raw.toLong() : null;
+    }
+
+    function save(revision, today, first, rows, now) {
+        var saved = load(revision);
+        var days = saved["days"];
+        var keys = days.keys();
+        for (var i = 0; i < keys.size(); i++) {
+            var key = keys[i];
+            var d = key.toNumber();
+            if (d <= today - DAYS || d > today) { days.remove(key); }
+        }
+        for (var i = 0; i < rows.size(); i++) { days[(first + i).toString()] = rows[i]; }
+        if (first + rows.size() - 1 == today) {
+            saved["checked"] = now;
+            saved["first"] = first;
+            saved["through"] = today;
+            saved["failed"] = false;
+        }
+        Store.put(KEY, saved);
+        return saved;
+    }
+
+    function failed(revision) {
+        var saved = load(revision);
+        saved["failed"] = true;
+        Store.put(KEY, saved);
+    }
+
+    function fresh(saved, now) {
+        var stamp = saved["checked"];
+        return saved["failed"] != true && stamp instanceof Number && stamp <= now && now - stamp < Clock.DAY &&
+            saved["through"] == PersonalReads.today(now) && PersonalReads.today(stamp) == saved["through"];
+    }
+
+    function row(saved, day) { return saved["days"][day.toString()]; }
+
+    function latest(saved, today) {
+        var days = saved["days"];
+        var keys = days.keys();
+        var newest = null;
+        for (var i = 0; i < keys.size(); i++) {
+            var key = keys[i];
+            var day = key.toNumber();
+            if (day <= today && day > today - DAYS && (newest == null || day > newest) && days[key].size() > 0) { newest = day; }
+        }
+        return newest;
+    }
+
+    function next(saved, today, span) {
+        var first = today - span - 9;
+        var end = today;
+        while (end >= first && row(saved, end) != null) { end--; }
+        if (end < first) { return null; }
+        var start = end;
+        while (start > first && end - start + 1 < CHUNK && row(saved, start - 1) == null) { start--; }
+        return [start, end];
+    }
+}
+
+module WeightTrend {
+    const WEIGHT = 0;
+    const FAT = 1;
+
+    function actual(saved, day, metric) {
+        var row = WeightHistory.row(saved, day);
+        return row == null || row.size() == 0 ? null : row[metric];
+    }
+
+    // Scale grams and body-fat tenths stay separate through smoothing.
+    // Clip a reading only in the estimate, not on the plot or in the cache.
+    function point(saved, day, value, metric) {
+        var raw = [];
+        var offsets = [];
+        for (var i = 0; i < 10; i++) {
+            var row = WeightHistory.row(saved, day - i);
+            if (row == null) { return [day, value, null, false]; }
+            if (row.size() == 0 || row[metric] == null) { continue; }
+            var x = row[metric];
+            raw.add(x);
+            offsets.add(i);
+        }
+        var n = raw.size();
+        if (n < 3 || offsets[n - 1] < 4) { return [day, value, null, false]; }
+        var mid = Stats.median(raw);
+        var cap = metric == WEIGHT ? 1000 : 10;
+        var total = 0.0;
+        var shares = 0.0;
+        for (var i = 0; i < n; i++) {
+            var w = Math.pow(0.85, offsets[i]);
+            total += w * Stats.clamp(raw[i], mid - cap, mid + cap);
+            shares += w;
+        }
+        return [day, value, total / shares, n >= 5 && offsets[n - 1] >= 6];
+    }
+
+    function series(saved, today, metric) {
+        var points = [];
+        for (var d = today - WeightHistory.DAYS + 1; d <= today; d++) {
+            var raw = actual(saved, d, metric);
+            if (raw != null) { points.add(point(saved, d, raw, metric)); }
+        }
+        return points;
+    }
+
+    // Compare to a supported point at or just before the requested date.
+    // Don't bridge a week-long gap, or substitute raw readings for estimates.
+    function change(saved, points, now, span) {
+        var n = points.size();
+        if (n == 0) { return null; }
+        var last = points[n - 1];
+        if (!last[3] || now - last[0] > 3) { return null; }
+        var goal = last[0] - span;
+        for (var i = n - 2; i >= 0; i--) {
+            var p = points[i];
+            if (points[i + 1][0] - p[0] > 7 || p[0] < goal - 2) { return null; }
+            if (p[0] <= goal && p[3]) {
+                for (var d = p[0]; d < last[0]; d++) {
+                    if (WeightHistory.row(saved, d) == null) { return null; }
+                }
+                return [last[2] - p[2], last[0] - p[0]];
+            }
+        }
+        return null;
+    }
+
+    function pounds() {
+        var setting = Store.get("weightUnits");
+        return setting == :lb || (setting != :kg && System.getDeviceSettings().weightUnits == System.UNIT_STATUTE);
+    }
+
+    function units(metric, pounds, change) {
+        return metric == WEIGHT ? (pounds ? "lb" : "kg") : change ? "pp" : "%";
+    }
+
+    function display(n, metric, pounds) {
+        return n / (metric == WEIGHT ? (pounds ? 453.59237 : 1000.0) : 10.0);
+    }
+
+    function fmt(n, metric, pounds, signed) {
+        var scaled = display(n, metric, pounds);
+        var rounded = Math.round(scaled.abs() * 10).toNumber();
+        var sign = rounded == 0 ? "" : scaled < 0 ? "-" : signed ? "+" : "";
+        return sign + (rounded / 10) + "." + (rounded % 10);
+    }
+}
+
+module WeightNudges {
+    const COOLDOWN = 7 * Clock.DAY;
+    const CONFIRM_FOR = 120;
+    const KEY = "weightNudge";
+
+    function interval() {
+        var days = Store.get("weightReminder");
+        return days == 4 || days == 7 || days == 14 ? days : 0;
+    }
+
+    function settings(days) {
+        Store.put("weightReminder", days);
+    }
+
+    function state() {
+        var saved = Store.get(KEY);
+        if (!(saved instanceof Array)) { return [:ready, null]; }
+        return saved[2] == WeightHistory.revision() ? saved : [:ready, saved[1]];
+    }
+
+    function mark(step, at) { Store.put(KEY, [step, at, WeightHistory.revision()]); }
+
+    function observe(saved, now) {
+        var n = interval();
+        if (n == 0 || !WeightHistory.fresh(saved, now)) { return; }
+        var today = PersonalReads.today(now);
+        var latest = WeightHistory.latest(saved, today);
+        if (latest != null && latest > today - n) {
+            var s = state();
+            if (s[0] != :ready) { mark(:ready, s[1]); }
+        }
+    }
+
+    function ready(now) {
+        var s = state();
+        return s[1] == null || now - s[1] >= COOLDOWN;
+    }
+
+    function checked(saved, now, n) {
+        if (n == 0 || Connect.backedOff(now) || !WeightHistory.fresh(saved, now) || now - saved["checked"] >= CONFIRM_FOR) { return null; }
+        var today = PersonalReads.today(now);
+        var first = today - n + 1;
+        if (saved["first"] > first) { return null; }
+        for (var d = first; d <= today; d++) {
+            if (WeightHistory.row(saved, d) == null) { return null; }
+        }
+        return first;
+    }
+
+    function cue(saved, now, n) {
+        var first = checked(saved, now, n);
+        if (first == null || !ready(now)) { return null; }
+        var today = PersonalReads.today(now);
+        var last = WeightHistory.latest(saved, today);
+        if (last == null || last >= first) { return null; }
+        // Only give a last date if this reply covered it. Otherwise give the
+        // dates Garmin actually checked, not a gap inferred from old cache.
+        return [last >= saved["first"] ? last : null, state()[0] != :snooze, saved["checked"], first, today];
+    }
+
+    function show(saved, now) {
+        var reminder = cue(saved, now, interval());
+        if (reminder != null) { mark(reminder[1] ? :shown : :shownAgain, now); }
+        return reminder;
+    }
+
+    // A stale cache can offer a check, but cannot offer a confirmed check-in.
+    function dashboard(now) {
+        var n = interval();
+        if (n == 0 || Connect.backedOff(now)) { return null; }
+        var revision = WeightHistory.revision();
+        if (revision == null || Store.get(PersonalReads.STOPPED) == revision || !ready(now)) { return null; }
+        var saved = WeightHistory.load(revision);
+        var today = PersonalReads.today(now);
+        var last = WeightHistory.latest(saved, today);
+        if (last != null && today - last < n) { return null; }
+        return cue(saved, now, n) == null ? :check : :checkIn;
+    }
+
+    function finish(action, now) {
+        var s = state();
+        if (action == :snooze) {
+            if (s[0] == :shown) { mark(:snooze, now); }
+        } else if (s[0] != :ready) {
+            mark(:dismiss, now);
+        }
+    }
+}

@@ -1,9 +1,11 @@
 import Toybox.Communications;
 import Toybox.Lang;
+import Toybox.System;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The menu Start opens on the dashboard, in Garmin's own menu style: Sync now,
-// I'm sick, Bedtime reminder and the Garmin account. Foreground only (Connect is (:background)
+// The dashboard Start menu: Sync now, I'm sick, Bedtime reminder, Garmin account and Weight.
+// Foreground only (Connect is (:background)
 // and the service has 64 KiB, so Sync now and its words live here).
 //
 // Sync now catches up what the watch kept, in slices on Nav's timer,
@@ -24,6 +26,7 @@ module Menu {
     // A Sync now is running: the catch-up, then Garmin's reply.
     var syncing = false;
     var _sync = null;
+    var _queuedTimer = null;
     // The Sync now just pressed was turned away, until the menu closes.
     var refused = false;
     var _menu = null;
@@ -31,9 +34,13 @@ module Menu {
     function build(now) {
         var m = new RaringMenu();
         m.addItem(new WatchUi.MenuItem("Sync now", line(now), :sync, null));
+        if (WeightNudges.dashboard(now) != null) {
+            m.addItem(new WatchUi.MenuItem("Check weight", null, :weightCheck, null));
+        }
         m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
         m.addItem(new WatchUi.ToggleMenuItem("Bedtime reminder", {:enabled => "On", :disabled => "Off"}, :remind, Remind.enabled(), null));
         m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
+        m.addItem(new WatchUi.MenuItem("Weight", null, :weight, null));
         return m;
     }
 
@@ -42,7 +49,9 @@ module Menu {
         _menu = build(Nav.now());
         var d = new MenuDelegate();
         if (DEMO != null) {
-            _menu.setFocus(_menu.findItemById(:remind));
+            var weightDemo = DEMO["weightFixture"];
+            var focus = weightDemo == :nudge || weightDemo == :nudgeStale ? :sync : weightDemo != null ? :weight : :remind;
+            _menu.setFocus(_menu.findItemById(focus));
             WatchUi.pushView(_menu, d, WatchUi.SLIDE_IMMEDIATE);
         } else {
             Nav.open(_menu, d);
@@ -58,7 +67,10 @@ module Menu {
 
     // The current request, connection, gate refusal, or today's last result.
     function line(now) {
-        if (syncing) { return "Syncing…"; }
+        if (syncing) {
+            if (_sync.hold != null) { return "Syncing…"; }
+            return Connect.backedOff(now) ? "Queued · Garmin wait" : "Sync queued";
+        }
         var connection = PersonalAppHost.connection();
         if (connection == :unconnected) { return "Connect Garmin"; }
         if (connection == :stopped) { return "Sync stopped"; }
@@ -85,13 +97,47 @@ module Menu {
     function sync(now, done) {
         var connection = PersonalAppHost.connection();
         if (connection == :unconnected) { return :signin; }
-        if (connection == :stopped || !Connect.admit(now)) { return :wait; }
+        if (connection == :stopped) { return :wait; }
+        if (_sync != null && _sync.hold == null) { return :syncing; }
+        if (!Connect.admit(now)) {
+            if (!WeightReads.blocksSync(now)) { return :wait; }
+            _sync = new MenuSync(null, done);
+            _sync.revision = WeightHistory.revision();
+            syncing = true;
+            waitForGate(now);
+            return :syncing;
+        }
         _sync = new MenuSync(now, done);
+        catchUp(now);
+        return :syncing;
+    }
+
+    function waitForGate(now) {
+        if (Connect.clock != null) { return; }
+        if (_queuedTimer == null) { _queuedTimer = new Timer.Timer(); }
+        var at = WeightReads.gateAt(now);
+        _queuedTimer.start(new Lang.Method(Menu, :resumeQueued), at > now ? (at - now) * 1000 : 50, false);
+    }
+
+    function resumeQueued() as Void {
+        if (_sync == null || _sync.hold != null) { return; }
+        if (_sync.revision != WeightHistory.revision() || PersonalAppHost.connection() != :connected) {
+            _sync.ended(null, 0);
+            return;
+        }
+        var now = Nav.now();
+        if (!Connect.admit(now)) { waitForGate(now); return; }
+        catchUp(now);
+        refresh();
+    }
+
+    function catchUp(now) {
+        if (_queuedTimer != null) { _queuedTimer.stop(); _queuedTimer = null; }
+        _sync.hold = now;
         syncing = true;
         // If the opening catch-up is still running, use it instead of starting another.
         Nav.after = new Lang.Method(Menu, :ask);
         Nav.catchUp();
-        return :syncing;
     }
 
     // Read both nights after catch-up, even if last night is already in.
@@ -112,6 +158,7 @@ module Menu {
     // A discarded reply only settles the UI for the Sync now that started it.
     function ended(sync, code) {
         if (sync != _sync) { return; }
+        if (_queuedTimer != null) { _queuedTimer.stop(); _queuedTimer = null; }
         _sync = null;
         syncing = false;
         if (code != null && code != 200) {
@@ -130,6 +177,8 @@ module Menu {
             if (i >= 0) { _menu.getItem(i).setSubLabel(line(now)); }
             i = _menu.findItemById(:garmin);
             if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
+            i = _menu.findItemById(:weightCheck);
+            if (i >= 0 && WeightNudges.dashboard(now) == null) { _menu.deleteItem(i); }
         }
         WatchUi.requestUpdate();
     }
@@ -151,6 +200,10 @@ module Menu {
             if (probe != null) { probe.invoke(:remind); }
         } else if (id == :garmin) {
             return garmin();
+        } else if (id == :weightCheck) {
+            WeightScreens.openCheck();
+        } else if (id == :weight) {
+            WeightScreens.open();
         }
         return null;
     }
@@ -173,6 +226,7 @@ class RaringMenu extends WatchUi.Menu2 {
     function initialize() { Menu2.initialize({:title => "Raring"}); }
 
     function onShow() {
+        if (DEMO != null && DEMO["weightFixture"] != null) { System.println("Raring demo weight menu"); }
         // The account's pop must finish before this menu can leave the stack.
         if (setupComplete) {
             setupComplete = false;
@@ -185,6 +239,7 @@ class RaringMenu extends WatchUi.Menu2 {
 class MenuSync {
     var hold;
     var done;
+    var revision;
 
     function initialize(now, callback) { hold = now; done = callback; }
     function ended(code, nights) as Void { Menu.ended(self, code); }
