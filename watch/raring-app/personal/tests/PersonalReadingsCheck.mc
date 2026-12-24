@@ -185,8 +185,11 @@ module PersonalReadingsCheck {
         equal(1, rows[Store.dayKey(first)]["ab"]);
         expect(rows[Store.dayKey(first + 1)] == null);
         var day = rows[Store.dayKey(first + 2)];
-        // Seven readings and the retired window of a row that has none.
-        equal(9, day.size());
+        // Seven readings plus the cleared event window and unavailable timing.
+        equal(12, day.size());
+        equal(0, day["pn"]);
+        equal(0, day["pr"]);
+        equal(0, day["lt"]);
         equal(422, day["sl"]);
         equal(83, day["ss"]);
         equal(462, day["nd"]);
@@ -282,8 +285,11 @@ module PersonalReadingsCheck {
             "sleepScores" => {"overall" => {"value" => 83, "qualifierKey" => "INVALID"}},
             "sleepNeed" => {"baseline" => 59.9}, "awakeSleepSeconds" => 43201};
         var day = sleepRows([row], d, d)[key];
-        equal(3, day.size());
+        equal(6, day.size());
         equal(0, day["ws"]);
+        equal(0, day["pn"]);
+        equal(0, day["pr"]);
+        equal(0, day["lt"]);
         equal(35791394, day["sl"]);
         row["sleepTimeSeconds"] = 0;
         equal(0, sleepRows([row], d, d).size());
@@ -305,7 +311,10 @@ module PersonalReadingsCheck {
         nested["sleepNeed"]["calendarDate"] = "2024-02-28";
         expect(sleepRows([nested], d, d) == null);
         expect(sleepRows([{"nextSleepNeed" => {"calendarDate" => "2024-03-01"}}], d, d) == null);
-        expect(sleepRows([one, 42], d, d) == null);
+        var invalid = new [2];
+        invalid[0] = one;
+        invalid[1] = 42;
+        expect(sleepRows(invalid, d, d) == null);
         expect(sleepRows({}, d, d) == null);
         equal(0, sleepRows([], d, d).size());
         return true;

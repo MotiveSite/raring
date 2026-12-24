@@ -17,13 +17,10 @@ module Remind {
         return state instanceof Array && state.size() == 2 ? state : [0, -1];
     }
 
-    function enabled() { return settings()[0] != 0; }
-
-    function overlaps(at, fixed) {
+    function overlaps(sec, fixed, drift) {
         if (fixed < 0) { return false; }
-        var sec = Clock.secondOf(at, Clock.offset(at));
-        var delta = (sec - fixed * 60).abs();
-        return delta <= 1800 || delta >= Clock.DAY - 1800;
+        var delta = (sec - fixed * 60 + Clock.DAY) % Clock.DAY;
+        return delta <= 1800 || delta + drift >= Clock.DAY - 1800;
     }
 
     function skipped(reason) {
@@ -40,55 +37,45 @@ module Remind {
             sender = Notifications;
         }
         var now = clock == null ? Time.now().value() : clock;
-        var snap = Snap.sleep();
-        if (!Snap.liveBed(snap, now, Clock.offset(now)) || snap["bc"] == null || !"schedule".equals(snap["bf"]) || Snap.sick()) {
-            skipped("no timely bedtime"); return;
-        }
-        var evening = snap["bv"];
+        var tz = Clock.offset(now);
+        var evening = Bed.evening(now, tz);
         var seen = Store.get("bm");
         if (seen == evening || (seen instanceof Array && (seen[0] == evening || (now - seen[1]).abs() < 18 * 3600))) {
             skipped("already attempted"); return;
         }
-        var bed = snap["bt"];
+        var cue = Snap.sick() ? null : Bed.cue(now, evening, tz);
+        if (cue == null) { skipped("no timely bedtime"); return; }
+        var bed = cue[0];
         var due = bed - lead * 60;
         if (now < due || now > due + 300) { skipped("outside window"); return; }
-        var schedule = Source.schedule();
         var device = System.getDeviceSettings();
-        if (schedule == null || schedule[0] != snap["sr"] || schedule[1] != snap["bw"] ||
-            snap["sc"] != Store.get("sc") || snap["h24"] != device.is24Hour) { skipped("plan changed"); return; }
-        if (overlaps(due, prefs[1]) || overlaps(now, prefs[1]) || (device has :doNotDisturb && device.doNotDisturb)) {
+        if (Clock.offset(due) != tz || overlaps(Clock.secondOf(due, tz), prefs[1], now - due) ||
+            (device has :doNotDisturb && device.doNotDisturb)) {
             skipped("quiet"); return;
         }
-        var options = {:body => snap["body"], :data => [MARKER, evening, bed, snap["bw"]]};
+        var inWindow = cue[1] != null;
+        var title = words(bed, cue[2], inWindow, tz, device.is24Hour);
+        var body = (inWindow ? "Garmin window." : "Make room tonight.") + "\nScheduled wake.";
+        var options = {:body => body, :data => [MARKER, evening, bed, cue[2]]};
         try {
             // A restart between submission and storage must not give a second buzz.
             Store.put("bm", [evening, now]);
-            sender.showNotification(snap["title"], "Raring", options);
+            sender.showNotification(title, "Raring", options);
         } catch (e instanceof Lang.Exception) {
             Log.line("REMIND threw");
             return;
         }
-        if (probe != null) { probe.invoke(now, bed, snap["title"], options, System.getSystemStats().usedMemory); }
+        if (probe != null) { probe.invoke(now, bed, title, options, System.getSystemStats().usedMemory); }
         Log.line("REMIND sent");
+    }
+
+    function words(bed, wake, range, tz, h24) {
+        return "Bed by " + Snap.wallTime(Clock.secondOf(bed, tz), h24) +
+            (range ? "\nIn your window\nWake at " : "\nEarlier bedtime\nWake at ") +
+            Snap.wallTime(Clock.secondOf(wake, tz), h24);
     }
 }
 
 module Remind {
-    function words(snap, h24) {
-        var cue = snap["bc"];
-        var reason = "room".equals(cue) ? "More time to rest" : "window".equals(cue) ? "In your window" : "Earlier bedtime";
-        var title = "Bed by " + Snap.clockTime(snap["bt"], h24) + "\n" + reason;
-        if (snap["bw"] != null) { title += "\nWake at " + Snap.clockTime(snap["bw"], h24); }
-        var body = "room".equals(cue) && snap["bd"] != null ? "Est. debt " + Snap.dur(snap["bd"]) + "." :
-            "window".equals(cue) ? "Garmin window." : "Make room tonight.";
-        return [title, body + "\nScheduled wake."];
-    }
-
-    function copy(s) {
-        var h24 = System.getDeviceSettings().is24Hour;
-        var text = words(s, h24);
-        s["h24"] = h24;
-        s["title"] = text[0];
-        s["body"] = text[1];
-    }
+    function enabled() { return settings()[0] != 0; }
 }

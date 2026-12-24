@@ -106,7 +106,7 @@ module Connect {
         var ms = raw.toDouble() - d.toDouble() * 86400000.0d;
         var span = WAKE_SPAN * 1000;
         if (!(ms >= -span && ms <= span) || ms != ms.toLong()) { return null; }
-        return (raw.toDouble() / 1000.0 - d.toDouble() * Clock.DAY).toNumber();
+        return (ms / 1000.0d).toNumber();
     }
 
     // The counter the bedtime's signature holds, moved when stored summaries changed.

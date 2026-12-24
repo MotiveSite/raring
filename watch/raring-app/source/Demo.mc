@@ -139,7 +139,7 @@ module Demo {
             today["rc"] = 72;
             today["sl"] = 420;
             today["nb"] = 465;
-            today["pn"] = 505;
+            today["pn"] = DEMO["limited"] == true ? 580 : 505;
             today["pr"] = Bed.packRange(22 * 60 + 35, 23 * 60 + 15);
             today["sdb"] = 35.0;
             today["hv"] = 43;

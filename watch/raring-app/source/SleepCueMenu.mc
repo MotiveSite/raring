@@ -11,6 +11,11 @@ class SleepCueMenu extends WatchUi.Menu2InputDelegate {
         _hour = hour;
     }
 
+    static function hasSchedule() {
+        var schedule = Source.schedule();
+        return schedule != null && schedule[0] != null && schedule[1] != null;
+    }
+
     static function open(stage, hour) {
         var prefs = Remind.settings();
         var fixed = prefs[1];
@@ -19,9 +24,11 @@ class SleepCueMenu extends WatchUi.Menu2InputDelegate {
         var menu = new WatchUi.Menu2({:title => title});
         var focus = 0;
         if (stage == 0) {
+            var scheduled = hasSchedule();
             for (var i = 0; i < 4; i++) {
                 var lead = i * 30;
-                menu.addItem(new WatchUi.MenuItem(lead == 0 ? "Off" : lead + " min before bed", lead == prefs[0] ? "Selected" : null, lead, null));
+                var note = lead != 0 && !scheduled ? "Needs Garmin sleep schedule" : lead == prefs[0] ? "Selected" : null;
+                menu.addItem(new WatchUi.MenuItem(lead == 0 ? "Off" : lead + " min before bed", note, lead, null));
                 if (lead == prefs[0]) { focus = i; }
             }
             menu.addItem(new WatchUi.MenuItem("Avoid Garmin cue", fixed < 0 ? "Not set" : Snap.wallTime(fixed * 60, h24), -1, null));

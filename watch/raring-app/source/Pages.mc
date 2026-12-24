@@ -167,8 +167,8 @@ module Pages {
         var s = plan(:sleep, c);
         Draw.crumb(dc, "Sleep");
         if (s[:bed] == null) {
-            Draw.centre(dc, 106, "No bedtime plan yet", 26, Draw.ink);
-            Draw.centre(dc, 133, s[:status], 16, Draw.grey);
+            Draw.centre(dc, 106, s[:limited] ? "No feasible bedtime" : "No bedtime plan yet", 26, Draw.ink);
+            Draw.centre(dc, 133, s[:limited] ? "Too far before scheduled bedtime" : s[:status], 16, Draw.grey);
         } else {
             Draw.centre(dc, 70, s[:start] == null ? "BED BY" : "BEDTIME WINDOW", 16, Draw.grey);
             var range = s[:start] == null ? s[:bed] : SleepStory.window(s[:start], s[:bed]);
@@ -718,8 +718,8 @@ class PageView extends WatchUi.View {
         }
         var c = Nav.pageContext();
         if (reviewDue(c) || pushed) { return; }
-        var evening = Nav.takeReminder(c);
-        if (evening != null) { openWind(evening); }
+        var data = Nav.takeReminder(c);
+        if (data != null) { openWind(data); }
         refreshWind(c);
         if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
         _asked = true;
@@ -733,12 +733,11 @@ class PageView extends WatchUi.View {
         }
     }
 
-    function openWind(evening) {
+    function openWind(data) {
         id = :sleep;
-        _windEvening = evening;
-        var s = Snap.sleep();
-        _windBed = s == null ? null : s["bt"];
-        _windWake = s == null ? null : s["bw"];
+        _windEvening = data[1];
+        _windBed = data[2];
+        _windWake = data[3];
         _asked = true;
     }
 

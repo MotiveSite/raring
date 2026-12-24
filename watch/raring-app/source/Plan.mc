@@ -521,7 +521,7 @@ module Plan {
 
     function sleep(c) {
         var s = Snap.sleep();
-        if (s != null && (s["sc"] != Store.get("sc") || s["bv"] != Bed.evening(c[:now], c[:tz]) || s["bz"] != c[:tz])) {
+        if (s == null || s["sc"] != Store.get("sc") || s["bv"] != Bed.evening(c[:now], c[:tz]) || s["bz"] != c[:tz]) {
             s = SleepStory.refresh(c[:now], c[:tz]);
         }
         var live = Snap.liveBed(s, c[:now], c[:tz]);
@@ -539,7 +539,7 @@ module Plan {
             :scheduled => live && "schedule".equals(s["bf"]), :source => source, :need => live ? s["bn"] : null,
             :garmin => live && s["ng"] == true,
             :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
-            :status => PersonalAppHost.status(c[:now])};
+            :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};
     }
 
     // ------------------------------------------------------------ evening

@@ -273,18 +273,15 @@ def observations(mode, log):
         fields = ','.join(str(wanted.get(k, '-')) for k in fixture.WATCH_FIELDS)
         require(m[2] == fields, f'normalized night differs at index {index}')
         days[index] = m.groups()[1:]
-    expected_bed = (fixture.WATCH_TODAY - fixture.EPOCH).days * 86400 + 22 * 3600 + 42 * 60 + 27
     if indices:
         recovery, debt, bedtime = days[LAST][1:]
         recommendation = mode == 'morning-recommendation'
-        # Without yesterday's night, the two days kept hold no wake time to set a bedtime from.
-        require(debt == ('-' if recommendation else '11.2500') and bedtime == ('-' if recommendation else str(expected_bed)),
-                'final debt or bedtime differs')
+        # The comparison fixture has neither a schedule nor confirmed local starts.
+        require(debt == ('-' if recommendation else '11.2500') and bedtime == '-', 'final debt or bedtime differs')
         require(recovery == '-' if recommendation else re.fullmatch(r'\d+', recovery), 'Recovery availability differs')
     if mode in ('reference', 'history', 'oversize'):
         slot = fixture.RECOMMENDATION_SLOT
-        slot_bed = expected_bed - (LAST - slot) * 86400
-        require(days[slot][1:] == ('-', '-', str(slot_bed)), 'recommendation-only slot has wrong derived fields')
+        require(days[slot][1:] == ('-', '-', '-'), 'recommendation-only slot has wrong derived fields')
         require(days[slot - 1][2] == '10.7251' and days[slot + 1][2] == '4.5000',
                 'debt was not reset across the recommendation-only slot')
     fitness, fallback = None, None

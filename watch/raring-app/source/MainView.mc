@@ -15,26 +15,26 @@ module Nav {
     var _pendingReminder = null;
     var _openedReminder = null;
 
-    function validateReminder(c) {
+    function readReminder() {
         var data = RaringApp.notificationData;
         if (data != null) {
             RaringApp.notificationData = null;
             var valid = data instanceof Array && data.size() == 4 && Remind.MARKER.equals(data[0]) &&
-                data[1] instanceof Number && data[1] != _openedReminder;
+                data[1] instanceof Number && data[1] != _openedReminder &&
+                data[2] instanceof Number && data[3] instanceof Number && data[3] > data[2];
             _pendingReminder = valid ? data : null;
-        }
-        if (_pendingReminder != null) {
-            var p = WindDown.plan(_pendingReminder[1], c);
-            if (p == null || p[:bed] != _pendingReminder[2] || p[:wake] != _pendingReminder[3]) { _pendingReminder = null; }
         }
     }
 
     function takeReminder(c) {
-        validateReminder(c);
-        var evening = _pendingReminder == null ? null : _pendingReminder[1];
+        readReminder();
+        var data = _pendingReminder;
         _pendingReminder = null;
-        if (evening != null) { _openedReminder = evening; }
-        return evening;
+        if (data != null) {
+            _openedReminder = data[1];
+            SleepStory.refresh(c[:now], c[:tz]);
+        }
+        return data;
     }
     // What to do with the time when the catch-up ends, in place of the opening
     // reads: Sync now's request. Null when nothing waits for it.
@@ -80,10 +80,10 @@ module Nav {
 
     // Called after the setup/review gate, using the current snapshot and time.
     function entry(c) {
-        var evening = takeReminder(c);
-        if (evening == null) { return page(:dashboard); }
+        var data = takeReminder(c);
+        if (data == null) { return page(:dashboard); }
         var p = new PageView(:sleep);
-        p.openWind(evening);
+        p.openWind(data);
         return [p, new PageDelegate(p)];
     }
 
@@ -94,7 +94,7 @@ module Nav {
     }
 
     function reviewScreen() {
-        validateReminder(context());
+        readReminder();
         var v = new ReviewView(true);
         return [v, new ReviewDelegate(v)];
     }

@@ -67,7 +67,8 @@ CLOSED = {
     # A sleep recommendation and HTTP 204 for HRV are not measured inputs.
     'closed-recommendation': (Turn('recommendation', 21600, reply='recommendation', measure=True),
                               Turn('not-yet', 22499), Turn('still-waiting', 22500, reply='recommendation')),
-    'closed-reminder': (Turn('registered-reminder', 21 * 3600),),
+    'closed-reminder': (Turn('late-night-sync', 19 * 3600 + 300, reply='structured'),
+                        Turn('registered-reminder', 21 * 3600)),
     'closed-stop-and-settings': (
         Turn('get-401', 21600, reply='get-401'), Turn('token-403', 23400, reply='token-403'),
         Turn('token-401', 25200, reply='token-401'), Turn('stopped', 27000),
@@ -151,7 +152,7 @@ def phases(case):
     if case == 'app-publication':
         return [('publication', ('published:close',)), ('publication-glance', ('glance-fresh',))]
     if case == 'closed-reminder':
-        return [('registered-reminder', ()), ('reminder-launch', ('wind-down:close',))]
+        return [(turn.label, ()) for turn in CLOSED[case]] + [('reminder-launch', ('wind-down:close',))]
     if case == 'closed-stop-and-settings':
         return [(turn.label, ()) for turn in CLOSED[case][:-1]] + [
             ('glance-residue', ('glance-passive',)), ('foreground-clear', ('cleared:close',)),
@@ -300,8 +301,10 @@ def overlay(name, source, case=None):
                   f'Time.now().value() + (turn == null || turn < {len(CLOSED[case])} ? 10 : 300)));')
             if case == 'closed-reminder':
                 patch('        return Nav.first();', '''        var reminder = Store.get("fixtureReminder");
-        if (reminder != null) { app.onStart({:launchedFromNotification => reminder}); }
+        if (reminder == null) { return [new PersonalReminderSetup(), new WatchUi.BehaviorDelegate()]; }
+        app.onStart({:launchedFromNotification => reminder});
         return Nav.first();''')
+                patch('import Toybox.Time;', 'import Toybox.Time;\nimport Toybox.WatchUi;')
     elif name == 'Glance.mc' and case == 'closed-stop-and-settings':
         # The glance's five-minute registration conflicts with the foreground's controlled deadline here.
         patch('        if (Background.getTemporalEventRegisteredTime() == null) { Background.registerForTemporalEvent(new Time.Duration(5 * 60)); }\n', '')
@@ -370,7 +373,7 @@ module PersonalServiceProbe {
     }
     function collected(now) {
         var cs = Store.get("cs");
-        var snap = Snap.saved();
+        var snap = Store.get("sn");
         if (cs == null || cs["at"] == null || cs["at"] > now || snap == null || snap["t"] != now) {
             System.println("PERSONAL FAIL temporal collection did not persist");
         }
@@ -921,7 +924,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                                str(1 + key['x'] + key['width'] // 2), str(26 + key['y'] + key['height'] // 2),
                                'click', '1'], message='closed fixture button failed')
 
-            wait(r'APP (?:dashboard|cleared)', 'closed fixture did not open')
+            wait(r'APP (?:dashboard|cleared|reminder-setup)', 'closed fixture did not open')
             if turn.label == 'service-after-clear':
                 key_check.close_app()
             else:
@@ -955,6 +958,8 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             if turn.label == 'registered-reminder':
                 runner.require(len(re.findall(r'^SERVICE reminder$', observed, re.M)) == 1 and
                                re.search(r'^REMIND sent$', observed, re.M), 'registered service did not send one bedtime reminder')
+            if turn.label == 'late-night-sync':
+                runner.require(not re.search(r'^SERVICE reminder$', observed, re.M), 'late sync sent before the reminder window')
             runner.require(result.returncode == 0 and finish, f'{turn.label}: scheduled morning result never arrived '
                            f'(wait {result.returncode}; {context})')
             elapsed = int(finish[3])
@@ -1051,6 +1056,15 @@ def launch_closed(runner, root, case, theme, phase):
                     {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
                      'recommendation': 3}.get(turn.reply, int(bool(turn.reply))))
             self.expected = morning[:size]
+
+        def payload(self, request, position):
+            payload = super().payload(request, position)
+            if turn.label == 'late-night-sync' and request.source == 'sleep':
+                day = FIXTURE.watch_day(request.last)
+                payload[0]['sleepWindowConfirmed'] = True
+                payload[0]['nextSleepNeed'].update(actual=480, calendarDate=str(day + FIXTURE.DAY),
+                                                   recommendedBedtimeStartMins=1300, recommendedBedtimeEndMins=1320)
+            return payload
 
         def reply(self, request, position):
             if turn.reply in ('oversize', 'string-bound') and position == 1:

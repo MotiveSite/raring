@@ -34,12 +34,15 @@ module Log {
         if (b[1] != day) { b[1] = day; b[2] = 0; if (b[3] < TOTAL_MAX) { b[4] = 0; } }
         var n = text.length() + 1;
         if (b[4] == 1) { return; }
-        if (b[2] + n > DAY_MAX || b[3] + n > TOTAL_MAX) {
+        var today = b[2] + n;
+        var total = b[3] + n;
+        var full = total > TOTAL_MAX;
+        if (today > DAY_MAX || full) {
             b[4] = 1;
-            text = "LOG full " + b[2] + " today, " + b[3] + " in all; no more until " + (b[3] + n > TOTAL_MAX ? "a new build" : "tomorrow");
+            text = "LOG full " + b[2] + " today, " + b[3] + " in all; no more until " + (full ? "a new build" : "tomorrow");
         } else {
-            b[2] += n;
-            b[3] += n;
+            b[2] = today;
+            b[3] = total;
         }
         Store.put("lg", b);
         if (Log has :capture && capture != null) { capture.add(text); } else { System.println(text); }

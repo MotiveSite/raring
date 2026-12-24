@@ -5,7 +5,7 @@ import Toybox.Lang;
 (:background)
 module PersonalReadings {
     // A plain-text reply keeps only the members mapped here, as the SDK would decode them.
-    function sleepRows(body, first, last) {
+    function sleepValues(body) {
         if (body instanceof String) {
             var need = {"baseline" => true, "actual" => true, "calendarDate" => true};
             var next = {"actual" => true, "calendarDate" => true,
@@ -16,42 +16,45 @@ module PersonalReadings {
                 "sleepStartTimestampGMT" => true, "sleepEndTimestampGMT" => true, "sleepNeed" => need, "nextSleepNeed" => next,
                 "sleepScores" => {"overall" => {"value" => true, "qualifierKey" => true}}});
         }
-        return batch(body, first, last, true);
+        return body;
     }
 
-    function hrv(body, first, last) { return batch(field(body, "hrvSummaries"), first, last, false); }
+    function oneNight(body, d, isSleep) {
+        var rows = isSleep ? sleepValues(body) : field(body, "hrvSummaries");
+        return batch(rows, d, [Clock.iso(d)], isSleep);
+    }
 
-    // A valid empty reply yields an empty map; null rejects the entire reply.
-    function batch(rows, first, last, isSleep) {
-        if (!(rows instanceof Array) || first > last) { return null; }
+    // Check against the same exact dates used in the request. A valid empty
+    // reply yields an empty map; null rejects the entire reply.
+    function batch(rows, first, dates, isSleep) {
+        if (!(rows instanceof Array)) { return null; }
+        var seen = new [dates.size()] as Array<Dictionary or Null>;
         var byDay = {};
-        var seen = {};
         for (var i = 0; i < rows.size(); i++) {
             var row = rows[i];
             if (!(row instanceof Dictionary)) { return null; }
             var outer = row["calendarDate"];
             var measured = !isSleep || !(outer == null || "".equals(outer));
-            var d = exactDate(measured ? outer : field(row["sleepNeed"], "calendarDate"));
-            if (d == null || d < first || d > last) { return null; }
-            var prior = seen[d];
+            var date = measured ? outer : field(row["sleepNeed"], "calendarDate");
+            var at = dates.indexOf(date);
+            if (at < 0) { return null; }
+            var d = first + at;
+            var key = Store.dayKey(d);
+            var prior = seen[at];
             if (prior != null) {
                 if (isSleep ? !sameSleep(prior, row, measured) : prior["lastNightAvg"] != row["lastNightAvg"]) { return null; }
                 if (isSleep && measured) {
                     // Preserve settled readings; a duplicate is not an unambiguous timing record.
-                    var stored = byDay[Store.dayKey(d)];
-                    if (stored != null && stored["lt"] != null) {
-                        stored["lt"] = 0;
-                        stored["pn"] = 0;
-                        stored["pr"] = 0;
-                    }
+                    var stored = byDay[key];
+                    if (stored != null && stored["lt"] != null) { clearTiming(stored); }
                 }
                 continue;
             }
-            seen[d] = row;
+            seen[at] = row;
             var fields = {};
-            if (isSleep) { mapSleep(fields, row, d, measured); }
+            if (isSleep) { mapSleep(fields, row, d, dates[at], measured); }
             else { take(fields, "hv", whole(row["lastNightAvg"])); }
-            if (fields.size() != 0) { byDay[Store.dayKey(d)] = fields; }
+            if (fields.size() != 0) { byDay[key] = fields; }
         }
         return byDay;
     }
@@ -71,9 +74,9 @@ module PersonalReadings {
         if (!main) { return true; }
         var scoreA = field(a["sleepScores"], "overall");
         var scoreB = field(b["sleepScores"], "overall");
-        return sameField(a, b, "sleepTimeSeconds") && sameField(a, b, "awakeSleepSeconds") &&
-            sameField(a, b, "sleepEndTimestampLocal") && sameField(a, b, "sleepStartTimestampGMT") &&
-            sameField(a, b, "sleepEndTimestampGMT") && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
+        return a["sleepTimeSeconds"] == b["sleepTimeSeconds"] && a["awakeSleepSeconds"] == b["awakeSleepSeconds"] &&
+            a["sleepEndTimestampLocal"] == b["sleepEndTimestampLocal"] && a["sleepStartTimestampGMT"] == b["sleepStartTimestampGMT"] &&
+            a["sleepEndTimestampGMT"] == b["sleepEndTimestampGMT"] && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
             ("INVALID".equals(field(scoreA, "qualifierKey")) == "INVALID".equals(field(scoreB, "qualifierKey")));
     }
 
@@ -85,7 +88,7 @@ module PersonalReadings {
         return whole(row["napTimeSeconds"]) == null || whole(row["sleepTimeSeconds"]) != null;
     }
 
-    function mapSleep(fields, row, d, measured) {
+    function mapSleep(fields, row, d, date, measured) {
         measured = measured && mainSleep(row);
         var be = null;
         if (measured) {
@@ -99,13 +102,15 @@ module PersonalReadings {
         }
         var nb = null;
         var need = row["sleepNeed"];
-        if (need instanceof Dictionary && needDate(need, d, false)) {
+        if (need instanceof Dictionary && (need["calendarDate"] == null || date.equals(need["calendarDate"]))) {
             nb = Connect.summaryNeed(need["baseline"]);
             if (measured) { take(fields, "nd", need["actual"] == null ? nb : whole(need["actual"])); }
         }
         take(fields, "nb", nb);
         var next = row["nextSleepNeed"];
-        if (next instanceof Dictionary && needDate(next, d, true)) { take(fields, "nx", Connect.summaryNeed(next["actual"])); }
+        var nextDate = field(next, "calendarDate");
+        var dated = nextDate != null && Clock.iso(d + 1).equals(nextDate);
+        if (dated || nextDate == null || date.equals(nextDate)) { take(fields, "nx", Connect.summaryNeed(field(next, "actual"))); }
         if (!measured) { return; }
 
         var needs = fields.size();
@@ -131,17 +136,23 @@ module PersonalReadings {
             fields["we"] = 0;
         }
         // Do not change the older need or night readings used by Recovery.
-        if (fields.hasKey("sl")) { timing(fields, row, d, next, be, ws, we); }
+        if (fields.hasKey("sl")) { timing(fields, row, d, dated ? next : null, be, ws, we); }
+    }
+
+    function clearTiming(fields) {
+        fields["pn"] = 0;
+        fields["pr"] = 0;
+        fields["lt"] = 0;
     }
 
     function timing(fields, row, d, next, be, ws, we) {
-        var confirmed = row["sleepWindowConfirmed"] == true;
-        var dated = confirmed && next instanceof Dictionary && exactDate(next["calendarDate"]) == d + 1;
-        var need = dated ? Connect.summaryNeed(next["actual"]) : null;
-        fields["pn"] = need == null ? 0 : need;
-        fields["pr"] = dated ? Bed.packRange(next["recommendedBedtimeStartMins"], next["recommendedBedtimeEndMins"]) : 0;
-        fields["lt"] = 0;
-        if (!confirmed || ws == null || we == null || be == null) { return; }
+        clearTiming(fields);
+        if (row["sleepWindowConfirmed"] != true) { return; }
+        if (next != null) {
+            take(fields, "pn", fields["nx"]);
+            fields["pr"] = Bed.packRange(next["recommendedBedtimeStartMins"], next["recommendedBedtimeEndMins"]);
+        }
+        if (ws == null || we == null || be == null) { return; }
         // Compare the event offsets without deriving a start from the watch's current zone.
         var start = Connect.wakeSeconds(row["sleepStartTimestampLocal"], d);
         if (start != null && start >= -8 * 3600 && start < 4 * 3600 && start < be && start - be == ws - we) {
@@ -150,16 +161,8 @@ module PersonalReadings {
     }
 
     function utcSeconds(raw) {
-        if (!(raw instanceof Long || raw instanceof Number) || raw < 1000) { return null; }
-        var seconds = raw.toLong() / 1000;
-        return seconds <= 2147483647l ? seconds.toNumber() : null;
-    }
-
-    function needDate(need, d, next) {
-        var raw = need["calendarDate"];
-        if (raw == null) { return true; }
-        var at = exactDate(raw);
-        return at == d || (next && at == d + 1);
+        if (!(raw instanceof Long || raw instanceof Number) || raw < 1000 || raw >= 2147483648000l) { return null; }
+        return (raw / 1000).toNumber();
     }
 
     function field(row, key) { return row instanceof Dictionary ? row[key] : null; }
@@ -174,22 +177,40 @@ module PersonalReadings {
         return v >= 0.5 && rounded < 2147483648.0d ? rounded.toNumber() : null;
     }
 
-    // True when the characters of `c` from `first` up to `last` are all digits.
-    function digits(c, first, last) {
+}
+
+module PersonalReadings {
+    function dates(first, last) {
+        var days = [];
+        for (var d = first; d <= last; d++) { days.add(Clock.iso(d)); }
+        return days;
+    }
+
+    function sleepRows(body, first, last) {
+        return first > last ? null : batch(sleepValues(body), first, dates(first, last), true);
+    }
+
+    function hrv(body, first, last) {
+        return first > last ? null : batch(field(body, "hrvSummaries"), first, dates(first, last), false);
+    }
+
+    function decimal(c, first, last) {
+        var n = 0;
         for (var i = first; i < last; i++) {
-            if (c[i] < '0' || c[i] > '9') { return false; }
+            if (c[i] < '0' || c[i] > '9') { return -1; }
+            n = n * 10 + c[i].toNumber() - 48;
         }
-        return true;
+        return n;
     }
 
     function exactDate(s) {
         if (!(s instanceof String) || s.length() != 10) { return null; }
         var c = s.toCharArray();
-        if (c[4] != '-' || c[7] != '-' || !digits(c, 0, 4) || !digits(c, 5, 7) || !digits(c, 8, 10)) { return null; }
-        var y = s.substring(0, 4).toNumber();
-        var m = s.substring(5, 7).toNumber();
-        var d = s.substring(8, 10).toNumber();
-        if (y == 0 || m < 1 || m > 12 || d < 1) { return null; }
+        if (c[4] != '-' || c[7] != '-') { return null; }
+        var y = decimal(c, 0, 4);
+        var m = decimal(c, 5, 7);
+        var d = decimal(c, 8, 10);
+        if (y < 1 || m < 1 || m > 12 || d < 1) { return null; }
         var leap = m == 2 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
         // Thirty days, plus one for the odd months up to July and the even ones after; February has 28.
         return d <= (m == 2 ? 28 : 30 + ((m + m / 8) & 1)) + (leap ? 1 : 0) ? Clock.civil(y, m, d) : null;
@@ -218,10 +239,10 @@ module PersonalFitness {
         if (!(s instanceof String) || s.length() <= 10) { return PersonalReadings.exactDate(s); }
         var n = s.length();
         var c = s.toCharArray();
-        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || !PersonalReadings.digits(c, 11, 13) ||
-                !PersonalReadings.digits(c, 14, 16) || !PersonalReadings.digits(c, 17, 19) ||
+        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || PersonalReadings.decimal(c, 11, 13) < 0 ||
+                PersonalReadings.decimal(c, 14, 16) < 0 || PersonalReadings.decimal(c, 17, 19) < 0 ||
                 s.substring(11, 13).toNumber() > 23 || s.substring(14, 16).toNumber() > 59 || s.substring(17, 19).toNumber() > 59 ||
-                (n > 19 && (c[19] != '.' || n == 20 || !PersonalReadings.digits(c, 20, n)))) { return null; }
+                (n > 19 && (c[19] != '.' || n == 20 || PersonalReadings.decimal(c, 20, n) < 0))) { return null; }
         return PersonalReadings.exactDate(s.substring(0, 10));
     }
 

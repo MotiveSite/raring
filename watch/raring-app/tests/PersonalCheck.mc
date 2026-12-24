@@ -393,8 +393,10 @@ class PersonalCheckRun {
         dd["hv"] = clean["hv"];
         save(index, dd);
         if (!matches(Store.readDay(Store.dayKey(d)), PersonalFixture.expected(index))) { return false; }
+        // These summaries have no comparable confirmed starts. The nested
+        // recommendation cannot supply a wake, even for a passive bedtime.
         var bed = Bed.tonight(now);
-        if (bed == null || bed[:wakeFrom] != :usual || dd["be"] != null || dd["ab"] != null) { return false; }
+        if (bed != null || dd["be"] != null || dd["ab"] != null) { return false; }
         Store.putDay(d, clean);
         System.println("PERSONAL nested wake ignored");
         return true;

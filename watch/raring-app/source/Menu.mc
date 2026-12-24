@@ -179,7 +179,8 @@ module Menu {
 
     function cueLabel() {
         var lead = Remind.settings()[0];
-        return lead == 0 ? "Off" : lead + " min before bed";
+        if (lead == 0) { return "Off"; }
+        return SleepCueMenu.hasSchedule() ? lead + " min before bed" : "Needs Garmin sleep schedule";
     }
 
     function choose(item) {

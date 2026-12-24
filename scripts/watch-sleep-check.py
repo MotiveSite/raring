@@ -18,7 +18,7 @@ from xml.etree import ElementTree
 personal = import_module("watch-personal-check")
 fixture = personal.fixture
 ROOT = personal.ROOT
-DEVICE = personal.DEVICE
+DEVICE = os.environ.get("WATCH_TEST_DEVICE", personal.DEVICE)
 PORT = 22345
 TODAY = date(2026, 12, 15)
 ORIGIN = TODAY - personal.LAST * fixture.DAY
@@ -29,7 +29,7 @@ BED = WAKE - timedelta(minutes=505)
 FAILURE = personal.FAILURE + r"|SLEEP FAIL"
 SERVICE_REPLY = re.compile(r"^SERVICE reply (\w+) (-?\d+) (\d+)$", re.M)
 SERVICE_HEAP = 56 * 1024
-FRAMES = ("dashboard.png", "sleep.png", "after-notification.png", "final.png")
+FRAMES = ("dashboard.png", "after-notification.png", "final.png")
 
 
 class SleepServer(personal.PersonalServer):
@@ -90,9 +90,11 @@ def build(case, out):
         exclude += ["sleepPages", "sleepEvening"]
     else:
         exclude.append("sleepService")
-        if case == "morning":
-            exclude.append("sleepEvening")
-    jungle.write_text(f"project.manifest = manifest.xml\nbase.resourcePath = {src}/resources\n"
+        exclude.append("sleepEvening" if case == "morning" else "sleepPages")
+    resources = f"{src}/resources"
+    if (src / f"resources-{DEVICE}").is_dir():
+        resources += f";{src}/resources-{DEVICE}"
+    jungle.write_text(f"project.manifest = manifest.xml\nbase.resourcePath = {resources}\n"
                       f"base.sourcePath = {source};{src}/tests/SleepCheck.mc;PersonalTransport.mc;"
                       f"{ROOT}/watch/shared;BuildInfo.mc\nbase.excludeAnnotations = {';'.join(exclude)}\n"
                       f"{DEVICE}.excludeAnnotations = $(base.excludeAnnotations);multilineBedtimeReminder\n")
@@ -127,13 +129,12 @@ def verify(case, log, sources, replies):
                    r"summaries=\[480, 505, 24300, 15\] debts=40\.00,50\.00$")
         match(log, rf"^SLEEP snap bed={bed} need=505(?:\.0+)? debt=50 wake={int(WAKE.timestamp())} from=schedule$")
     elif case == "evening":
-        changed = match(log, r"^SLEEP invalidated sc=3$")
-        window = match(log, r"^SLEEP window$")
-        match(log, r"^SLEEP page (?:22:20|10:20 PM) \| Wake 6:45(?: AM)? \| debt=50$")
+        idle = match(log, r"^SLEEP idle$")
+        require(not re.search(r"^SLEEP dashboard", log, re.M), "a foreground dashboard opened before the cue")
         sent = match(log, rf"^REMIND sent at=(\d+) bed={bed} used=(\d+) marker=bedtime evening={DAY}"
-                          r" body=Est\. debt 50 min\.\nScheduled wake\.$")
+                          r" body=Garmin window\.\nScheduled wake\.$")
         match(log[sent.end():], r"^REMIND sent$")
-        require(changed.start() < window.start() < sent.start(), "reminder observations out of order")
+        require(idle.start() < sent.start(), "reminder observations out of order")
         require(0 <= int(sent[1]) - (bed - 3600) <= 300, "reminder sent outside its five-minute window")
         require(0 < int(sent[2]) < 56 * 1024, f"reminder used {sent[2]} bytes (limit is 56 KiB)")
         require(len(re.findall(r"^REMIND sent at=", log, re.M)) == 1, "sent more than one reminder")

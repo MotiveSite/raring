@@ -65,6 +65,11 @@ class PersonalRefusalCheck extends PersonalCheckTransport {
     function refused(callback) { _refused++; }
 }
 
+class PersonalReminderSetup extends WatchUi.View {
+    function initialize() { View.initialize(); }
+    function onUpdate(dc) { dc.clear(); PersonalAppCases.mark("reminder-setup"); }
+}
+
 module PersonalAppCases {
     const NOW = 1797408000;
     var intent = false;
@@ -252,7 +257,7 @@ module PersonalAppCases {
         Store.put("gr", Nav.now());
         if (turn == null) {
             Store.put("cs", {"at" => PersonalFixture.previousCollection()});
-            if (!scenario.equals("closed-no-key") && !scenario.equals("closed-reminder")) {
+            if (!scenario.equals("closed-no-key")) {
                 Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
                 Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
             }
@@ -265,11 +270,10 @@ module PersonalAppCases {
                 for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"be" => 7 * 3600}); }
             }
             if (scenario.equals("closed-reminder")) {
-                Store.putDay(day, {"sl" => 440, "nb" => 480, "pn" => 480, "be" => 21600, "we" => NOW - 7200,
-                    "c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
                 Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
                 Store.put(Remind.SETTINGS, [60, -1]);
-                SleepStory.refresh(NOW, Clock.offset(NOW));
+                // No measured sleep yet; the last foreground plan is from yesterday.
+                Store.put("sleepPlan", {"bv" => day - 1, "bt" => NOW - 10 * 3600});
             }
             if (scenario.equals("closed-structured") || scenario.equals("closed-recommendation") || scenario.equals("closed-faults") ||
                     scenario.equals("closed-empty-ring")) {
@@ -290,9 +294,16 @@ module PersonalAppCases {
         } else if (scenario.equals("closed-reminder")) {
             advance(13 * 3600);
             Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
+            require(Store.day(day)["pn"] == 480 && Store.get("personalMorning") == day,
+                "late sleep summary did not persist");
             var attempt = Store.get("bm");
-            require(attempt instanceof Array && attempt[0] == day && Store.get("fixtureReminder") != null,
-                "bedtime reminder did not persist");
+            if (turn == 1) {
+                require(attempt == null && Store.get("fixtureReminder") == null, "attempt before the reminder window");
+            } else {
+                require(attempt instanceof Array && attempt[0] == day && Store.get("fixtureReminder") != null,
+                    "bedtime reminder did not persist");
+            }
+            require(Store.get("sleepPlan")["bv"] == day - 1, "service depended on a foreground sleep plan");
         } else if (scenario.equals("closed-stop-and-settings")) {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");

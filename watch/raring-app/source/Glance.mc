@@ -6,9 +6,9 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-// The glance: Recovery, and today's Exertion against its aim; or two lines
-// of words around bedtime, when the day has nothing to say yet or the
-// weekly review is owed. It reads only the summary the app keeps (Snap), so the glance
+// The glance: Recovery and today's Exertion against its aim, or two lines
+// of words when a summary is unavailable or the weekly review is owed.
+// It reads only the summary the app keeps (Snap), so the glance
 // process loads almost nothing. One press from the face, so it's the
 // cheapest look.
 (:glance)
@@ -35,17 +35,9 @@ class RaringGlance extends WatchUi.GlanceView {
         var big = fit(dc, lines[0], 24, 18, w);
         dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h / 2 - Graphics.getFontHeight(big) + 4, big, lines[0], Graphics.TEXT_JUSTIFY_LEFT);
-        var debt = g[:debt];
-        // The top glance's right corner falls under the round rim. Fit both
-        // spans together, leaving room for the last glyphs of the debt.
-        var small = debt == null ? fit(dc, lines[1], 19, 15, w) : fit(dc, lines[1] + debt, 19, 14, w * 9 / 10);
+        var small = fit(dc, lines[1], 19, 15, w);
         dc.setColor(0xAAAAAA, Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h / 2 + 4, small, lines[1], Graphics.TEXT_JUSTIFY_LEFT);
-        if (debt != null) {
-            var level = g[:level];
-            dc.setColor(level == 2 ? Edge.RED : level == 1 ? Edge.AMBER : 0xFFFFFF, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(dc.getTextWidthInPixels(lines[1], small), h / 2 + 4, small, debt, Graphics.TEXT_JUSTIFY_LEFT);
-        }
     }
 
     // Laid out for a glance 199 px wide and 81 high, scaled to the one it is

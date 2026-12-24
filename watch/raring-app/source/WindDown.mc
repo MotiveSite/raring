@@ -4,18 +4,16 @@ import Toybox.Lang;
 module WindDown {
     function plan(evening, c) {
         var now = c[:now];
-        var s = Snap.sleep();
-        if (!Snap.liveBed(s, now, c[:tz]) || s["bv"] != evening || s["sc"] != Store.get("sc")) { return null; }
-        var bed = s["bt"];
-        var left = bed - now;
-        if (left > 90 * 60 || !(s["bw"] instanceof Number) || s["bw"] <= bed ||
-            !"schedule".equals(s["bf"])) { return null; }
-        var schedule = Source.schedule();
-        if (schedule == null || schedule[0] != s["sr"] || schedule[1] != s["bw"]) { return null; }
+        var tz = c[:tz];
+        if (Bed.evening(now, tz) != evening || Snap.sick()) { return null; }
+        var cue = Bed.cue(now, evening, tz);
+        if (cue == null) { return null; }
+        var left = cue[0] - now;
+        if (left <= 0 || left > 90 * 60) { return null; }
         // No countdown redraws. Recheck at midnight or bedtime, whichever is first.
         var wall = Clock.secondOf(now, c[:tz]);
         var boundary = wall < Bed.CUTOFF ? Bed.CUTOFF - wall : Clock.DAY - wall;
-        return {:bed => bed, :wake => s["bw"], :tick => left < boundary ? left : boundary};
+        return {:bed => cue[0], :wake => cue[2], :tick => left < boundary ? left : boundary};
     }
 
     function draw(dc, p) {

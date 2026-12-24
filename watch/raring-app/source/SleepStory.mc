@@ -6,15 +6,16 @@ module SleepStory {
     var _version = null;
     var _zone = null;
 
-    // Prepare the plan in the foreground. The temporal service only validates
-    // the cached decision; its Garmin request keeps the same memory budget.
+    // Cache the display plan, including passive options the service never uses.
     function refresh(now, tz) {
         var minute = now / 60;
         if (_minute == minute && _version == Store.version && _zone == tz) { return Snap.sleep(); }
         var input = Bed.inputs(now, tz);
         var bed = Bed.choose(input);
         var s = {"bv" => input["evening"], "bz" => tz, "sc" => input["sc"]};
-        if (bed != null) {
+        if (bed != null && bed[:limited] == true) {
+            s["limited"] = true;
+        } else if (bed != null) {
             s["bt"] = bed[:bed];
             s["bs"] = bed[:start];
             s["bn"] = bed[:need];
@@ -23,10 +24,6 @@ module SleepStory {
             s["bw"] = bed[:wake];
             s["bf"] = bed[:wakeFrom] == :usual ? "usual" : "schedule";
             s["bc"] = bed[:cue];
-            if (bed[:cue] != null) {
-                s["sr"] = input["scheduledBed"];
-                Remind.copy(s);
-            }
         }
         var old = Snap.sleep();
         var changed = old == null || old.size() != s.size();
@@ -77,14 +74,14 @@ module SleepStory {
         // Anchor the comparison to the latest confirmed start/wake in this zone.
         for (var d = latest; d >= first && wake == null; d--) {
             var row = Store.day(d);
-            if (Bed.zoneOf(d, row) == c[:tz] && row["lt"] != null && row["lt"] > 0) { wake = Bed.wakeOf(row); }
+            if (Bed.sameZone(d, c[:tz], row) && row["lt"] != null && row["lt"] > 0) { wake = Bed.wakeOf(row); }
         }
         for (var i = 0; i < 7; i++) {
             var d = first + i;
             series[i] = debt(d);
             if (wake == null) { continue; }
             var row = Store.day(d);
-            if (Bed.zoneOf(d, row) == c[:tz] && row["lt"] != null && row["lt"] > 0 && (Bed.wakeOf(row) - wake).abs() <= 45 * 60) {
+            if (Bed.sameZone(d, c[:tz], row) && row["lt"] != null && row["lt"] > 0 && (Bed.wakeOf(row) - wake).abs() <= 45 * 60) {
                 starts[i] = row["lt"] - 8 * 3600 - 1;
                 count++;
             }
@@ -137,7 +134,8 @@ module SleepStory {
         var p = Pages.plan(:sleep, c);
         Draw.crumb(dc, "Tonight");
         if (p[:bed] == null) {
-            Draw.centre(dc, 106, "No bedtime plan yet", 25, Draw.ink);
+            Draw.centre(dc, 106, p[:limited] ? "No feasible bedtime" : "No bedtime plan yet", 25, Draw.ink);
+            if (p[:limited]) { Draw.centre(dc, 134, "Too far before usual bedtime", 17, Draw.grey); }
         } else {
             Draw.centre(dc, 90, "Bed by " + p[:bed], 29, Draw.ink);
             Draw.centre(dc, 117, p[:source], 18, Draw.grey);

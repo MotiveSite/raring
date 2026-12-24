@@ -53,13 +53,7 @@ case "$scenario" in
     exit
     ;;
   evening)
-    need '^SLEEP dashboard$' 30
-    capture "$out/dashboard.png"
-    need '^SLEEP invalidated ' 30
-    need '^SLEEP window$' 90
-    press down
-    need '^SLEEP page ' 15
-    capture "$out/sleep.png"
+    need '^SLEEP idle$' 30
     finished='^(Background: )?REMIND sent$'
     ;;
   service)
@@ -70,13 +64,6 @@ case "$scenario" in
 esac
 
 if [[ $mode == manual ]]; then
-  if [[ $scenario == evening ]]; then
-    first=$(( $(wc -l <"$log") + 1 ))
-    press esc
-    # The real Back action requests a new dashboard draw before we exit it.
-    "$wait_for" --log <(tail -n "+$first" --follow --pid="$run" "$log") --until "^SLEEP dashboard$|$failure" --pid "$run" --timeout 15 >/dev/null
-    ! grep -Eq "$failure" "$log" || fail 'the app reported an error'
-  fi
   press esc
   need '^SLEEP closed$' 15
   xdotool windowfocus --sync "$win"
@@ -104,5 +91,5 @@ if [[ $mode == manual ]]; then
   reopened=$!
   trap 'kill "$reopened" 2>/dev/null || true; wait "$reopened" 2>/dev/null || true' EXIT
   log=$out/reopen.log run=$reopened
-  if [[ $scenario == evening ]]; then need '^SLEEP dashboard$' 30; else need '^SLEEP idle$' 30; fi
+  need '^SLEEP idle$' 30
 fi

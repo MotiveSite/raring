@@ -40,24 +40,11 @@ module Snap {
         return s;
     }
 
-    function sleep() { return Store.get("sleepPlan"); }
-
-    function wholeMinutes(min) { return min == null ? null : (min + 0.5).toNumber(); }
-
-    // "45 min", "1 h 05".
-    function dur(min) {
-        var m = wholeMinutes(min);
-        return m < 60 ? m.toString() + " min" : (m / 60).toString() + " h " + (m % 60).format("%02d");
-    }
-
-    // "6:45", "22:10" from UTC seconds.
-    function hm(t) {
-        var s = Clock.secondOf(t, Clock.offset(t));
-        return (s / 3600).toString() + ":" + (s % 3600 / 60).format("%02d");
-    }
-
-    function liveBed(s, now, tz) {
-        return s != null && s["bt"] instanceof Number && s["bt"] > now && s["bz"] == tz && s["bv"] == Bed.evening(now, tz);
+    function wallTime(sec, h24) {
+        var hour = sec / 3600;
+        var minutes = ":" + (sec % 3600 / 60).format("%02d");
+        if (h24) { return hour + minutes; }
+        return ((hour + 11) % 12 + 1) + minutes + (hour < 12 ? " AM" : " PM");
     }
 
     // Whether I'm sick is on.
@@ -126,16 +113,17 @@ module Snap {
         return out;
     }
 
-    // The stored summary, or null before one was made.
-    function saved() {
-        var s = Store.get("sn");
-        return s instanceof Dictionary ? s : null;
-    }
 }
 
 // The glance and pages; not in the service.
 (:glance)
 module Snap {
+    // The stored summary, or null before one was made.
+    function saved() {
+        var s = Store.get("sn");
+        return s instanceof Dictionary ? s : null;
+    }
+
     function get() {
         if (DEMO != null && DEMO["snap"] instanceof Dictionary) {
             var d = DEMO["snap"];
@@ -147,12 +135,6 @@ module Snap {
 
     function clockTime(t, h24) {
         return wallTime(Clock.secondOf(t, Clock.offset(t)), h24);
-    }
-
-    function wallTime(sec, h24) {
-        if (h24) { return (sec / 3600) + ":" + (sec % 3600 / 60).format("%02d"); }
-        var hour = sec / 3600 % 12;
-        return (hour == 0 ? 12 : hour) + ":" + (sec % 3600 / 60).format("%02d") + (sec < 43200 ? " AM" : " PM");
     }
 
     function debtLevel(min) { return min >= 60 ? 2 : min >= 30 ? 1 : 0; }
@@ -168,8 +150,7 @@ module Snap {
         return [(e - hi).toString(), "past"];
     }
 
-    // The weekly review comes first, then bedtime around its hour, even
-    // when midnight has turned the day. Otherwise a summary from
+    // The weekly review comes first. Otherwise a summary from
     // another day, or without Exertion, says nothing about today: two lines
     // of words ask to open the app. Otherwise Recovery with its word, and
     // Exertion with what is left to its aim; while the aim is still being
@@ -178,14 +159,6 @@ module Snap {
     // learned or not, and in words "Usual 14–22" when the day has no Exertion yet.
     function glance(s, now) {
         if (s != null && s["rv"] == true) { return {:words => ["Weekly review", "Keep or edit your week"]}; }
-        var bed = s == null ? null : s["bt"];
-        if (bed != null && now >= bed - 3600 && now < bed + 3600) {
-            var need = "Need " + dur(s["bn"]);
-            var debt = s["bd"];
-            var title = "Bed by " + hm(bed);
-            if (debt == null || debt == 0) { return {:words => [title, need]}; }
-            return {:words => [title, need + " · debt "], :debt => dur(debt), :level => debtLevel(debt)};
-        }
         var today = s != null && s["d"] == Clock.day(now, Clock.offset(now));
         var sick = s != null && s["sk"] == true;
         if (!today || s["e"] == null) {
@@ -203,5 +176,22 @@ module Snap {
             left = a[1] == null ? a[0] : a[0] + " " + a[1];
         }
         return {:rec => rec, :word => rec == null ? null : recWord(rec), :e => s["e"], :lo => lo, :hi => s["hi"], :prov => prov, :left => left};
+    }
+}
+
+module Snap {
+    function sleep() { return Store.get("sleepPlan"); }
+
+    function wholeMinutes(min) { return min == null ? null : (min + 0.5).toNumber(); }
+
+    function dur(min) {
+        var m = wholeMinutes(min);
+        return m < 60 ? m.toString() + " min" : (m / 60).toString() + " h " + (m % 60).format("%02d");
+    }
+
+    function hm(t) { return clockTime(t, true); }
+
+    function liveBed(s, now, tz) {
+        return s != null && s["bt"] instanceof Number && s["bt"] > now && s["bz"] == tz && s["bv"] == Bed.evening(now, tz);
     }
 }

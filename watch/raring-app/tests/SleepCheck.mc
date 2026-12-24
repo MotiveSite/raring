@@ -13,12 +13,8 @@ class SleepCheck extends RaringApp {
         SleepFixture.prepare();
         Connect.transport = new PersonalCheckTransport();
         PersonalFixture.requested = new Lang.Method(SleepFixture, :requested);
-        var initial;
-        if (BUILD_ID.equals("sleep-evening")) { initial = RaringApp.getInitialView(); }
-        else {
-            PersonalAppHost.enter();
-            initial = Nav.first();
-        }
+        PersonalAppHost.enter();
+        var initial = Nav.first();
         var page = initial[0];
         if (page instanceof PageView && page.id == :dashboard) {
             var view = new SleepCheckView();
@@ -34,7 +30,13 @@ class SleepCheck extends RaringApp {
 }
 
 (:background :glance :sleepEvening)
-class SleepEveningCheck extends SleepCheck {
+class SleepEveningCheck extends RaringApp {
+    function getInitialView() {
+        SleepFixture.prepare();
+        Background.registerForTemporalEvent(new Time.Duration(300));
+        return [new SleepIdleView(), new WatchUi.BehaviorDelegate()];
+    }
+
     function getServiceDelegate() {
         Connect.transport = new PersonalServiceTransport();
         var service = new SleepEveningService();
@@ -118,16 +120,13 @@ module SleepFixture {
             Store.put(Remind.SETTINGS, [60, -1]);
             Store.put("personalMorning", d);
             Store.put("sc", 2);
-            Snap.refresh(now, false);
-            SleepStory.refresh(now, Clock.offset(now));
-            Background.registerForTemporalEvent(new Time.Duration(300));
+            Store.put("sleepPlan", {"bv" => d - 1, "bt" => now - 86400, "sc" => 1});
         }
         Store.put("seeded", 1);
     }
 }
 
 // A visible test view, with no Nav or foreground collection/requests.
-(:sleepService)
 class SleepIdleView extends WatchUi.View {
     function initialize() { View.initialize(); }
     function onUpdate(dc) { dc.clear(); System.println("SLEEP idle"); }
@@ -166,18 +165,7 @@ class SleepCheckView extends PageView {
     function observe() as Void {
         if (Nav.boot != null) { return; }
         var s = Snap.get();
-        if (BUILD_ID.equals("sleep-evening")) {
-            s = Snap.sleep();
-            if (s == null || s["bt"] == null) { return; }
-            if (Store.get("sc") == 2) {
-                Connect.bump();
-                var c = Nav.context();
-                SleepStory.refresh(c[:now], c[:tz]);
-                System.println("SLEEP invalidated sc=" + Store.get("sc"));
-            }
-            if (Time.now().value() < s["bt"] - 3600) { return; }
-            System.println("SLEEP window");
-        } else {
+        {
             if (s == null) { return; }
             var d = s["d"];
             if (Store.get("personalMorning") != d || Store.get("gh") != null) { return; }
@@ -209,8 +197,8 @@ class SleepEveningService extends RaringService {
     }
 
     function sent(at, bed, title, options, used) as Void {
-        if (Store.get("sc") != 3 || Snap.sleep()["sc"] != 3 || title.find("\nMore time to rest\n") == null) {
-            System.println("SLEEP FAIL reminder used a stale plan or unexpected title");
+        if (Store.get("sc") != 2 || Store.get("sleepPlan")["sc"] != 1 || title.find("\nIn your window\n") == null) {
+            System.println("SLEEP FAIL reminder did not use current inputs over stale plan");
             return;
         }
         var data = options[:data];

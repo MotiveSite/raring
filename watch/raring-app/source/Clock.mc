@@ -16,10 +16,11 @@ module Clock {
         var l = Gregorian.info(m, Time.FORMAT_SHORT);
         var u = Gregorian.utcInfo(m, Time.FORMAT_SHORT);
         var d = (l.hour - u.hour) * 3600 + (l.min - u.min) * 60;
-        if (l.day == u.day) { return d; }
-        // The clock alone cannot distinguish UTC+13 from UTC−11.
-        var next = l.year != u.year ? l.year > u.year : l.month != u.month ? l.month > u.month : l.day > u.day;
-        return d + (next ? DAY : -DAY);
+        // The dates are equal or adjacent. A jump of more than one day
+        // number wraps at a month boundary.
+        var shift = l.day - u.day;
+        if (shift == 0) { return d; }
+        return d + (shift == 1 || shift < -1 ? DAY : -DAY);
     }
 
     function day(t, tz) { return (t + tz) / DAY; }
@@ -42,15 +43,6 @@ module Clock {
         return i.year * 12 + i.month - 1;
     }
 
-    // The day number of a calendar date (days since 1970-01-01).
-    function civil(y, m, d) {
-        var yy = m <= 2 ? y - 1 : y;
-        var era = yy / 400;
-        var yoe = yy - era * 400;
-        var doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-        return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
-    }
-
     // "2026-12-10" for a day number, as Garmin writes dates.
     function iso(d) {
         var i = Gregorian.utcInfo(new Time.Moment(d * DAY + 43200), Time.FORMAT_SHORT);
@@ -61,6 +53,15 @@ module Clock {
 // Not in the service.
 (:glance)
 module Clock {
+    // The day number of a calendar date (days since 1970-01-01).
+    function civil(y, m, d) {
+        var yy = m <= 2 ? y - 1 : y;
+        var era = yy / 400;
+        var yoe = yy - era * 400;
+        var doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+        return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    }
+
     // "21:45" from seconds into a day.
     function hhmm(s) {
         return (s / 3600 % 24).format("%02d") + ":" + (s % 3600 / 60).format("%02d");

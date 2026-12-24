@@ -48,24 +48,6 @@ sick_label_visible() {
     END { exit !(n >= 100 && hi - lo >= 22) }'
 }
 
-bedtime_debt_visible() {
-  local colour
-  case $2 in
-    glanceBedInk) colour=FFFFFF ;;
-    glanceBedAmber) colour=FF5500 ;;
-    glanceBedRed) colour=FF0000 ;;
-  esac
-  # The rectangular glance surface reaches under the round rim. Keep the
-  # coloured debt on the second line visibly inside it, not cut by the mask.
-  magick "$1" -depth 8 txt:- | awk -F'[,: ]+' -v colour="#$colour" '
-    index($0, colour) && $1 >= 48 && $2 >= 46 && $2 <= 70 {
-      dx = $1 - 129.5; dy = $2 - 129.5
-      if (dx*dx + dy*dy >= 124*124) clipped++
-      n++
-    }
-    END { exit !(n >= 35 && !clipped) }'
-}
-
 start_hint_clear() {
   local paper=black
   [[ $2 != light ]] || paper=white
@@ -382,8 +364,6 @@ shot() { # name time open-screen fixture [extra demo keys]
       echo "$name-$theme: goal text or bars are missing or touch" >&2; failed=1
     elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png"; then
       echo "$name-$theme: the grey Sick label is missing or clipped" >&2; failed=1
-    elif [[ $name == glanceBed* ]] && ! bedtime_debt_visible "$png" "$name"; then
-      echo "$name-$theme: the coloured debt is missing or reaches the rim" >&2; failed=1
     elif [[ $far -gt 0 && $open != glance && $name != menu* ]]; then
       echo "$name-$theme: $far px of ink past r 128" >&2; failed=1
     else
@@ -397,9 +377,6 @@ shot glance 07:20 glance trained '"snap" => {"e" => 26, "lo" => 55, "hi" => 70, 
 shot glanceNoRecovery 07:20 glance trained '"snap" => {"e" => 26, "lo" => 55, "hi" => 70, "pv" => false, "rv" => false}'
 shot glanceLearning 07:20 glance trained '"snap" => {"e" => 26, "lo" => null, "hi" => null, "pv" => null, "rv" => false, "r" => 72}'
 shot glanceStale 07:20 glance trained '"snap" => {"e" => null, "lo" => null, "hi" => null, "pv" => null, "rv" => false}'
-shot glanceBedInk 21:25 glance trained "\"snap\" => {\"bt\" => $(at 22:10), \"bn\" => 500, \"bd\" => 10}"
-shot glanceBedAmber 21:25 glance trained "\"snap\" => {\"bt\" => $(at 22:10), \"bn\" => 500, \"bd\" => 35}"
-shot glanceBedRed 21:25 glance trained "\"snap\" => {\"bt\" => $(at 22:10), \"bn\" => 620, \"bd\" => 115}"
 shot overview 07:20 "" dashboard
 shot overviewAhead 07:20 "" ahead
 shot overviewNoRecovery 07:20 "" trained
@@ -442,6 +419,7 @@ shot morning 07:20 morning night
 shot 'sleep' 21:25 sleep bedtime
 shot sleepRecovery 07:30 morning bedtime
 shot sleepToday 13:10 today bedtime
+shot sleepLimited 21:25 sleep bedtime '"limited" => true'
 shot sleepTonight 20:45 sleepTonight bedtime
 shot sleepHistory 21:25 sleepHistory bedtime
 shot windDown 22:00 "" bedtime '"windDown" => true, "autoEvening" => true'

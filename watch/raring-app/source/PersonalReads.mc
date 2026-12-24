@@ -603,7 +603,7 @@ class PersonalMorning extends PersonalReadJob {
 
     function received(kind, code, body) {
         if (code != 200) { ended(code); return; }
-        var rows = kind == :sleep ? PersonalReadings.sleepRows(body, _day, _day) : PersonalReadings.hrv(body, _day, _day);
+        var rows = PersonalReadings.oneNight(body, _day, kind == :sleep);
         if (rows == null) { ended(PersonalReads.INVALID); return; }
         var fields = rows[Store.dayKey(_day)];
         if (fields != null) {
