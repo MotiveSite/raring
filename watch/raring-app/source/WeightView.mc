@@ -245,15 +245,18 @@ module Weight {
             Draw.startHint(dc);
         }
 
+        function scaleColour() { return Draw.light ? 0xAA5500 : 0xFFAA00; }
+        function trendColour() { return Draw.light ? 0x0055AA : 0x00AAFF; }
+
         function legend(dc) {
-            dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(scaleColour(), Graphics.COLOR_TRANSPARENT);
             dc.drawCircle(67, 202, 3);
-            Draw.text(dc, 78, 208, "Scale", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+            Draw.text(dc, 78, 208, "Scale", 15, scaleColour(), Graphics.TEXT_JUSTIFY_LEFT);
+            dc.setColor(trendColour(), Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(2);
             dc.drawLine(137, 202, 152, 202);
             dc.setPenWidth(1);
-            Draw.text(dc, 160, 208, "Trend", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 160, 208, "Trend", 15, trendColour(), Graphics.TEXT_JUSTIFY_LEFT);
         }
 
         function graph(dc) {
@@ -291,13 +294,14 @@ module Weight {
                 var prevY = 0.0;
                 var ratio = (right - left) / span.toFloat();
                 var vertical = (bottom - top) / (hi - lo);
+                dc.setColor(scaleColour(), Graphics.COLOR_TRANSPARENT);
                 for (i = start; i < _points.size(); i++) {
                     var p = _points[i];
                     var x = left + (p[0] - first) * ratio;
-                    dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
                     dc.drawCircle(x, bottom - (p[1] - lo) * vertical, 3);
                 }
-                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+                // Keep the trend trace continuous through crowded readings.
+                dc.setColor(trendColour(), Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(2);
                 for (i = start; i < _points.size(); i++) {
                     var p = _points[i];
