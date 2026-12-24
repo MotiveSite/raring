@@ -68,9 +68,10 @@ CLOSED = {
     # A sleep recommendation and HTTP 204 for HRV are not measured inputs.
     'closed-recommendation': (Turn('recommendation', 21600, reply='recommendation', measure=True),
                               Turn('not-yet', 22499), Turn('still-waiting', 22500, reply='recommendation')),
-    'closed-sleep-trial': (Turn('late-night-sync', 19 * 3600 + 300, reply='structured'),
+    # All three expired notification paths occur before the existing two-hour recheck is due.
+    'closed-sleep-trial': (Turn('late-night-sync', 19 * 3600 + 2400, reply='structured'),
                           Turn('lead-90-silent', 20 * 3600 + 1800), Turn('lead-60-silent', 21 * 3600),
-                          Turn('lead-30-silent', 21 * 3600 + 1800), Turn('verify-silent', 22 * 3600)),
+                          Turn('lead-30-silent', 21 * 3600 + 1800), Turn('verify-silent', 21 * 3600 + 2100)),
     'closed-stop-and-settings': (
         Turn('get-401', 21600, reply='get-401'), Turn('token-403', 23400, reply='token-403'),
         Turn('token-401', 25200, reply='token-401'), Turn('stopped', 27000),

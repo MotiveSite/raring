@@ -15,6 +15,11 @@ module Bed {
         return a != null && b != null && a < b && b - a <= 180 ? a * 2048 + b : 0;
     }
 
+    // A Garmin entry can date the night differently from where it ended.
+    function wakeOf(dd) {
+        var s = dd == null ? null : dd["be"];
+        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
+    }
 }
 
 module Bed {
@@ -23,12 +28,6 @@ module Bed {
     const EARLIER = 900;
     const MAX_MOVE = 5400;
     function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
-
-    // A Garmin entry can date the night differently from where it ended.
-    function wakeOf(dd) {
-        var s = dd == null ? null : dd["be"];
-        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
-    }
 
     function sameZone(d, tz, row) {
         return row != null && row["be"] != null && row["we"] == Clock.start(d, tz) + row["be"];

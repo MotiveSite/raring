@@ -304,7 +304,14 @@ module PersonalAppCases {
                 "trial attempted a bedtime notification or changed the foreground plan");
             require(Store.day(day)["pn"] == 480 && Store.get("personalMorning") == day,
                 "late sleep summary did not persist");
-            if (turn == 2 || turn == 3) { Store.put("sleepCue", [lead - 30, -1]); }
+            if (turn <= 3) {
+                var next = turn == 1 ? lead : lead - 30;
+                var bed = NOW + 14 * 3600;
+                var due = bed - next * 60;
+                var p = WindDown.plan(day, Plan.ctx(due, Clock.offset(due)));
+                require(p != null && p[:bed] == bed, "silence fixture has no actionable bedtime");
+                if (next != lead) { Store.put("sleepCue", [next, -1]); }
+            }
         } else if (scenario.equals("closed-stop-and-settings")) {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");
