@@ -502,10 +502,10 @@ module Plan {
             if (dd["rh"] != null) { rows.add(["Resting HR", dd["rh"].toString() + " bpm", usualText(u[3], " bpm"), :plain]); }
             if (dd["hv"] != null) { rows.add(["HRV", dd["hv"].toString() + " ms", usualText(u[2], " ms"), :plain]); }
         }
-        if (dd["sl"] != null) { rows.add(["Sleep", dur(dd["sl"]), null, :plain]); }
-        if (dd["ss"] != null) { rows.add(["Sleep Score", dd["ss"].toString(), null, :plain]); }
         var debt = Snap.wholeMinutes(Collect.debt(dd));
-        if (debt != null && debt > 0) { rows.add(["Sleep debt", dur(debt), null, :debt, Snap.debtLevel(debt)]); }
+        if (debt != null) {
+            rows.add(["Est. sleep debt", dur(debt), SleepStory.direction(SleepStory.change(c[:d])), :debt, Snap.debtLevel(debt)]);
+        }
         // Both readings well out from the usual: offer the switch, never turn it on.
         if (rows.size() > 0 && !Snap.sick() && Score.unwell(dd["hv"], dd["rh"], Score.nights(c[:d], new Lang.Method(Store, :day)))) {
             rows.add(["Unwell? Menu › I'm sick", null, null, :suggest]);
@@ -520,38 +520,31 @@ module Plan {
     // ------------------------------------------------------------ sleep
 
     function sleep(c) {
-        var evening = Clock.day(c[:now] - 4 * 3600, c[:tz]);
-        var s = Snap.get();
-        var rows = [];
-        if (s != null && s["bv"] == evening && s["bt"] != null) {
-            var wake = s["bw"];
-            var need = s["bn"];
-            var debt = s["bd"];
-            if (wake != null) { rows.add(["Wake", Snap.hm(wake) + " " + s["bf"], 0]); }
-            if (need != null) { rows.add(["Need", dur(need), 0]); }
-            if (debt != null && debt > 0) { rows.add(["Sleep debt", dur(debt), Snap.debtLevel(debt)]); }
-            return {:bed => Snap.hm(s["bt"]), :rows => rows};
+        var s = Snap.sleep();
+        if (s != null && (s["sc"] != Store.get("sc") || s["bv"] != Bed.evening(c[:now], c[:tz]) || s["bz"] != c[:tz])) {
+            s = SleepStory.refresh(c[:now], c[:tz]);
         }
-        var status = PersonalAppHost.status(c[:now]);
-        if (status == null || (PersonalAppHost.WAITING.equals(status) && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF)) {
-            status = "Learning your nights";
+        var live = Snap.liveBed(s, c[:now], c[:tz]);
+        var d = c[:d];
+        var debt = SleepStory.debt(d);
+        if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = SleepStory.debt(d); }
+        var source = null;
+        if (live) {
+            source = "room".equals(s["bc"]) ? "Room for more sleep" : s["bs"] != null ? "In your Garmin window" :
+                "usual".equals(s["bf"]) ? "From your usual wake" : "From your scheduled wake";
         }
-        return {:status => status, :rows => rows};
+        return {:bed => live ? SleepStory.time(s["bt"]) : null,
+            :start => live && s["bs"] != null ? SleepStory.time(s["bs"]) : null,
+            :wake => live && s["bw"] != null ? SleepStory.time(s["bw"]) : null,
+            :scheduled => live && "schedule".equals(s["bf"]), :source => source, :need => live ? s["bn"] : null,
+            :garmin => live && s["ng"] == true,
+            :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
+            :status => PersonalAppHost.status(c[:now])};
     }
 
     // ------------------------------------------------------------ evening
 
-    // The evening update: effort against the aim, and the bedtime if it has not passed.
-    function evening(c) {
-        var t = today(c);
-        var s = Snap.get();
-        var bed = s == null ? null : s["bt"];
-        if (bed != null && c[:now] <= bed) {
-            t[:bed] = "Bed by " + Snap.hm(bed);
-            t[:bedUntil] = bed;
-        }
-        return t;
-    }
+    function evening(c) { return today(c); }
 
     // ------------------------------------------------------------ review
 

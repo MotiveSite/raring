@@ -19,17 +19,19 @@ module Nav {
         var data = RaringApp.notificationData;
         if (data != null) {
             RaringApp.notificationData = null;
-            var valid = data instanceof Array && data.size() == 2 &&
-                data[0] instanceof String && data[0].equals(Remind.MARKER) &&
+            var valid = data instanceof Array && data.size() == 4 && Remind.MARKER.equals(data[0]) &&
                 data[1] instanceof Number && data[1] != _openedReminder;
-            _pendingReminder = valid ? data[1] : null;
+            _pendingReminder = valid ? data : null;
         }
-        if (_pendingReminder != null && WindDown.plan(_pendingReminder, c) == null) { _pendingReminder = null; }
+        if (_pendingReminder != null) {
+            var p = WindDown.plan(_pendingReminder[1], c);
+            if (p == null || p[:bed] != _pendingReminder[2] || p[:wake] != _pendingReminder[3]) { _pendingReminder = null; }
+        }
     }
 
     function takeReminder(c) {
         validateReminder(c);
-        var evening = _pendingReminder;
+        var evening = _pendingReminder == null ? null : _pendingReminder[1];
         _pendingReminder = null;
         if (evening != null) { _openedReminder = evening; }
         return evening;
@@ -66,6 +68,7 @@ module Nav {
     function first() {
         if (DEMO != null) {
             Demo.start();
+            if (DEMO["windDown"] == true) { RaringApp.notificationData = Demo.reminderLaunch(); }
             var open = DEMO["open"];
             if (open == :review) { return reviewScreen(); }
             if (open != null) { return page(open); }
@@ -139,6 +142,7 @@ module Nav {
         }
         if (!done) { schedule(); return; }
         stop();
+        SleepStory.refresh(t, Clock.offset(t));
         if (after != null) {
             var next = after;
             after = null;

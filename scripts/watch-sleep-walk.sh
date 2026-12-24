@@ -56,7 +56,7 @@ case "$scenario" in
     need '^SLEEP dashboard$' 30
     capture "$out/dashboard.png"
     need '^SLEEP invalidated ' 30
-    need '^SLEEP glance ' 90
+    need '^SLEEP window$' 90
     press down
     need '^SLEEP page ' 15
     capture "$out/sleep.png"

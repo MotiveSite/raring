@@ -36,47 +36,12 @@ module Snap {
             "lo" => tg == null ? null : tg[0], "hi" => tg == null ? null : tg[1], "pv" => tg == null ? null : tg[2],
             "r" => rec, "rv" => owed, "sk" => ill,
             "w" => PersonalReads.record() != null && !PersonalReads.stopped() && !Connect.hasRecoveryInputs(dd)};
-        bedtime(s, now, tz, skipBed);
         Store.put("sn", s);
         publish(s);
         return s;
     }
 
-    function bedtime(s, now, tz, skipBed) {
-        var old = Store.get("sn");
-        var input = skipBed ? null : Bed.inputs(now, tz);
-        if (skipBed || (old != null && sameBedInputs(old["bk"], input))) {
-            if (old != null) {
-                var keys = ["bt", "bn", "bd", "bw", "bf", "bv", "bk"];
-                for (var i = 0; i < keys.size(); i++) {
-                    var key = keys[i];
-                    if (old.hasKey(key)) { s[key] = old[key]; }
-                }
-            }
-            return;
-        }
-
-        var bed = Bed.fromInputs(input, new Lang.Method(Clock, :offset));
-        s["bk"] = input;
-        s["bv"] = input["evening"];
-        if (bed == null) { return; }
-        s["bt"] = bed[:bed];
-        s["bn"] = bed[:need];
-        s["bd"] = wholeMinutes(bed[:debt]);
-        s["bw"] = bed[:wake];
-        // Storage cannot persist symbols.
-        s["bf"] = bed[:wakeFrom] == :usual ? "usual" : "schedule";
-    }
-
-    function sameBedInputs(old, input) {
-        if (!(old instanceof Dictionary)) { return false; }
-        var keys = input.keys();
-        for (var i = 0; i < keys.size(); i++) {
-            var k = keys[i];
-            if (old[k] != input[k]) { return false; }
-        }
-        return true;
-    }
+    function sleep() { return Store.get("sleepPlan"); }
 
     function wholeMinutes(min) { return min == null ? null : (min + 0.5).toNumber(); }
 
@@ -90,6 +55,10 @@ module Snap {
     function hm(t) {
         var s = Clock.secondOf(t, Clock.offset(t));
         return (s / 3600).toString() + ":" + (s % 3600 / 60).format("%02d");
+    }
+
+    function liveBed(s, now, tz) {
+        return s != null && s["bt"] instanceof Number && s["bt"] > now && s["bz"] == tz && s["bv"] == Bed.evening(now, tz);
     }
 
     // Whether I'm sick is on.
@@ -175,6 +144,16 @@ module Snap {
             return d;
         }
         return saved();
+    }
+
+    function clockTime(t, h24) {
+        return wallTime(Clock.secondOf(t, Clock.offset(t)), h24);
+    }
+
+    function wallTime(sec, h24) {
+        if (h24) { return (sec / 3600) + ":" + (sec % 3600 / 60).format("%02d"); }
+        var hour = sec / 3600 % 12;
+        return (hour == 0 ? 12 : hour) + ":" + (sec % 3600 / 60).format("%02d") + (sec < 43200 ? " AM" : " PM");
     }
 
     function debtLevel(min) { return min >= 60 ? 2 : min >= 30 ? 1 : 0; }

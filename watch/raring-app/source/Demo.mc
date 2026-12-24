@@ -5,8 +5,8 @@ import Toybox.Lang;
 // Nothing here is a person's reading, and the log stays silent.
 module Demo {
     function reminderLaunch() {
-        var now = DEMO["now"];
-        return {:launchedFromNotification => [Remind.MARKER, Clock.day(now - Bed.CUTOFF, Clock.offset(now))]};
+        var s = Snap.sleep();
+        return s == null ? null : [Remind.MARKER, s["bv"], s["bt"], s["bw"]];
     }
 
     function weight(now, d, mode) {
@@ -40,7 +40,7 @@ module Demo {
         if (DEMO["sick"] == true) { Store.put("sk", 1); }
         // The menu's Sync now says when it last asked.
         if (DEMO["menu"] == true) { Store.put("gz", [d, 7 * 3600 + 12 * 60]); }
-        if (DEMO["remindOff"] == true) { Store.put("br", 0); }
+        if (DEMO["remindOff"] == false) { Store.put(Remind.SETTINGS, [60, -1]); }
         // A saved Garmin key, so the morning can wait for Garmin.
         if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
         if (fixture == :empty) { return; }
@@ -139,17 +139,28 @@ module Demo {
             today["rc"] = 72;
             today["sl"] = 420;
             today["nb"] = 465;
-            today["nx"] = 500;
+            today["pn"] = 505;
+            today["pr"] = Bed.packRange(22 * 60 + 35, 23 * 60 + 15);
             today["sdb"] = 35.0;
-            if (DEMO["scheduled"] == true) {
-                Source.scheduleFeed = [null, now + 3300 + 500 * 60];
-            } else {
-                for (var k = 1; k <= 7; k++) {
-                    var dd = Store.day(d - k);
-                    dd["be"] = 6 * 3600 + 45 * 60;
-                    dd["ab"] = 15;
-                    Store.putDay(d - k, dd);
-                }
+            today["hv"] = 43;
+            today["rh"] = 53;
+            var tz = Clock.offset(now);
+            var wake = 7 * 3600 + 20 * 60;
+            var at = Clock.start(d, tz);
+            today["we"] = at + wake;
+            today["be"] = wake;
+            today["lt"] = 6 * 3600 + 41;
+            Source.scheduleFeed = [at + 23 * 3600 + 20 * 60, at + Clock.DAY + wake];
+            for (var k = 1; k <= 7; k++) {
+                var dd = Store.day(d - k);
+                dd["be"] = wake;
+                dd["we"] = at - k * Clock.DAY + wake;
+                dd["lt"] = k == 2 ? 0 : 6 * 3600 + k * 343;
+                dd["ab"] = 10;
+                dd["nb"] = 465;
+                dd["sl"] = 423 + k;
+                dd["sdb"] = 35.0 + 7 * k;
+                Store.putDay(d - k, dd);
             }
         }
         if (fixture == :waitingForHrv) {
@@ -187,6 +198,7 @@ module Demo {
         var reviewWeek = fixture == :review || DEMO["windReview"] == true ? week - 7 : week;
         Store.put("rv", {"wk" => reviewWeek, "set" => [[1, 2], [1, 150], [1, 20]]});
         Snap.refresh(now, false);
+        if (fixture == :bedtime) { SleepStory.refresh(now, Clock.offset(now)); }
     }
 
     // Enough nights for reading changes, but no closed effort days to teach

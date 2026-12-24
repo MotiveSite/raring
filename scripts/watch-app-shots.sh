@@ -24,7 +24,7 @@ cd "$(git rev-parse --show-toplevel)"
 command -v monkeydo >/dev/null || exec nix develop .#watch -c "$0" "$@"
 out=${1:-.data/watch-app-shots}
 only=${2:-}
-device=fenix9prosolar47mm
+device=${WATCH_TEST_DEVICE:-fenix9prosolar47mm}
 day=2026-12-08
 # watch-isolated resolves the real host pool before replacing HOME.
 . scripts/heavy-memory.sh
@@ -145,13 +145,8 @@ readable_text() {
       fi ;;
     overviewLow)
       expected=$'46 8\n18 LOW' ;;
-    windDown|windReview)
-      expected=$'23 BED BY\n72 22:10\n33 55 min left\n23 Usual wake 6:45' ;;
-    windLate)
-      expected=$'23 BED BY\n72 22:10\n33 1 min left\n23 Usual wake 6:45' ;;
-    windSchedule)
-      # The longer wake label fits the round screen at 20 px on this row.
-      expected=$'23 BED BY\n72 22:10\n33 55 min left\n20 Scheduled wake 6:30' ;;
+    windDown|windReview|windLate|windSchedule)
+      expected=$'14 WIND DOWN\n14 BED BY\n52 10:55 PM\n14 Wake 7:20 AM' ;;
     *) return 0 ;;
   esac
   awk -v expected="$expected" '
@@ -319,6 +314,7 @@ shot() { # name time open-screen fixture [extra demo keys]
   local name=$1 time=$2 open=$3 fixture=$4 extra=${5:-}
   [[ -n $only && ! $name =~ ^($only)$ ]] && return 0
   local themes='dark light' ready='Raring demo draw'
+  [[ $device != fr970 ]] || themes=dark
   [[ $name == menu* ]] && { themes=dark; ready='Raring demo draw .*page=menu'; }
   for theme in $themes; do
     local demo="{\"now\" => $(at "$time"), \"theme\" => \"$theme\", \"fixture\" => :$fixture${open:+, \"open\" => :$open}${extra:+, $extra}}"
@@ -365,16 +361,17 @@ shot() { # name time open-screen fixture [extra demo keys]
           echo "$name-$theme: the Start hint touches the Recovery row" >&2; failed=1
         fi ;;
     esac
-    if [[ $name == windDown && $theme == dark ]]; then
+    if [[ $name == windDown && $theme == dark && $device == fenix9prosolar47mm ]]; then
       if ! env WATCH_SIM_TIME="$day $time:00" WATCH_SIM_CROP=1 WATCH_SIM_READY="$ready" \
         WATCH_SIM_WALK=scripts/watch-app-walk.sh WATCH_APP_WALK="$name" \
         scripts/watch-sim.sh "watch/build/$device/RARING-APP.prg" "$device" "$out/wind-walk-end.png" 12 >"$out/wind-walk.log" 2>&1; then
         echo "Wind down navigation walk failed: $out/wind-walk.log" >&2; failed=1
       fi
     fi
-    local far
-    far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v bg="$([[ $theme == dark ]] && echo 000000 || echo FFFFFF)" \
-      'NR > 1 { x = $1; y = $2; dx = x - 129.5; dy = y - 129.5; if (dx*dx + dy*dy >= 128*128 && dx*dx + dy*dy < 129*129 && index($0, "#" bg) == 0) n++ } END { print n + 0 }')
+    local far side
+    side=$(magick identify -format '%w' "$png")
+    far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v side="$side" -v bg="$([[ $theme == dark ]] && echo 000000 || echo FFFFFF)" \
+      'BEGIN { centre = (side - 1) / 2; scale = 260 / side } NR > 1 { dx = ($1 - centre) * scale; dy = ($2 - centre) * scale; if (dx*dx + dy*dy >= 128*128 && dx*dx + dy*dy < 129*129 && index($0, "#" bg) == 0) n++ } END { print n + 0 }')
     if grep -q 'Error\|Unhandled Exception' <<<"$log"; then
       echo "$name-$theme: the simulator reported an error" >&2; grep -A6 'Error' <<<"$log" >&2; failed=1
     elif grep -q 'Raring clip\|Raring ellipsis' <<<"$log"; then
@@ -443,10 +440,14 @@ shot fitnessSparse 07:20 bigger fitnessSparse
 day=2026-06-09 shot fitnessWide 07:20 bigger fitnessWide
 shot morning 07:20 morning night
 shot 'sleep' 21:25 sleep bedtime
-shot windDown 21:15 "" bedtime '"windDown" => true, "autoEvening" => true'
-shot windLate 22:09 "" bedtime '"windDown" => true'
-shot windSchedule 21:15 "" bedtime '"windDown" => true, "scheduled" => true'
-shot windReview 21:15 "" bedtime '"windDown" => true, "windReview" => true, "autoEvening" => true'
+shot sleepRecovery 07:30 morning bedtime
+shot sleepToday 13:10 today bedtime
+shot sleepTonight 20:45 sleepTonight bedtime
+shot sleepHistory 21:25 sleepHistory bedtime
+shot windDown 22:00 "" bedtime '"windDown" => true, "autoEvening" => true'
+shot windLate 22:54 "" bedtime '"windDown" => true'
+shot windSchedule 22:00 "" bedtime '"windDown" => true'
+shot windReview 22:00 "" bedtime '"windDown" => true, "windReview" => true, "autoEvening" => true'
 shot sleepNoBed 21:25 sleep trained
 shot evening 19:20 evening bedtime
 shot eveningAfterBed 22:20 evening bedtime

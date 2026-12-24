@@ -24,8 +24,8 @@ TODAY = date(2026, 12, 15)
 ORIGIN = TODAY - personal.LAST * fixture.DAY
 DAY = (TODAY - fixture.EPOCH).days
 WAKE = datetime.combine(TODAY + timedelta(days=1), time(6, 45), timezone.utc)
-# 480 + 50 min beats Garmin's 505; add 15 min awake in bed.
-BED = WAKE - timedelta(minutes=545)
+# The dated Garmin next need already includes its adjustment.
+BED = WAKE - timedelta(minutes=505)
 FAILURE = personal.FAILURE + r"|SLEEP FAIL"
 SERVICE_REPLY = re.compile(r"^SERVICE reply (\w+) (-?\d+) (\d+)$", re.M)
 SERVICE_HEAP = 56 * 1024
@@ -52,7 +52,9 @@ class SleepServer(personal.PersonalServer):
             row.update(sleepTimeSeconds=slept, sleepEndTimestampLocal=end, awakeSleepSeconds=900,
                        sleepStartTimestampGMT=end - (slept + 900) * 1000, sleepEndTimestampGMT=end)
             row["sleepNeed"].update(baseline=480, actual=510)
-            row["nextSleepNeed"]["actual"] = 505
+            row["sleepWindowConfirmed"] = True
+            row["nextSleepNeed"].update(actual=505, calendarDate=str(day + fixture.DAY),
+                                        recommendedBedtimeStartMins=1320, recommendedBedtimeEndMins=1360)
             row["sleepScores"]["overall"]["value"] = 78 if latest else 76
         return payload
 
@@ -110,7 +112,8 @@ require = personal.require
 
 def match(log, pattern):
     found = re.search(pattern, log, re.M)
-    require(found is not None, f"missing line: {pattern}")
+    observations = [l for l in log.splitlines() if l.startswith(("SLEEP ", "REMIND ", "SERVICE "))]
+    require(found is not None, f"missing line: {pattern}; observed: {observations[-10:]}")
     return found
 
 
@@ -122,15 +125,15 @@ def verify(case, log, sources, replies):
         # The resting heart rate is Raring's overnight estimate from the simulator's own heart-rate history.
         match(log, rf"^SLEEP morning day={DAY} sc=1 today=\[89, 47, 440, 510, 78\] "
                    r"summaries=\[480, 505, 24300, 15\] debts=40\.00,50\.00$")
-        match(log, rf"^SLEEP snap bed={bed} need=530(?:\.0+)? debt=50 wake={int(WAKE.timestamp())} from=usual$")
+        match(log, rf"^SLEEP snap bed={bed} need=505(?:\.0+)? debt=50 wake={int(WAKE.timestamp())} from=schedule$")
     elif case == "evening":
-        glance = match(log, r"^SLEEP glance Bed by 21:40 \| debt=50 min level=1$")
-        page = match(log, r"^SLEEP page 21:40 \| Wake: 6:45 usual \(0\) \| Need: 8 h 50 \(0\) \| Sleep debt: 50 min \(1\)$")
-        computed = match(log, r"^BED computed oldSc=2 sc=3$")
+        changed = match(log, r"^SLEEP invalidated sc=3$")
+        window = match(log, r"^SLEEP window$")
+        match(log, r"^SLEEP page (?:22:20|10:20 PM) \| Wake 6:45(?: AM)? \| debt=50$")
         sent = match(log, rf"^REMIND sent at=(\d+) bed={bed} used=(\d+) marker=bedtime evening={DAY}"
-                          r" body=Need 8 h 50 tonight\nSleep debt 50 min\nUsual wake 6:45$")
+                          r" body=Est\. debt 50 min\.\nScheduled wake\.$")
         match(log[sent.end():], r"^REMIND sent$")
-        require(glance.start() < page.start() < computed.start() < sent.start(), "reminder observations out of order")
+        require(changed.start() < window.start() < sent.start(), "reminder observations out of order")
         require(0 <= int(sent[1]) - (bed - 3600) <= 300, "reminder sent outside its five-minute window")
         require(0 < int(sent[2]) < 56 * 1024, f"reminder used {sent[2]} bytes (limit is 56 KiB)")
         require(len(re.findall(r"^REMIND sent at=", log, re.M)) == 1, "sent more than one reminder")
@@ -171,7 +174,7 @@ def launch(case, mode):
 
 def walk(out, case, mode, prg):
     (Path.home() / ".Garmin/ConnectIQ/simulator.ini").write_text("UseHttpsRequirements=0\n")
-    start = (BED - timedelta(minutes=61)).strftime("%F %T") if case == "evening" else f"{TODAY} 08:00:00"
+    start = (BED - timedelta(hours=1)).strftime("%F %T") if case == "evening" else f"{TODAY} 08:00:00"
     with SleepServer(case) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()

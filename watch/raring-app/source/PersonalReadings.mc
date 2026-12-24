@@ -8,10 +8,12 @@ module PersonalReadings {
     function sleepRows(body, first, last) {
         if (body instanceof String) {
             var need = {"baseline" => true, "actual" => true, "calendarDate" => true};
+            var next = {"actual" => true, "calendarDate" => true,
+                "recommendedBedtimeStartMins" => true, "recommendedBedtimeEndMins" => true};
             body = PersonalJson.read(body, {"calendarDate" => true, "sleepTimeSeconds" => true,
                 "sleepWindowConfirmed" => true, "napTimeSeconds" => true,
-                "awakeSleepSeconds" => true, "sleepEndTimestampLocal" => true,
-                "sleepStartTimestampGMT" => true, "sleepEndTimestampGMT" => true, "sleepNeed" => need, "nextSleepNeed" => need,
+                "awakeSleepSeconds" => true, "sleepEndTimestampLocal" => true, "sleepStartTimestampLocal" => true,
+                "sleepStartTimestampGMT" => true, "sleepEndTimestampGMT" => true, "sleepNeed" => need, "nextSleepNeed" => next,
                 "sleepScores" => {"overall" => {"value" => true, "qualifierKey" => true}}});
         }
         return batch(body, first, last, true);
@@ -34,6 +36,7 @@ module PersonalReadings {
             var prior = seen[d];
             if (prior != null) {
                 if (isSleep ? !sameSleep(prior, row, measured) : prior["lastNightAvg"] != row["lastNightAvg"]) { return null; }
+                if (isSleep && measured) { reconcileTiming(byDay[Store.dayKey(d)], prior, row); }
                 continue;
             }
             seen[d] = row;
@@ -64,6 +67,15 @@ module PersonalReadings {
             sameField(a, b, "sleepEndTimestampLocal") && sameField(a, b, "sleepStartTimestampGMT") &&
             sameField(a, b, "sleepEndTimestampGMT") && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
             ("INVALID".equals(field(scoreA, "qualifierKey")) == "INVALID".equals(field(scoreB, "qualifierKey")));
+    }
+
+    function reconcileTiming(fields, a, b) {
+        if (fields == null || !fields.hasKey("lt")) { return; }
+        if (b["sleepWindowConfirmed"] != true) { fields["lt"] = 0; fields["pn"] = 0; fields["pr"] = 0; return; }
+        if (!sameField(a, b, "sleepStartTimestampLocal")) { fields["lt"] = 0; }
+        var x = a["nextSleepNeed"];
+        var y = b["nextSleepNeed"];
+        if (!sameField(x, y, "recommendedBedtimeStartMins") || !sameField(x, y, "recommendedBedtimeEndMins")) { fields["pr"] = 0; }
     }
 
     function sameField(a, b, key) { return field(a, key) == field(b, key); }
@@ -119,6 +131,23 @@ module PersonalReadings {
             fields["ws"] = 0;
             fields["we"] = 0;
         }
+        // Do not change the older need or night readings used by Recovery.
+        if (fields.hasKey("sl")) { timing(fields, row, d, next, be, ws, we); }
+    }
+
+    function timing(fields, row, d, next, be, ws, we) {
+        var confirmed = row["sleepWindowConfirmed"] == true;
+        var start = Connect.wakeSeconds(row["sleepStartTimestampLocal"], d);
+        var zone = be == null || we == null ? null : d * Clock.DAY + be - we;
+        // An actual local start, not UTC rendered with the current watch zone.
+        // Exclude a night that crossed an offset change from timing history.
+        fields["lt"] = confirmed && ws != null && zone != null && start != null &&
+            start >= -8 * 3600 && start < 4 * 3600 && start < be &&
+            d * Clock.DAY + start - ws == zone ? start + 8 * 3600 + 1 : 0;
+        var dated = confirmed && next instanceof Dictionary && exactDate(next["calendarDate"]) == d + 1;
+        fields["pn"] = dated ? Connect.summaryNeed(next["actual"]) : null;
+        if (fields["pn"] == null) { fields["pn"] = 0; }
+        fields["pr"] = dated ? Bed.packRange(next["recommendedBedtimeStartMins"], next["recommendedBedtimeEndMins"]) : 0;
     }
 
     function utcSeconds(raw) {

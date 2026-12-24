@@ -11,7 +11,6 @@ module Launch {
         // while the app is closed.
         Background.registerForTemporalEvent(new Time.Duration(5 * 60));
         if (Background has :registerForActivityCompletedEvent) { Background.registerForActivityCompletedEvent(); }
-        if (DEMO != null && DEMO["windDown"] == true) { app.onStart(Demo.reminderLaunch()); }
         PersonalAppHost.enter();
         app.hook(new Lang.Method(PersonalAppHost, :settingsChanged), new Lang.Method(PersonalAppHost, :exit));
         return Nav.first();

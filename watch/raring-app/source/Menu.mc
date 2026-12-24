@@ -36,7 +36,7 @@ module Menu {
             m.addItem(new WatchUi.MenuItem("Check weight", null, :weightCheck, null));
         }
         m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
-        m.addItem(new WatchUi.ToggleMenuItem("Bedtime reminder", {:enabled => "On", :disabled => "Off"}, :remind, Remind.enabled(), null));
+        m.addItem(new WatchUi.MenuItem("Bedtime reminder", cueLabel(), :remind, null));
         m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
         m.addItem(new WatchUi.MenuItem("Weight", null, :weight, null));
         return m;
@@ -169,11 +169,18 @@ module Menu {
             if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
             i = _menu.findItemById(:weightCheck);
             if (i >= 0 && Weight.dashboard(now) == null) { _menu.deleteItem(i); }
+            i = _menu.findItemById(:remind);
+            if (i >= 0) { _menu.getItem(i).setSubLabel(cueLabel()); }
         }
         WatchUi.requestUpdate();
     }
 
     function changed(code) as Void { refresh(); }
+
+    function cueLabel() {
+        var lead = Remind.settings()[0];
+        return lead == 0 ? "Off" : lead + " min before bed";
+    }
 
     function choose(item) {
         var id = item.getId();
@@ -186,8 +193,8 @@ module Menu {
             if (probe != null) { probe.invoke(:sick); }
             setSick(item.isEnabled());
         } else if (id == :remind) {
-            Store.put("br", item.isEnabled() ? 1 : 0);
             if (probe != null) { probe.invoke(:remind); }
+            SleepCueMenu.open(0, null);
         } else if (id == :garmin) {
             return garmin();
         } else if (id == :weightCheck) {

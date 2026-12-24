@@ -62,6 +62,12 @@ module SleepFixture {
         System.println("SLEEP ready");
         Store.keep = true;
         if (Store.get("seeded") == null) { seed(Time.now().value()); }
+        setSchedule(Time.now().value());
+    }
+
+    function setSchedule(now) {
+        var local = Clock.start(Clock.day(now, Clock.offset(now)), Clock.offset(now));
+        Source.scheduleFeed = [local + 23 * 3600, local + Clock.DAY + 24300];
     }
 
     function requested(source, callback) {
@@ -86,7 +92,12 @@ module SleepFixture {
                 dd["be"] = 24300;
                 dd["ab"] = 15;
                 dd["sdb"] = k <= 1 ? 50.0 : 40.0;
-                if (k == 0) { Collect.settle(d, dd, true); }
+                if (k == 0) {
+                    dd["we"] = Clock.start(d, Clock.offset(now)) + 24300;
+                    dd["pn"] = 505;
+                    dd["pr"] = Bed.packRange(1320, 1360);
+                    Collect.settle(d, dd, true);
+                }
             } else if (k == 1 || k == 3) {
                 dd["sdb"] = k == 1 ? 87.5 : 77.5;
             }
@@ -102,10 +113,17 @@ module SleepFixture {
         Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
         Store.put("fx", now);
         Goals.confirm(d, Goals.settings());
+        setSchedule(now);
         if (evening) {
+            Store.put(Remind.SETTINGS, [60, -1]);
             Store.put("personalMorning", d);
             Store.put("sc", 2);
             Snap.refresh(now, false);
+            SleepStory.refresh(now, Clock.offset(now));
+            Connect.bump();
+            SleepStory.refresh(now, Clock.offset(now));
+            System.println("SLEEP invalidated sc=" + Store.get("sc"));
+            Background.registerForTemporalEvent(new Time.Duration(300));
         }
         Store.put("seeded", 1);
     }
@@ -144,12 +162,7 @@ class SleepCheckView extends PageView {
         if (id == :dashboard) { System.println("SLEEP dashboard"); }
         if (id == :sleep) {
             var page = Plan.sleep(Nav.context());
-            var rows = page[:rows];
-            var line = "SLEEP page " + page[:bed];
-            for (var i = 0; i < rows.size(); i++) {
-                line += " | " + rows[i][0] + ": " + rows[i][1] + " (" + rows[i][2] + ")";
-            }
-            System.println(line);
+            System.println("SLEEP page " + page[:bed] + " | Wake " + page[:wake] + " | debt=" + page[:debt]);
         }
     }
 
@@ -157,21 +170,10 @@ class SleepCheckView extends PageView {
         if (Nav.boot != null) { return; }
         var s = Snap.get();
         if (BUILD_ID.equals("sleep-evening")) {
+            s = Snap.sleep();
             if (s == null || s["bt"] == null) { return; }
-            if (Store.get("sc") == 2) {
-                Connect.bump();
-                System.println("SLEEP invalidated sc=" + Store.get("sc"));
-            }
-            var now = Time.now().value();
-            if (now < s["bt"] - 3600) { return; }
-            var reading = Snap.glance(s, now);
-            var words = reading[:words];
-            if (words == null || !"Need 8 h 50 · debt ".equals(words[1])) {
-                System.println("SLEEP FAIL unexpected glance need");
-            } else {
-                // The simulator's C locale can lose punctuation on the console.
-                System.println("SLEEP glance " + words[0] + " | debt=" + reading[:debt] + " level=" + reading[:level]);
-            }
+            if (Time.now().value() < s["bt"] - 3600) { return; }
+            System.println("SLEEP window");
         } else {
             if (s == null) { return; }
             var d = s["d"];
@@ -182,6 +184,7 @@ class SleepCheckView extends PageView {
                 " today=" + [today["rh"], today["hv"], today["sl"], today["nd"], today["ss"]] +
                 " summaries=" + [today["nb"], today["nx"], today["be"], today["ab"]] +
                 " debts=" + Store.day(d - 3)["sdb"].format("%.2f") + "," + previous["sdb"].format("%.2f"));
+            s = SleepStory.refresh(Time.now().value(), Clock.offset(Time.now().value()));
             System.println("SLEEP snap bed=" + s["bt"] + " need=" + s["bn"] + " debt=" + s["bd"] + " wake=" + s["bw"] + " from=" + s["bf"]);
         }
         _reported = true;
@@ -192,32 +195,21 @@ class SleepCheckView extends PageView {
 
 (:background :sleepEvening)
 class SleepEveningService extends RaringService {
-    private var _oldSc;
-
     function initialize() { RaringService.initialize(); }
 
     function onTemporalEvent() as Void {
-        var s = Snap.saved();
-        var bk = s == null ? null : s["bk"];
-        _oldSc = bk == null ? null : bk["sc"];
-        s = null;
-        bk = null;
-        System.println("SERVICE entry at=" + Time.now().value() + " used=" + System.getSystemStats().usedMemory);
+        var now = Time.now().value();
+        var start = Clock.start(Clock.day(now, Clock.offset(now)), Clock.offset(now));
+        Source.scheduleFeed = [start + 23 * 3600, start + Clock.DAY + 24300];
+        System.println("SERVICE entry at=" + now + " used=" + System.getSystemStats().usedMemory);
         RaringService.onTemporalEvent();
     }
 
     function sent(at, bed, title, options, used) as Void {
-        var bk = Snap.saved()["bk"];
-        var sc = Store.get("sc");
-        if (_oldSc == null || bk == null || _oldSc == sc || bk["sc"] != sc) {
-            System.println("SLEEP FAIL reminder used an unchanged bedtime signature");
+        if (Store.get("sc") != 3 || Snap.sleep()["sc"] != 3 || title.find("\nMore time to rest\n") == null) {
+            System.println("SLEEP FAIL reminder used a stale plan or unexpected title");
             return;
         }
-        if (!"Bed 21:40 · Up 6:45".equals(title)) {
-            System.println("SLEEP FAIL unexpected reminder title");
-            return;
-        }
-        System.println("BED computed oldSc=" + _oldSc + " sc=" + sc);
         var data = options[:data];
         System.println("REMIND sent at=" + at + " bed=" + bed + " used=" + used + " marker=" + data[0] + " evening=" + data[1] +
             " body=" + options[:body]);
