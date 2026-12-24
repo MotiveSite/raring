@@ -91,8 +91,7 @@ function fresh() {
     Menu.refused = false;
     Menu.shut();
     Menu._sync = null;
-    if (Nav.boot != null) { Nav.boot.stop(); }
-    Nav.boot = null;
+    if (Nav.boot != null) { Nav.stop(); }
     Nav.after = null;
     PersonalForegroundReads.pace = null;
     PersonalForegroundReads.stage = null;
@@ -3146,6 +3145,240 @@ function catchUpTicks() {
         ticks++;
     }
     return ticks;
+}
+
+(:debug)
+module CatchUpFeed {
+    const PULSE_SPAN = 10800;
+    const WORKOUTS = 6;
+
+    function start(now, i) { return now - 18000 - i * 3600; }
+
+    function pulse(from, now) {
+        if (from >= now - PULSE_SPAN) { return samples(from, now, 10, 55); }
+        return samples(from, from + 1800, 10, 145);
+    }
+
+    function prepare(now) {
+        fresh();
+        Nav.clock = now;
+        Store.put("cs", {"at" => now - PULSE_SPAN});
+        Store.putDay(PersonalReads.today(now), {"s" => 4500});
+        Source.feed = new Lang.Method(CatchUpFeed, :pulse);
+        Source.stepsFeed = 5000;
+        Source.activityFeed = new Lang.Method(Feed, :activityHistory);
+        Feed.history = oldHistory(now, 37);
+        for (var i = 0; i < WORKOUTS; i++) {
+            Feed.history.add(new FakeActivity(Activity.SPORT_RUNNING, start(now, i), 1800));
+        }
+        PersonalAppHost.enter();
+    }
+
+    function service(now) {
+        // Run the service collector with its own non-caching view of shared storage.
+        var cache = Store._days;
+        var version = Store.version;
+        Store.keep = false;
+        Store.flush();
+        try { Collect.run(now); } finally {
+            Store.keep = true;
+            Store._days = cache;
+            Store.version = version;
+        }
+    }
+
+    function check(now, expected) {
+        var dd = Store.day(PersonalReads.today(now));
+        var rows = dd["as"];
+        Test.assertEqual(WORKOUTS, rows.size());
+        for (var i = 0; i < WORKOUTS; i++) {
+            Test.assertEqual(start(now, i), rows[i][0]);
+            Test.assertEqual(30, rows[i][1]);
+            Test.assertEqual(Act.CARDIO, rows[i][2]);
+            Test.assertEqual(100, rows[i][5]);
+            for (var j = 0; j < rows[i].size(); j++) {
+                Test.assertEqual(expected["as"][i][j], rows[i][j]);
+            }
+        }
+        Test.assertEqual(WORKOUTS * 30, dd["am"]);
+        Test.assertEqual(PULSE_SPAN, dd["c"]);
+        Test.assertEqual(5000, dd["s"]);
+        var totals = ["t", "aw", "am", "hm"];
+        for (var i = 0; i < totals.size(); i++) { Test.assertEqual(expected[totals[i]], dd[totals[i]]); }
+        Test.assertEqual(now, Store.get("cs")["at"]);
+        Test.assertEqual(now, Snap.saved()["t"]);
+    }
+
+    function clear() {
+        Source.feed = null;
+        Feed.history = [];
+        fresh();
+    }
+}
+
+(:test)
+function appReopenFinishesCatchUpAfterMeasureScanOrIngest(logger as Test.Logger) as Boolean {
+    var now = local(PersonalReads.today(T0), 12, 0);
+    var day = PersonalReads.today(now);
+    try {
+        CatchUpFeed.prepare(now);
+        Nav.catchUp();
+        catchUpTicks();
+        var expected = Store.day(day);
+        CatchUpFeed.check(now, expected);
+        // One pulse slice, a partial history scan, or the first saved workout.
+        var cuts = [1, 5, 7];
+        for (var c = 0; c < cuts.size(); c++) {
+            for (var deliveries = 0; deliveries <= 1; deliveries++) {
+                CatchUpFeed.prepare(now);
+                Nav.catchUp();
+                for (var i = 0; i < cuts[c]; i++) { Nav.step(); }
+                var partial = Store.day(day)["as"];
+                Test.assert(Snap.saved() == null && Nav.boot != null);
+                Test.assertEqual(c == 0 ? now - 7200 : now, Store.get("cs")["at"]);
+                Test.assertEqual(c == 2 ? 1 : 0, partial == null ? 0 : partial.size());
+                PersonalAppHost.exit();
+                Nav.stop();
+                Store.flush();
+                if (deliveries == 1) { CatchUpFeed.service(now); }
+                PersonalAppHost.enter();
+                Nav.catchUp();
+                catchUpTicks();
+                Test.assert(Nav.boot == null);
+                CatchUpFeed.check(now, expected);
+                Nav.catchUp();
+                catchUpTicks();
+                CatchUpFeed.check(now, expected);
+            }
+        }
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:test)
+function appCatchUpPreservesExternalDayAndWorkoutWrites(logger as Test.Logger) as Boolean {
+    var now = local(PersonalReads.today(T0), 12, 0);
+    var d = PersonalReads.today(now);
+    try {
+        CatchUpFeed.prepare(now);
+        Nav.catchUp();
+        catchUpTicks();
+        var expected = Store.day(d);
+        CatchUpFeed.prepare(now);
+        Nav.catchUp();
+        for (var i = 0; i < 6; i++) { Nav.step(); }
+        var shown = Nav.context()[:dd];
+        Test.assert(shown["hv"] == null && shown["as"] == null);
+        // First a separate VM's night update with no notification before ingest.
+        Store.save(Store.dayKey(d), {"c" => shown["c"], "t" => shown["t"], "s" => 5000,
+            "hv" => 45, "sl" => 420, "nd" => 462, "nb" => 450, "rh" => 52});
+        Nav.step();
+        var saved = Store.get(Store.dayKey(d));
+        Test.assert(saved["hv"] == 45 && saved["sl"] == 420 && saved["as"].size() == 1);
+        shown = Nav.context()[:dd];
+        // Then the service ingests two more workouts across the timer gap.
+        var external = {};
+        var keys = shown.keys();
+        for (var i = 0; i < keys.size(); i++) { external[keys[i]] = shown[keys[i]]; }
+        external["as"] = shown["as"].slice(0, null);
+        Store.save(Store.dayKey(d), external);
+        CatchUpFeed.service(now);
+        Test.assertEqual(1, shown["as"].size());
+        Test.assertEqual(3, Store.get(Store.dayKey(d))["as"].size());
+        Nav.step(); // skips two, tallies one
+        Test.assertEqual(4, Store.get(Store.dayKey(d))["as"].size());
+        var version = Store.version;
+        var app = new RaringApp();
+        app.onStorageChanged();
+        Test.assert(Store.version > version && Store._days == null);
+        Test.assertEqual(4, Nav.context()[:dd]["as"].size());
+        catchUpTicks();
+        CatchUpFeed.check(now, expected);
+        saved = Store.day(d);
+        Test.assert(saved["hv"] == 45 && saved["sl"] == 420 && saved["rh"] == 52 && saved["sdb"] != null);
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:test)
+function appCatchUpMeasuresAndSettlesTheNewDayBeforePublishing(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = PersonalReads.today(T0);
+    var midnight = local(day + 1, 0, 0);
+    Nav.clock = midnight - 1;
+    Store.put("cs", {"at" => Nav.clock});
+    Source.feed = new Lang.Method(Feed, :steady);
+    Source.stepsFeed = 600;
+    Source.activityFeed = new Lang.Method(Feed, :noHistory);
+    Store.putDay(day + 1, {"hv" => 46, "sl" => 420, "nb" => 450});
+    try {
+        Nav.catchUp();
+        Nav.step(); // measure the old day
+        Nav.step(); // no workouts
+        Nav.step(); // settle the old day
+        Test.assert(Store.day(day)["ns"] != null);
+        Nav.clock = midnight + 120;
+        Nav.step(); // publication would have crossed midnight
+        Test.assert(Snap.saved() == null && Nav.boot != null);
+        Test.assertEqual(midnight - 1, Store.get("cs")["at"]);
+        catchUpTicks();
+        var now = Nav.clock;
+        var dd = Store.day(day + 1);
+        Test.assertEqual(120, dd["c"]);
+        Test.assertEqual(600, dd["s"]);
+        Test.assert(dd["ns"] != null && dd["sdb"] != null);
+        Test.assertEqual(now, Store.get("cs")["at"]);
+        Test.assertEqual(now, Snap.saved()["t"]);
+        Test.assertEqual(day + 1, Snap.saved()["d"]);
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:test)
+function appCatchUpDoesNotRewindANewerServicePublication(logger as Test.Logger) as Boolean {
+    var now = local(PersonalReads.today(T0), 12, 0);
+    try {
+        CatchUpFeed.prepare(now);
+        Source.activityFeed = new Lang.Method(Feed, :noHistory);
+        Nav.catchUp();
+        for (var i = 0; i < 5; i++) { Nav.step(); }
+        Test.assert(Snap.saved() == null);
+        Nav.clock += 300;
+        Source.stepsFeed = 5500;
+        CatchUpFeed.service(Nav.clock);
+        Nav.step();
+        Test.assertEqual(Nav.clock, Snap.saved()["t"]);
+        catchUpTicks();
+        Test.assert(Nav.boot == null);
+        Test.assertEqual(Nav.clock, Snap.saved()["t"]);
+        Test.assertEqual(Nav.clock, Store.get("cs")["at"]);
+        var d = Store.day(PersonalReads.today(now));
+        Test.assertEqual(11100, d["c"]);
+        Test.assertEqual(5500, d["s"]);
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:test)
+function appFailedCatchUpDoesNotPublishOrStartGarminReads(logger as Test.Logger) as Boolean {
+    var now = local(PersonalReads.today(T0), 12, 0);
+    try {
+        CatchUpFeed.prepare(now);
+        connected(now);
+        var net = new Stalled();
+        Connect.transport = net;
+        Source.activityFeed = new Lang.Method(Feed, :brokenHistory);
+        Test.assertEqual(:syncing, Menu.sync(now, null));
+        catchUpTicks();
+        Test.assert(Nav.boot == null && Nav.after == null && !Menu.syncing);
+        Test.assert(Store.get("gh") == null && Snap.saved() == null && net.calls == 0);
+        Test.assertEqual("Couldn't sync", Menu.line(now));
+        Source.activityFeed = new Lang.Method(Feed, :activityHistory);
+        Nav.catchUp();
+        catchUpTicks();
+        CatchUpFeed.check(now, Store.day(PersonalReads.today(now)));
+        return true;
+    } finally { CatchUpFeed.clear(); }
 }
 
 (:test)

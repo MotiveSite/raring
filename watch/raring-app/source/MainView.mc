@@ -10,6 +10,7 @@ import Toybox.WatchUi;
 module Nav {
     var boot = null;
     var _collection = null;
+    var _retried = false;
     var tz = null;
     var _pendingReminder = null;
     var _openedReminder = null;
@@ -100,24 +101,41 @@ module Nav {
     function catchUp() {
         if (DEMO != null || boot != null) { return; }
         _collection = new ForegroundCollection();
+        _retried = false;
         boot = new Timer.Timer();
         schedule();
     }
 
     function schedule() { boot.start(new Lang.Method(Nav, :step), 50, false); }
 
+    function stop() {
+        boot.stop();
+        boot = null;
+        _collection = null;
+    }
+
     function step() as Void {
         if (boot == null) { return; }
-        var done = true;
+        var done;
         try {
             done = _collection.step(now());
         } catch (e instanceof Lang.Exception) {
             Log.line("ERR catch-up " + e.getErrorMessage());
+            if (!_retried && _collection.restartWalk()) {
+                _retried = true;
+                schedule();
+            } else {
+                stop();
+                if (after != null) {
+                    after = null;
+                    Menu.catchUpFailed();
+                }
+                WatchUi.requestUpdate();
+            }
+            return;
         }
         if (!done) { schedule(); return; }
-        boot.stop();
-        boot = null;
-        _collection = null;
+        stop();
         var t = now();
         if (after != null) {
             var next = after;
@@ -157,53 +175,75 @@ module Nav {
 class ForegroundCollection {
     const ACTIVITY_SLICE = 32;
     private var _phase = :measure;
-    private var _walk = [null, [], 0, 0, 0, null];
-    private var _walkAt;
+    private var _walk;
+    private var _measuredAt;
+    private var _offset;
     private var _rows;
-    private var _row = 0;
-    private var _activityBudget = 0;
+    private var _row;
+
+    function restartWalk() {
+        if (_phase != :walk) { return false; }
+        _walk = [null, [], 0, 0, 0, null];
+        return true;
+    }
 
     function step(now) {
-        var tz = Clock.offset(now);
         if (_phase == :measure) {
-            // Keep the collector's per-pass allowance without rescanning history every pass.
-            _activityBudget += Collect.ACTIVITIES_PER_RUN;
-            if (Collect.measure(now, tz)) {
-                _walkAt = now;
+            var offset = Clock.offset(now);
+            if (Collect.measure(now, offset)) {
+                _measuredAt = now;
+                _offset = offset;
                 _phase = :walk;
+                restartWalk();
             }
         } else if (_phase == :walk) {
-            var rows = Source.activitySlice(_walkAt, _walk, ACTIVITY_SLICE);
+            var rows = Source.activitySlice(_measuredAt, _walk, ACTIVITY_SLICE);
             if (rows != false) {
                 _walk = null;
                 if (rows == null) {
-                    Collect.ingest(null, now, tz);
+                    Collect.ingest(null, _measuredAt, _offset);
                     _phase = :records;
                 } else {
                     _rows = rows;
+                    _row = 0;
                     _phase = :ingest;
                 }
             }
         } else if (_phase == :ingest) {
-            // Skip a few known rows, but do at most one workout's HR walk per callback.
+            // Scan all eligible rows regardless of pulse progress. Already saved
+            // starts are deduplicated, so a new launch can start the walk again.
             var end = _row + 4;
             while (_row < _rows.size() && _row < end) {
-                var read = Collect.ingest([_rows[_row]], now, tz);
+                var read = Collect.ingest([_rows[_row]], _measuredAt, _offset);
                 _row++;
-                if (read > 0) { _activityBudget -= read; break; }
+                if (read > 0) { break; }
             }
-            if (_row == _rows.size() || _activityBudget == 0) { _phase = :records; }
-        } else if (_phase == :records) {
-            Collect.vo2(now, tz);
-            Collect.night(now, tz);
-            if (Store.get("sk") == 1) { Collect.markSick(now); }
-            _phase = :publish;
-        } else if (_phase == :publish) {
-            Snap.refresh(now, false);
-            // Personal reads start in the next callback, not under publication.
-            _phase = :done;
+            if (_row == _rows.size()) {
+                _rows = null;
+                _phase = :records;
+            }
         } else {
-            return true;
+            var offset = Clock.offset(now);
+            // A publication and its inputs belong to the same local day.
+            if (offset != _offset || Clock.day(now, offset) != Clock.day(_measuredAt, _offset)) {
+                _phase = :measure;
+            } else if (_phase == :records) {
+                Collect.vo2(_measuredAt, _offset);
+                Collect.night(_measuredAt, _offset);
+                if (Store.get("sk") == 1) { Collect.markSick(_measuredAt); }
+                _phase = :publish;
+            } else if (_phase == :publish) {
+                var saved = Snap.saved();
+                if (saved != null && saved["t"] instanceof Number && saved["t"] > _measuredAt && saved["t"] <= now) {
+                    _phase = :measure;
+                    return false;
+                }
+                Snap.refresh(_measuredAt, false);
+                // Personal reads start in the next callback, not under publication.
+                _phase = :done;
+            } else {
+                return true;
+            }
         }
         return false;
     }

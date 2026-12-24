@@ -32,7 +32,8 @@ module Pages {
 
     // An update is marked shown for its day so the next open skips it.
     function markUpdate(c, key) {
-        var dd = c[:dd];
+        if (c[:dd][key] == 1) { return; }
+        var dd = Store.dayOrNew(c[:d]);
         if (dd[key] == 1) { return; }
         dd[key] = 1;
         Store.putDay(c[:d], dd);

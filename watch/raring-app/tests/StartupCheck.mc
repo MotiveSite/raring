@@ -66,15 +66,20 @@ module StartupCheck {
         if (_requests == 1 && _reply != null && _timer == null) { release(); }
     }
 
-    function caughtUp() {
-        var day = Store.day(PersonalReads.today(NOW));
+    function savedWorkout() {
+        var at = NOW - 3600;
+        var day = Store.day(PersonalReads.today(at));
         var starts = 0;
         var rows = day["as"];
         if (rows instanceof Array) {
-            for (var i = 0; i < rows.size(); i++) { if (rows[i][0] == NOW - 3600) { starts++; } }
+            for (var i = 0; i < rows.size(); i++) { if (rows[i][0] == at) { starts++; } }
         }
+        return starts;
+    }
+
+    function caughtUp() {
         var snap = Snap.saved();
-        if (Store.get("cs")["at"] != NOW || starts != 1 || snap["t"] != NOW) {
+        if (Store.get("cs")["at"] != NOW || savedWorkout() != 1 || snap["t"] != NOW) {
             System.println("PERSONAL FAIL collection did not publish or duplicated the activity");
         }
         trace("caught-up");
@@ -117,6 +122,7 @@ module StartupCheck {
     function close() {
         PersonalAppHost.exit();
         if (_timer != null) { _timer.stop(); }
+        trace("saved " + (NOW - Store.get("cs")["at"]) + " " + savedWorkout());
         trace("closed");
     }
 }

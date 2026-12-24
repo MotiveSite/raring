@@ -36,6 +36,13 @@ class RaringApp extends Application.AppBase {
     private var _exit = null;
 
     function onSettingsChanged() as Void { if (_settings != null) { _settings.invoke(); } }
+
+    function onStorageChanged() as Void {
+        if (Store.keep) {
+            Store.flush();
+            WatchUi.requestUpdate();
+        }
+    }
     function onStop(state as Dictionary or Null) as Void { if (_exit != null) { _exit.invoke(); } }
 
     function getInitialView() { return Launch.open(self); }

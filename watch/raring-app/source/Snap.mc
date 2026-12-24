@@ -23,7 +23,7 @@ module Snap {
     function refresh(now, skipBed) {
         var tz = Clock.offset(now);
         var d = Clock.day(now, tz);
-        var dd = Store.day(d);
+        var dd = Store.readDay(Store.dayKey(d));
         var e = Score.exertion(dd);
         var rec = dd == null ? null : dd["rc"];
         // The face reads a whole number or nothing; any other Recovery is published as missing.

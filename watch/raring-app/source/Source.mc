@@ -119,6 +119,7 @@ module Source {
             return rows;
         } catch (e instanceof Lang.Exception) {
             note(now, "error=exception");
+            if (limit < WALK_MAX) { throw e; }
             return null;
         }
     }

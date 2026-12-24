@@ -103,6 +103,12 @@ module Menu {
         sync.ended(Connect.backedOff(now) ? 429 : Communications.UNKNOWN_ERROR, 0);
     }
 
+    // Catch-up failed before the queued Sync now asked Garmin.
+    function catchUpFailed() {
+        if (Store.get("gh") == _sync.hold) { Connect.free(); }
+        ended(_sync, :catchUp);
+    }
+
     // A discarded reply only settles the UI for the Sync now that started it.
     function ended(sync, code) {
         if (sync != _sync) { return; }
@@ -110,7 +116,7 @@ module Menu {
         syncing = false;
         if (code != null && code != 200) {
             var t = Connect.stamp();
-            var phone = code < 0 && code != Communications.NETWORK_RESPONSE_TOO_LARGE && code != Communications.NETWORK_RESPONSE_OUT_OF_MEMORY;
+            var phone = code instanceof Number && code < 0 && code != Communications.NETWORK_RESPONSE_TOO_LARGE && code != Communications.NETWORK_RESPONSE_OUT_OF_MEMORY;
             Store.put("gw", [phone ? 1 : 2, Clock.day(t, Clock.offset(t))]);
         }
         if (sync.done != null) { sync.done.invoke(code); }

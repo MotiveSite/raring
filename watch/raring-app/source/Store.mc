@@ -25,7 +25,7 @@ module Store {
     // happened: what a page was built from is stale once `version` moves.
     var reads = 0;
     var version = 0;
-    var _days = {};
+    var _days = null;
 
     function get(key) {
         reads++;
@@ -48,13 +48,13 @@ module Store {
 
     function changed(key) {
         version++;
-        _days.remove(key);
+        if (_days != null) { _days.remove(key); }
     }
 
     // Forgets the days held, for the next read to take from storage.
     function flush() {
         version++;
-        _days = {};
+        _days = null;
     }
 
     function dayKey(d) { return "d" + d; }
@@ -63,7 +63,7 @@ module Store {
     // A caller that changes it stores it again with putDay.
     function day(d) {
         var k = dayKey(d);
-        if (_days.hasKey(k)) { return _days[k]; }
+        if (_days != null && _days.hasKey(k)) { return _days[k]; }
         return readDay(k);
     }
 
@@ -72,13 +72,16 @@ module Store {
     function readDay(k) {
         var v = get(k);
         var out = v instanceof Dictionary ? v : null;
-        if (keep) { _days[k] = out; }
+        if (keep) {
+            if (_days == null) { _days = {}; }
+            _days[k] = out;
+        }
         return out;
     }
 
-    // The same, empty when nothing is kept yet; a caller stores it back with putDay.
+    // A writer starts from storage, not a day the UI read before a service write.
     function dayOrNew(d) {
-        var v = day(d);
+        var v = readDay(dayKey(d));
         return v != null ? v : {};
     }
 

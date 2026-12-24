@@ -2,6 +2,7 @@
 """Time native input and real page draws on a populated, private CIQ simulator."""
 
 import argparse
+from collections import deque
 import importlib
 from io import BytesIO
 import json
@@ -150,13 +151,16 @@ class Walk:
         return sent
 
 
-def exercise(root, prg, device, phase, mode, profile_only):
+def exercise(root, prg, device, phase, mode, profile_only, first_swipe, interrupt=None):
     env = os.environ.copy()
     cold = phase == 'reopen'
+    cut = interrupt if not cold else None
+    opening_expected = not cold or interrupt is not None
     if cold:
         runner.cold_launcher(env, root, prg.stem)
     sim_env = {**env, 'LD_PRELOAD': os.environ['CIQ_FAKETIME'], 'FAKETIME': '@2026-12-16 12:00:00'}
-    with key_check.process(['simulator'], env=sim_env, cwd=root) as sim:
+    with (root / f'{phase}.sim.log').open('w+') as sim_log, \
+            key_check.process(['simulator'], env=sim_env, cwd=root, stdout=sim_log) as sim:
         key_check.wait_for_listener(sim)
         with key_check.process(['monkeydo', str(prg), device], env=env, cwd=root, stdout=subprocess.PIPE) as app:
             with selectors.DefaultSelector() as poll:
@@ -164,11 +168,16 @@ def exercise(root, prg, device, phase, mode, profile_only):
                 deadline = monotonic_ns() + 45_000_000_000
                 pending = b''
                 trace, moves = [], []
+                messages = deque(maxlen=12)
                 walk = frame = sent = started = None
                 stage = 'early'
-                steps = list(UP_FIRST if mode == 'offline' else WALK)
+                steps = list(UP_FIRST if mode == 'offline' or first_swipe else WALK)
+                if first_swipe:
+                    steps[0] = ('swipe-down', 'bigger')
                 caught = requested = closing = False
-                opening_done = cold
+                slice_name = None
+                matching_slices = 0
+                opening_done = not opening_expected
                 page = 'dashboard'
                 first_input_ms = None
                 while poll.select(max(0, (deadline - monotonic_ns()) / 1e9)):
@@ -182,19 +191,39 @@ def exercise(root, prg, device, phase, mode, profile_only):
                         if re.search(runner.FAILURE, line, re.I):
                             raise ValueError(f'{line}\n{pending.decode(errors="replace")[:1200]}\n{trace[-12:]}')
                         if not line.startswith('STARTUP '):
+                            messages.append(line)
                             continue
                         _, t, event = line.split(' ', 2)
                         t = int(t)
                         trace.append([t, event])
                         if event == 'closed':
-                            if not profile_only:
+                            if cut:
+                                runner.require(closing and not caught, 'did not close during catch-up')
+                                _, remaining, workout = next(line.split() for _, line in trace if line.startswith('saved '))
+                                runner.require((int(remaining) == 0) == (cut != 'heart rate')
+                                               and int(workout) == (cut == 'activity tally'),
+                                               'closed outside the intended partially saved state')
+                            elif not profile_only:
                                 runner.require(first_input_ms <= FIRST_INPUT_LIMIT_MS, f'first input was not early: {first_input_ms} ms')
-                                runner.require(any(m['before_caught_up'] for m in moves), 'no page turned during catch-up')
-                                runner.require(cold or any(m['pending'] for m in moves), 'no page turned with Garmin pending')
+                                runner.require(moves[0]['before_caught_up'], 'first input did not turn a page during catch-up')
+                                runner.require(not opening_expected or any(m['pending'] for m in moves), 'no page turned with Garmin pending')
                                 runner.require(max(m['host_ms'] for m in moves) <= MOVE_LIMIT_MS, 'a page turn stalled')
                             return {'trace': trace, 'moves': moves, 'first_input_after_draw_ms': first_input_ms}
                         if event.startswith('catch-error'):
                             raise ValueError(f'{event}: {trace[-12:]}')
+                        if cut:
+                            if event == 'draw dashboard' and walk is None:
+                                walk = Walk(device)
+                            if event.startswith('slice '):
+                                slice_name = event.removeprefix('slice ')
+                            # The first scan callback only opens the iterator.
+                            if event == 'catch-end' and slice_name == cut:
+                                matching_slices += 1
+                                if matching_slices == (2 if cut == 'activity scan' else 1):
+                                    runner.require(walk is not None, 'no dashboard to close')
+                                    closing = True
+                                    walk.send('esc')
+                            continue
                         if event == 'caught-up':
                             caught = True
                         if event == 'request 1':
@@ -228,14 +257,18 @@ def exercise(root, prg, device, phase, mode, profile_only):
                                               'delegate_to_draw_ms': t - started})
                                 started = None
                                 sent = walk.send(steps[0][0]) if steps else None
-                        if not steps and stage == 'early' and caught and (cold or requested):
+                        if not steps and stage == 'early' and caught and (not opening_expected or requested):
                             stage = 'repeat'
                             steps = list(WALK)
                             sent = walk.send(steps[0][0])
                         if not steps and stage == 'repeat' and opening_done and not closing:
                             closing = True
                             walk.send('esc')
-                raise ValueError(f'{device}/{phase} stopped after {len(moves)} moves: {trace[-24:]}')
+                sim_log.seek(0)
+                simulator = deque((line.rstrip() for line in sim_log), maxlen=12)
+                raise ValueError(f'{device}/{phase} stopped after {len(moves)} moves: {trace[-24:]}\n'
+                                 f'monkeydo ({app.poll()}): {list(messages)}\n'
+                                 f'simulator ({sim.poll()}): {list(simulator)}')
 
 
 def main():
@@ -244,13 +277,19 @@ def main():
     args.add_argument('mode', choices=('offline', 'pending'))
     args.add_argument('--workload', choices=('ordinary', 'stress'), default='stress')
     args.add_argument('--profile-only', action='store_true', help='measure an older build without enforcing early-work overlap')
+    args.add_argument('--first-swipe', action='store_true', help='swipe down rather than pressing a button at first draw')
+    args.add_argument('--interrupt', choices=('heart rate', 'activity scan', 'activity tally'),
+                      help='close the first launch during this slice, then walk the reopened app')
     options = args.parse_args()
+    if options.interrupt and (options.workload != 'stress' or options.profile_only):
+        args.error('--interrupt requires the stress workload and normal checks')
     root = runner.private_root() / 'startup-check'
     root.mkdir()
     prg = build(root, options.device, options.mode, options.workload)
     result = {}
     for phase in ('launch', 'reopen'):
-        result[phase] = exercise(root, prg, options.device, phase, options.mode, options.profile_only)
+        result[phase] = exercise(root, prg, options.device, phase, options.mode, options.profile_only,
+                                 options.first_swipe, options.interrupt)
         runner.require(result[phase]['trace'][0][1] == phase, 'reopen did not preserve installed history')
     summary = json.dumps(result, indent=2)
     if 'WATCH_PRIVATE_EVIDENCE' in os.environ:

@@ -165,7 +165,7 @@ module PersonalReads {
     }
 
     function settle(d, quiet, rescore) {
-        var dd = Store.day(d);
+        var dd = Store.readDay(Store.dayKey(d));
         if (dd != null) {
             var saved = dd["rc"];
             if (rescore) { dd.remove("rc"); }
@@ -1131,7 +1131,7 @@ class PersonalFill extends PersonalReadJob {
     private function commit(d, rh) {
         var first = Store.get("fillSettle");
         if (!(first instanceof Number) || d < first) { Store.put("fillSettle", d); }
-        var dd = Store.day(d);
+        var dd = Store.dayOrNew(d);
         dd["rh"] = rh;
         Store.putDay(d, dd);
     }
