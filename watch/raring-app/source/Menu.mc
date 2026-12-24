@@ -159,7 +159,7 @@ module Menu {
     // was on for some of today), and the aim and the glance follow at once.
     function setSick(on) {
         var now = Nav.now();
-        Collect.markSick(now);
+        Collect.markSick(Clock.day(now, Clock.offset(now)));
         if (on) { Store.put("sk", 1); } else { Store.drop("sk"); }
         Snap.refresh(now, false);
     }

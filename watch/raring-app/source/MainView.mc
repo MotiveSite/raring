@@ -117,8 +117,10 @@ module Nav {
     function step() as Void {
         if (boot == null) { return; }
         var done;
+        var t;
         try {
-            done = _collection.step(now());
+            t = now();
+            done = _collection.step(t);
         } catch (e instanceof Lang.Exception) {
             Log.line("ERR catch-up " + e.getErrorMessage());
             if (!_retried && _collection.restartWalk()) {
@@ -136,7 +138,6 @@ module Nav {
         }
         if (!done) { schedule(); return; }
         stop();
-        var t = now();
         if (after != null) {
             var next = after;
             after = null;
@@ -177,6 +178,7 @@ class ForegroundCollection {
     private var _phase = :measure;
     private var _walk;
     private var _measuredAt;
+    private var _day;
     private var _offset;
     private var _rows;
     private var _row;
@@ -190,6 +192,17 @@ class ForegroundCollection {
     function step(now) {
         if (_phase == :measure) {
             var offset = Clock.offset(now);
+            var day = Clock.day(now, offset);
+            if (_day != day) {
+                var owed = Store.get(Collect.OWED_NIGHT);
+                if (owed != null && owed != day) {
+                    Collect.night(owed);
+                    return false;
+                }
+                // Journal the day before advancing pulse, including partial slices.
+                if (owed != day) { Store.save(Collect.OWED_NIGHT, day); }
+                _day = day;
+            }
             if (Collect.measure(now, offset)) {
                 _measuredAt = now;
                 _offset = offset;
@@ -223,14 +236,16 @@ class ForegroundCollection {
                 _phase = :records;
             }
         } else {
+            // Finish the measured night before starting another day, unless the
+            // service already settled it between callbacks.
+            if (_phase == :records && Store.get(Collect.OWED_NIGHT) == _day) { Collect.night(_day); }
             var offset = Clock.offset(now);
             // A publication and its inputs belong to the same local day.
-            if (offset != _offset || Clock.day(now, offset) != Clock.day(_measuredAt, _offset)) {
+            if (offset != _offset || Clock.day(now, offset) != _day) {
                 _phase = :measure;
             } else if (_phase == :records) {
-                Collect.vo2(_measuredAt, _offset);
-                Collect.night(_measuredAt, _offset);
-                if (Store.get("sk") == 1) { Collect.markSick(_measuredAt); }
+                Collect.vo2(_measuredAt, _day);
+                if (Store.get("sk") == 1) { Collect.markSick(_day); }
                 _phase = :publish;
             } else if (_phase == :publish) {
                 var saved = Snap.saved();

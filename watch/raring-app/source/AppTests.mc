@@ -367,7 +367,7 @@ function nightLogsRestingHeartRateAsOurEstimateAndGarminsReadingsAsMeasured(logg
     Store.putDay(d, {"rh" => 55, "hv" => 46});
     Log.off = false;
     Log.capture = [];
-    Collect.night(T0, TZ);
+    Collect.night(d);
     var text = "";
     for (var i = 0; i < Log.capture.size(); i++) { text += Log.capture[i] + "\n"; }
     Log.off = true;
@@ -387,7 +387,7 @@ function appNeverInventsAMorning(logger as Test.Logger) as Boolean {
     // No source gives the watch a night: every reading is unavailable, none is zero.
     Log.off = false;
     Log.capture = [];
-    Collect.night(T0, TZ);
+    Collect.night(d);
     var seen = 0;
     var names = Night.names();
     for (var i = 0; i < Log.capture.size(); i++) {
@@ -3296,6 +3296,163 @@ function appCatchUpPreservesExternalDayAndWorkoutWrites(logger as Test.Logger) a
         CatchUpFeed.check(now, expected);
         saved = Store.day(d);
         Test.assert(saved["hv"] == 45 && saved["sl"] == 420 && saved["rh"] == 52 && saved["sdb"] != null);
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:debug)
+module RolloverFeed {
+    var midnight;
+    var day;
+
+    function prepare(span, workouts) {
+        fresh();
+        day = PersonalReads.today(T0);
+        midnight = local(day + 1, 0, 0);
+        var before = midnight - 1;
+        Nav.clock = before;
+        Store.put("cs", {"at" => before - span});
+        Store.putDay(day, {"hv" => 44, "sl" => 330, "nb" => 450, "s" => 5500});
+        Store.putDay(day + 1, {"hv" => 46, "sl" => 420, "nb" => 450});
+        Source.feed = new Lang.Method(RolloverFeed, :pulse);
+        Source.stepsFeed = 5600;
+        Source.activityFeed = new Lang.Method(Feed, workouts ? :activityHistory : :noHistory);
+        Feed.history = [new FakeActivity(Activity.SPORT_RUNNING, before - 1801, 1800)];
+        PersonalAppHost.enter();
+        Nav.catchUp();
+    }
+
+    function nextDay() {
+        Nav.clock = midnight + 120;
+        Source.stepsFeed = 600;
+    }
+
+    function close() {
+        PersonalAppHost.exit();
+        Nav.stop();
+        Store.flush();
+    }
+
+    function pulse(from, now) {
+        if (now >= midnight) {
+            // This is the next horizon's first input, not just a check after publication.
+            Test.assertEqual(60.0, Store.get(Store.dayKey(day))["sdb"]);
+        }
+        return samples(from, now, 10, 120);
+    }
+
+    function check(span, oldSteps, workouts) {
+        var old = Store.get(Store.dayKey(day));
+        var today = Store.get(Store.dayKey(day + 1));
+        Test.assert(old["ns"] != null && today["ns"] != null);
+        Test.assertEqual(60.0, old["sdb"]);
+        Test.assertEqual(51.0, today["sdb"]);
+        Test.assertEqual(span + 1, old["c"]);
+        Test.assertEqual(oldSteps, old["s"]);
+        Test.assertEqual(120, today["c"]);
+        Test.assertEqual(600, today["s"]);
+        if (workouts) {
+            Test.assertEqual(1, old["as"].size());
+            Test.assertEqual(midnight - 1802, old["as"][0][0]);
+            Test.assertEqual(30, old["am"]);
+        }
+        Test.assertEqual(midnight + 120, Store.get("cs")["at"]);
+        Test.assert(Store.get(Collect.OWED_NIGHT) == null);
+        Test.assertEqual(day + 1, Snap.saved()["d"]);
+        Test.assertEqual(midnight + 120, Snap.saved()["t"]);
+    }
+}
+
+(:test)
+function appCatchUpSettlesYesterdayWhenMidnightPrecedesRecords(logger as Test.Logger) as Boolean {
+    try {
+        RolloverFeed.prepare(60, false);
+        Nav.step(); // yesterday's pulse reaches the horizon
+        Nav.step(); // the activity source is unavailable
+        Test.assert(Store.day(RolloverFeed.day)["sdb"] == null);
+        RolloverFeed.nextDay();
+        Nav.step(); // yesterday's records, not today's measurement or publication
+        Test.assertEqual(60.0, Store.day(RolloverFeed.day)["sdb"]);
+        Test.assertEqual(RolloverFeed.midnight - 1, Store.get("cs")["at"]);
+        Test.assert(Snap.saved() == null && Nav.boot != null);
+        catchUpTicks();
+        RolloverFeed.check(60, 5600, false);
+        return true;
+    } finally { CatchUpFeed.clear(); }
+}
+
+(:test)
+function appCatchUpCarriesSettlementAcrossRolloverAndServiceDelivery(logger as Test.Logger) as Boolean {
+    try {
+        // Pulse complete, iterator opened, scan finished, ingest finished,
+        // records saved, and publication finished but opening was not run yet.
+        for (var cut = 1; cut <= 6; cut++) {
+            for (var mode = 0; mode < 6; mode++) {
+                RolloverFeed.prepare(60, true);
+                for (var i = 0; i < cut; i++) { Nav.step(); }
+                var day = RolloverFeed.day;
+                var shown = Store.day(day);
+                Test.assert(shown["sdb"] == (cut < 5 ? null : 60.0));
+                Test.assert(Store.get(Collect.OWED_NIGHT) == (cut < 5 ? day : null));
+                var snap = Snap.saved();
+                Test.assert(cut < 6 ? snap == null : snap["d"] == day);
+                var reopen = (mode & 1) != 0;
+                var service = (mode & 2) != 0;
+                if (service || mode >= 4) {
+                    // Storage returns separate dictionaries in the two VMs.
+                    var external = {};
+                    var keys = shown.keys();
+                    for (var i = 0; i < keys.size(); i++) { external[keys[i]] = shown[keys[i]]; }
+                    Store.save(Store.dayKey(day), external);
+                }
+                if (mode >= 4) {
+                    CatchUpFeed.service(Nav.clock);
+                    Test.assertEqual(60.0, Store.get(Store.dayKey(day))["sdb"]);
+                    Test.assert(Store.get(Collect.OWED_NIGHT) == null);
+                }
+                if (reopen) { RolloverFeed.close(); }
+                RolloverFeed.nextDay();
+                if (service) {
+                    CatchUpFeed.service(Nav.clock);
+                    RolloverFeed.check(60, 5600, true);
+                    if (!reopen && cut == 4) {
+                        // The service consumed the old horizon. The stale records
+                        // callback must not settle (or otherwise write) it again.
+                        var version = Store.version;
+                        Nav.step();
+                        Test.assertEqual(version, Store.version);
+                    }
+                }
+                if (reopen) {
+                    PersonalAppHost.enter();
+                    Nav.catchUp();
+                }
+                catchUpTicks();
+                Test.assert(Nav.boot == null);
+                RolloverFeed.check(60, 5600, true);
+            }
+        }
+        // Even the first partial pulse slice leaves a recoverable night.
+        RolloverFeed.prepare(7200, true);
+        Nav.step();
+        Test.assertEqual(RolloverFeed.midnight - 3601, Store.get("cs")["at"]);
+        RolloverFeed.close();
+        RolloverFeed.nextDay();
+        PersonalAppHost.enter();
+        Nav.catchUp();
+        catchUpTicks();
+        RolloverFeed.check(7200, 5500, true);
+
+        // Model storage after the day write but before its journal was cleared.
+        RolloverFeed.prepare(60, true);
+        for (var i = 0; i < 5; i++) { Nav.step(); }
+        Store.save(Collect.OWED_NIGHT, RolloverFeed.day);
+        RolloverFeed.close();
+        RolloverFeed.nextDay();
+        PersonalAppHost.enter();
+        Nav.catchUp();
+        catchUpTicks();
+        RolloverFeed.check(60, 5600, true);
         return true;
     } finally { CatchUpFeed.clear(); }
 }

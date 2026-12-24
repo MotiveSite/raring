@@ -60,7 +60,9 @@ def build(root, device, mode, workload):
           '            StartupCheck.trace("catch-error " + e.getErrorMessage());\n'
           '            Log.line("ERR catch-up " + e.getErrorMessage());')
     nav = source / 'MainView.mc'
-    work = 'Collect.run(now())' if 'Collect.run(now())' in nav.read_text() else '_collection.step(now())'
+    nav_source = nav.read_text()
+    work = next(call for call in ('_collection.step(t)', '_collection.step(now())', 'Collect.run(now())')
+                if call in nav_source)
     patch(nav, f'            done = {work};',
           f'            done = {work};\n            StartupCheck.trace("catch-end");\n'
           '            if (done) { StartupCheck.caughtUp(); }')
@@ -211,6 +213,8 @@ def exercise(root, prg, device, phase, mode, profile_only, first_swipe, interrup
                             return {'trace': trace, 'moves': moves, 'first_input_after_draw_ms': first_input_ms}
                         if event.startswith('catch-error'):
                             raise ValueError(f'{event}: {trace[-12:]}')
+                        if event == 'caught-up':
+                            caught = True
                         if cut:
                             if event == 'draw dashboard' and walk is None:
                                 walk = Walk(device)
@@ -224,8 +228,6 @@ def exercise(root, prg, device, phase, mode, profile_only, first_swipe, interrup
                                     closing = True
                                     walk.send('esc')
                             continue
-                        if event == 'caught-up':
-                            caught = True
                         if event == 'request 1':
                             requested = True
                         if event.startswith('opening-done '):

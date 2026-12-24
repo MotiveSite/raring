@@ -45,18 +45,23 @@ module Collect {
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
     const STEP_CREDIT = 0.4;
     const RECEIPTS = 16;
+    // The local day whose foreground records have not been settled yet.
+    const OWED_NIGHT = "collectNight";
 
     function num(v) { return v instanceof Number || v instanceof Float ? v : 0; }
 
     // One pass. True when it reached `now`; false means call again.
     function run(now) {
         var tz = Clock.offset(now);
+        var day = Clock.day(now, tz);
+        var owed = Store.get(OWED_NIGHT);
+        if (owed != null && owed != day) { night(owed); }
         var done = measure(now, tz);
         var list = Source.activities(now);
         ingest(list, now, tz);
-        vo2(now, tz);
-        night(now, tz);
-        if (Store.get("sk") == 1) { markSick(now); }
+        vo2(now, day);
+        night(day);
+        if (Store.get("sk") == 1) { markSick(day); }
         Snap.refresh(now, false);
         return done;
     }
@@ -126,8 +131,7 @@ module Collect {
 
     // Says on today's summary that I'm sick was on today, which is what
     // keeps the day from teaching the aim and pauses the week's goals.
-    function markSick(now) {
-        var d = Clock.day(now, Clock.offset(now));
+    function markSick(d) {
         var dd = Store.dayOrNew(d);
         if (dd["sk"] == 1) { return; }
         dd["sk"] = 1;
@@ -251,21 +255,17 @@ module Collect {
         dd["lf"] = num(dd["lf"]) + lifting(minutes);
     }
 
-    // Last night's readings into today's summary, each only where a source
-    // supplied it, then Recovery and sleep debt from them. Every reading is
-    // logged with its quality when the set changes, including the unavailable
-    // ones, which is how the logs show what a watch really gives.
-    function night(now, tz) {
-        var d = Clock.day(now, tz);
+    // Log the available night readings when they change and settle the day.
+    function night(d) {
         var dd = Store.dayOrNew(d);
-        var names = Night.names();
         var keys = Night.keys();
         var sig = "";
-        for (var i = 0; i < names.size(); i++) {
+        for (var i = 0; i < keys.size(); i++) {
             var v = dd[keys[i]];
-            sig += (v == null ? "na" : "meas") + (v == null ? "" : v) + ",";
+            sig += v == null ? "na," : "meas" + v + ",";
         }
         if (!sig.equals(dd["ns"])) {
+            var names = Night.names();
             for (var i = 0; i < names.size(); i++) {
                 var v = dd[keys[i]];
                 // The resting heart rate is Raring's own overnight estimate; the rest are Garmin's readings.
@@ -277,6 +277,8 @@ module Collect {
         }
         settle(d, dd, false);
         Store.putDay(d, dd);
+        // A replay after the day write recomputes debt from its predecessor.
+        if (Store.get(OWED_NIGHT) == d) { Store.drop(OWED_NIGHT); }
     }
 
     // The sleep debt a day's summary holds, when it is a reading: it needs the
@@ -299,7 +301,7 @@ module Collect {
     // `quiet` leaves out the log line, for a history read of many nights.
     function settle(d, dd, quiet) {
         if (debtInputs(dd)) {
-            dd["sdb"] = Score.sleepDebt(debt(Store.day(d - 1)), dd["nb"], dd["sl"]);
+            dd["sdb"] = Score.sleepDebt(debt(Store.readDay(Store.dayKey(d - 1))), dd["nb"], dd["sl"]);
         } else {
             dd.remove("sdb");
         }
@@ -323,9 +325,9 @@ module Collect {
     }
 
     // Garmin's running VO2 max once a month, [month, value] pairs, newest last.
-    function vo2(now, tz) {
+    function vo2(now, day) {
         var v = Source.vo2();
-        var m = Clock.month(Clock.day(now, tz));
+        var m = Clock.month(day);
         var list = Store.get("vo");
         if (!(list instanceof Array)) { list = []; }
         if (v == null) {
