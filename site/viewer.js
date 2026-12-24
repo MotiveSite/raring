@@ -6,7 +6,7 @@ const shots = viewer.showModal ? [...document.querySelectorAll('a.shot')] : [];
 let origin, position, current, drag;
 
 function visibleShots() {
-  return shots.filter(shot => !shot.closest('details:not([open])'));
+  return shots.filter(shot => !shot.closest('[hidden], details:not([open])'));
 }
 function setZoom(large) {
   board.classList.toggle('large', large);
