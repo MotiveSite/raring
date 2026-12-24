@@ -56,20 +56,6 @@ module Weight {
         PersonalForegroundReads.wakePriority(gate > at ? gate : at);
     }
 
-    function resumeMorning() as Void {
-        var now = Connect.stamp();
-        if (Menu.syncing || Nav.boot != null || PersonalForegroundReads.historyDue(now)) { return; }
-        var at = morningAt(now);
-        if (at == null) { return; }
-        if (at > now || gateAt(now) > now) { wakeMorning(now, at); }
-        else { PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)); }
-    }
-
-    function resumePriority() {
-        Menu.resumeQueued();
-        resumeMorning();
-    }
-
     // Only an explicit Weight action can admit a read. Even an idle gate
     // cannot make an unsolicited read safe: its last request starts GAP.
     function start(now, range, done) {
@@ -143,13 +129,13 @@ module Weight {
         function ended(code) {
             PersonalForegroundReads.unwatchExpiry(self);
             var done = finish();
-            if (done != null) { done.invoke(code); Weight.resumePriority(); }
+            if (done != null) { done.invoke(code); PersonalForegroundReads.resumePriority(); }
         }
 
         function abandoned(done) {
             PersonalForegroundReads.unwatchExpiry(self);
             done.invoke(null);
-            Weight.resumePriority();
+            PersonalForegroundReads.resumePriority();
         }
     }
 }

@@ -132,6 +132,7 @@ module Nav {
                     after = null;
                     Menu.catchUpFailed();
                 }
+                PersonalForegroundReads.catchUpEnded();
                 WatchUi.requestUpdate();
             }
             return;
@@ -144,6 +145,7 @@ module Nav {
             next.invoke(t);
         }
         PersonalAppHost.opening(t);
+        PersonalForegroundReads.catchUpEnded();
         WatchUi.requestUpdate();
     }
 

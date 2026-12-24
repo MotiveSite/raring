@@ -261,6 +261,91 @@ function weightReadLeavesTheSlotForAnImminentMorningRead(logger as Test.Logger) 
 }
 
 (:test)
+function morningWakeSurvivesBackToDashboardCatchUp(logger as Test.Logger) as Boolean {
+    syncDay(true);
+    var before = Nav.clock;
+    var day = WeightTestData.seed(before, Weight.revision());
+    Store.drop("personalMorning");
+    PersonalAppHost._opened = true;
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    var due = before + PersonalReads.OPEN_GAP;
+    Nav.clock = due - 1;
+    Connect.clock = Nav.clock;
+    Test.assert(!Weight.start(Nav.clock, Weight.tail(day), net.method(:done)));
+    PersonalForegroundReads.expire();
+    Test.assert(PersonalForegroundReads._wakeAt == due && net.count == 0);
+
+    // Returning from Check weight reveals the root and starts another catch-up.
+    Nav.catchUp();
+    Nav.step();
+    Test.assert(Nav.boot != null);
+    Nav.clock = due;
+    Connect.clock = due;
+    PersonalForegroundReads.expire();
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == null);
+    Test.assert(catchUpTicks() > 0 && Nav.boot == null);
+    Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
+    net.deliver(200, "header.payload.signature");
+    Test.assert(net.count == 2 && net.request.find("/sleep-service/") != null);
+    net.deliver(503, null);
+    Test.assertEqual(due, Store.get("ga"));
+
+    Nav.clock += PersonalReads.OPEN_GAP;
+    Connect.clock = Nav.clock;
+    Nav.catchUp();
+    catchUpTicks();
+    PersonalForegroundReads.expire();
+    Test.assert(PersonalReads.due(Nav.clock, true) && net.count == 2 && PersonalForegroundReads._wakeAt == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function deferredMorningRespectsNewHoldAndBackoff(logger as Test.Logger) as Boolean {
+    checkDeferredMorningGate("gh", Connect.HOLD + 1);
+    checkDeferredMorningGate("gb", Connect.BACKOFF);
+    fresh();
+    return true;
+}
+
+(:debug)
+function checkDeferredMorningGate(key, wait) {
+    syncDay(true);
+    var before = Nav.clock;
+    var day = WeightTestData.seed(before, Weight.revision());
+    Store.drop("personalMorning");
+    PersonalAppHost._opened = true;
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    var due = before + PersonalReads.OPEN_GAP;
+    Nav.clock = due - 1;
+    Connect.clock = Nav.clock;
+    Test.assert(!Weight.start(Nav.clock, Weight.tail(day), net.method(:done)));
+    Nav.catchUp();
+    Nav.clock = due;
+    Connect.clock = due;
+    PersonalForegroundReads.expire();
+    Store.put(key, due);
+    catchUpTicks();
+    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == due + wait);
+    Nav.clock = due + wait - 1;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 0 && PersonalForegroundReads._wakeAt == due + wait);
+    Nav.clock++;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
+    net.deliver(200, "header.payload.signature");
+    Test.assert(net.count == 2 && net.request.find("/sleep-service/") != null);
+    net.deliver(503, null);
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && PersonalForegroundReads._wakeAt == null);
+}
+
+(:test)
 function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Logger) as Boolean {
     syncDay(true);
     var now = Nav.clock;
@@ -294,6 +379,14 @@ function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Log
 
 (:test)
 function queuedSyncSharesTheDeadlineOfAnUnansweredWeightRead(logger as Test.Logger) as Boolean {
+    checkQueuedSyncAtWeightExpiry(false);
+    checkQueuedSyncAtWeightExpiry(true);
+    fresh();
+    return true;
+}
+
+(:debug)
+function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     syncDay(true);
     var now = Nav.clock;
     var day = PersonalReads.today(now);
@@ -309,20 +402,36 @@ function queuedSyncSharesTheDeadlineOfAnUnansweredWeightRead(logger as Test.Logg
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
     Test.assert(net.count == 2 && Store.get("gh") == now && Nav.after == null);
-    Nav.clock = now + Connect.HOLD + 1;
+    Store.drop("personalMorning");
+    Store.put("ga", now + Connect.HOLD + 1 - PersonalReads.OPEN_GAP);
+    PersonalAppHost._opened = true;
+    Nav.catchUp();
+    Nav.step();
+    var collection = Nav.boot;
+    Nav.clock++;
     Connect.clock = Nav.clock;
+    Test.assert(collection != null && PersonalReads.due(Nav.clock, true));
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 2 && Store.get("gh") == Nav.clock && Nav.after != null);
+    Test.assert(net.count == 2 && Store.get("gh") == Nav.clock && Nav.after != null && Nav.boot == collection);
     late.invoke(200, WeightTestData.reply([]));
     Test.assert(!Weight.fresh(Weight.load(Weight.revision()), Nav.clock));
+    if (failCatchUp) { Nav._collection = new BrokenWeightCatchUp(); }
     catchUpTicks();
+    Test.assert(Menu.syncing == !failCatchUp && Nav.after == null);
     Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
     net.deliver(200, "header.payload.signature");
     Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
     net.deliver(500, null);
     Test.assert(!Menu.syncing && Store.get("gh") == null);
-    fresh();
-    return true;
+    Nav.catchUp();
+    catchUpTicks();
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 4 && Store.get("ga") == Nav.clock && PersonalForegroundReads._wakeAt == null);
+}
+
+(:debug)
+class BrokenWeightCatchUp extends Nav.ForegroundCollection {
+    function step(now) { throw new ActivityHistoryError(); }
 }
 
 (:debug)

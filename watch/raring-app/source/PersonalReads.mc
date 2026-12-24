@@ -201,6 +201,7 @@ module PersonalForegroundReads {
     var _watchedJob = null;
     var _wakeAt = null;
     var _deadlineTimer = null;
+    var _morningAfterCatchUp = false;
 
     function watchExpiry(job) {
         if (_watchedJob != null) { _watchedJob.discard(); }
@@ -228,8 +229,33 @@ module PersonalForegroundReads {
         if (wake) { _wakeAt = null; }
         var job = _watchedJob;
         if (job != null && !job.current()) { job.discard(); }
-        if (wake) { Weight.resumePriority(); }
+        if (wake) { resumePriority(); }
         scheduleDeadline();
+    }
+
+    function resumePriority() {
+        Menu.resumeQueued();
+        resumeMorning();
+    }
+
+    function resumeMorning() {
+        // The collector will hand this wake back once, without another timer tick.
+        if (Nav.boot != null) {
+            _morningAfterCatchUp = true;
+            return;
+        }
+        var deferred = _morningAfterCatchUp;
+        _morningAfterCatchUp = false;
+        var now = Connect.stamp();
+        if (Menu.syncing || historyDue(now)) { return; }
+        var at = Weight.morningAt(deferred && Connect.backedOff(now) ? Weight.gateAt(now) : now);
+        if (at == null) { return; }
+        if (at > now || Weight.gateAt(now) > now) { Weight.wakeMorning(now, at); }
+        else { opening(now, new Lang.Method(PersonalAppHost, :openingDone)); }
+    }
+
+    function catchUpEnded() {
+        if (_morningAfterCatchUp) { resumeMorning(); }
     }
 
     function scheduleDeadline() {
