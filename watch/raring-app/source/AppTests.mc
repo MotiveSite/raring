@@ -4587,6 +4587,12 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     var night = PersonalReadings.sleepRows([liveSleepRow(date, d)], d, d)[key];
     Test.assert(night["sl"] == 420 && night["ss"] == 64 && night["nd"] == 500 && night["nb"] == 480 && night["nx"] == 510);
     Test.assert(night["be"] == 21600 && night["ab"] == 10 && night["we"] - night["ws"] == 39600);
+    Test.assert(night["lt"] == 3 * 3600 + 1 && night["pn"] == 510 && night["pr"] == Bed.packRange(1320, 1380));
+    var duplicate = liveSleepRow(date, d);
+    duplicate["nextSleepNeed"]["recommendedBedtimeEndMins"] = 0;
+    var paired = PersonalReadings.sleepRows([liveSleepRow(date, d), duplicate], d, d)[key];
+    Test.assert(paired["sl"] == 420 && paired["nd"] == 500 && paired["nx"] == 510);
+    Test.assert(paired["lt"] == 0 && paired["pn"] == 0 && paired["pr"] == 0);
     var hrv = PersonalReadings.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
         "lastNight5MinHigh" => 60, "baseline" => {"lowUpper" => 35, "balancedLow" => 39, "balancedUpper" => 52, "markerValue" => 0.55},
         "status" => "BALANCED", "feedbackPhrase" => "HRV_BALANCED_1", "createTimeStamp" => date + "T11:10:00.000"}],

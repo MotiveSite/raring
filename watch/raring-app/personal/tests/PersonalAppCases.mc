@@ -244,8 +244,8 @@ module PersonalAppCases {
     }
 
     function prepareClosed(day) {
-        advance(-242 * 60);
         var scenario = PersonalFixture.scenario();
+        advance(scenario.equals("closed-reminder") ? 0 : -242 * 60);
         var turn = Store.get("fixtureTurn");
         // Opening is permitted even at this early clock. Keep the foreground inside its
         // request gap so subsequent observations belong to the registered temporal event.
@@ -265,7 +265,11 @@ module PersonalAppCases {
                 for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"be" => 7 * 3600}); }
             }
             if (scenario.equals("closed-reminder")) {
-                Store.putDay(day, {"nb" => 480, "nx" => 480, "c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
+                Store.putDay(day, {"sl" => 440, "nb" => 480, "pn" => 480, "be" => 21600, "we" => NOW - 7200,
+                    "c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
+                Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
+                Store.put(Remind.SETTINGS, [60, -1]);
+                SleepStory.refresh(NOW, Clock.offset(NOW));
             }
             if (scenario.equals("closed-structured") || scenario.equals("closed-recommendation") || scenario.equals("closed-faults") ||
                     scenario.equals("closed-empty-ring")) {
@@ -285,8 +289,10 @@ module PersonalAppCases {
             }
         } else if (scenario.equals("closed-reminder")) {
             advance(13 * 3600);
-            Source.scheduleFeed = [null, NOW + 22 * 3600];
-            require(Store.get("bm") == day && Store.get("fixtureReminder") != null, "bedtime reminder did not persist");
+            Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
+            var attempt = Store.get("bm");
+            require(attempt instanceof Array && attempt[0] == day && Store.get("fixtureReminder") != null,
+                "bedtime reminder did not persist");
         } else if (scenario.equals("closed-stop-and-settings")) {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");

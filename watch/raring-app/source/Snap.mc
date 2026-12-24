@@ -18,8 +18,7 @@ module Snap {
     const VERSION = "1";
     const NONE = "—";
 
-    // Rebuilds and publishes the summary. `now` is a UTC second. A morning
-    // network callback in the service leaves bedtime to the collector.
+    // Publishes Recovery and Exertion; the foreground bedtime plan is separate.
     function refresh(now, skipBed) {
         var tz = Clock.offset(now);
         var d = Clock.day(now, tz);

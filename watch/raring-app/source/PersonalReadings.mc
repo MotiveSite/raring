@@ -36,7 +36,15 @@ module PersonalReadings {
             var prior = seen[d];
             if (prior != null) {
                 if (isSleep ? !sameSleep(prior, row, measured) : prior["lastNightAvg"] != row["lastNightAvg"]) { return null; }
-                if (isSleep && measured) { reconcileTiming(byDay[Store.dayKey(d)], prior, row); }
+                if (isSleep && measured) {
+                    // Preserve settled readings; a duplicate is not an unambiguous timing record.
+                    var stored = byDay[Store.dayKey(d)];
+                    if (stored != null && stored["lt"] != null) {
+                        stored["lt"] = 0;
+                        stored["pn"] = 0;
+                        stored["pr"] = 0;
+                    }
+                }
                 continue;
             }
             seen[d] = row;
@@ -67,15 +75,6 @@ module PersonalReadings {
             sameField(a, b, "sleepEndTimestampLocal") && sameField(a, b, "sleepStartTimestampGMT") &&
             sameField(a, b, "sleepEndTimestampGMT") && sameField(needA, needB, "actual") && sameField(scoreA, scoreB, "value") &&
             ("INVALID".equals(field(scoreA, "qualifierKey")) == "INVALID".equals(field(scoreB, "qualifierKey")));
-    }
-
-    function reconcileTiming(fields, a, b) {
-        if (fields == null || !fields.hasKey("lt")) { return; }
-        if (b["sleepWindowConfirmed"] != true) { fields["lt"] = 0; fields["pn"] = 0; fields["pr"] = 0; return; }
-        if (!sameField(a, b, "sleepStartTimestampLocal")) { fields["lt"] = 0; }
-        var x = a["nextSleepNeed"];
-        var y = b["nextSleepNeed"];
-        if (!sameField(x, y, "recommendedBedtimeStartMins") || !sameField(x, y, "recommendedBedtimeEndMins")) { fields["pr"] = 0; }
     }
 
     function sameField(a, b, key) { return field(a, key) == field(b, key); }

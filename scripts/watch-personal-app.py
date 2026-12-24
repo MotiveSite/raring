@@ -417,11 +417,11 @@ class PersonalNightIter {{
     if case == 'closed-reminder':
         source = 'import Toybox.Lang;\n' + source
         source = replace(source, '        Remind.clock = now;', '''        Remind.clock = now;
-        Source.scheduleFeed = [null, 1797379200 + 30 * 3600];
+        Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];
         Remind.notifier = PersonalServiceProbe;''')
         source = replace(source, '    function heap(stage) {', '''    function showNotification(title, subtitle, options) {
         var data = options[:data];
-        if (!(data instanceof Array) || data.size() != 2 || !"bedtime".equals(data[0])) {
+        if (!(data instanceof Array) || data.size() != 4 || !"bedtime".equals(data[0])) {
             System.println("PERSONAL FAIL missing bedtime reminder data");
             return;
         }
