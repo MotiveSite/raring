@@ -132,6 +132,7 @@
         jq
         just
         gitleaks
+        p7zip
         (python3.withPackages (ps: [ps.pillow]))
       ]);
       shellHook = ''

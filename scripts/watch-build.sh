@@ -3,11 +3,12 @@
 #   scripts/watch-build.sh probe [fenix9prosolar47mm]
 # Writes watch/build/<device>/<APP>.prg (or into WATCH_BUILD_OUT_DIR), the app
 # directory uppercased with no extra prefix (raring-face -> RARING-FACE.prg, raring-app -> RARING-APP.prg,
-# probe -> PROBE.prg); the build ID shown on the watch is the commit, "+" if
-# the app has uncommitted changes, and the build time.
+# probe -> PROBE.prg); the test-build diagnostic ID includes the commit, "+"
+# if the app has uncommitted changes, and the build date.
 # WATCH_DEMO (a Monkey C dictionary) builds simulator fixtures into a face for
 # screenshots; never install such a build. Prints the compiler's memory report.
 set -euo pipefail
+script_dir=$(dirname "$(realpath "$0")")
 cd "$(git rev-parse --show-toplevel)"
 command -v monkeyc >/dev/null || exec nix develop .#watch -c "$0" "$@"
 
@@ -24,7 +25,7 @@ out_dir=${WATCH_BUILD_OUT_DIR:-watch/build/$device}
 mkdir -p "$dir/gen" "$out_dir"
 # BUILD_ID and DEMO are visible to the glance and the background service too: a
 # demo build can show its glance, and the service logs the build it runs.
-printf '// Written by scripts/watch-build.sh.\nimport Toybox.Lang;\n(:glance :background) const BUILD_ID = "%s";\n(:glance :background) var DEMO as Dictionary or Null = %s;\n' "$build" "${WATCH_DEMO:-null}" >"$dir/gen/BuildInfo.mc"
+bash "$script_dir/watch-build-info.sh" "$build" "${WATCH_DEMO:-null}" >"$dir/gen/BuildInfo.mc"
 
 # WATCH_EXCLUDE leaves out code with these annotations (a demo build of
 # the watch app's screens leaves out its glance, so the simulator opens the
