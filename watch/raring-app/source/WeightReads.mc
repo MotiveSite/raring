@@ -1,12 +1,10 @@
 import Toybox.Communications;
 import Toybox.Lang;
-import Toybox.Timer;
 
 module WeightReads {
     const PATH = "/weight-service/weight/range/";
     var sent = null;
     var hold = null;
-    var _morningTimer = null;
 
     // A request without a callback can hold the slot for this whole window.
     // Don't start one when the morning read will need that slot.
@@ -54,11 +52,8 @@ module WeightReads {
     }
 
     function wakeMorning(now, at) {
-        if (Connect.clock != null) { return; }
         var gate = gateAt(now);
-        if (gate > at) { at = gate; }
-        if (_morningTimer == null) { _morningTimer = new Timer.Timer(); }
-        _morningTimer.start(new Lang.Method(WeightReads, :resumeMorning), at > now ? (at - now) * 1000 : 50, false);
+        PersonalForegroundReads.wakePriority(gate > at ? gate : at);
     }
 
     function resumeMorning() as Void {
@@ -70,7 +65,7 @@ module WeightReads {
         else { PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)); }
     }
 
-    function finished() {
+    function resumePriority() {
         Menu.resumeQueued();
         resumeMorning();
     }
@@ -149,12 +144,12 @@ class PersonalWeight extends PersonalReadJob {
     function ended(code) {
         PersonalForegroundReads.unwatchExpiry(self);
         var done = finish();
-        if (done != null) { done.invoke(code); WeightReads.finished(); }
+        if (done != null) { done.invoke(code); WeightReads.resumePriority(); }
     }
 
     function abandoned(done) {
         PersonalForegroundReads.unwatchExpiry(self);
         done.invoke(null);
-        WeightReads.finished();
+        WeightReads.resumePriority();
     }
 }

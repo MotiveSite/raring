@@ -252,7 +252,7 @@ function weightReadLeavesTheSlotForAnImminentMorningRead(logger as Test.Logger) 
     Test.assert(!WeightReads.start(Nav.clock, WeightReads.tail(day), net.method(:done)) && net.count == 0);
     Nav.clock++;
     Connect.clock = Nav.clock;
-    WeightReads.resumeMorning();
+    PersonalForegroundReads.expire();
     Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
     net.deliver(200, "header.payload.signature");
     Test.assert(net.count == 2 && net.request.find("/sleep-service/") != null);
@@ -275,15 +275,52 @@ function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Log
     net.deliver(429, null);
     Nav.clock = now + Connect.GAP;
     Connect.clock = Nav.clock;
-    Menu.resumeQueued();
+    PersonalForegroundReads.expire();
     Test.assert(net.count == 2 && Menu.line(Nav.clock).equals("Queued · Garmin wait"));
+    Nav.clock = now + Connect.HOLD + 1;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && PersonalForegroundReads._wakeAt == now + Connect.BACKOFF);
     Nav.clock = now + Connect.BACKOFF;
     Connect.clock = Nav.clock;
-    Menu.resumeQueued();
+    PersonalForegroundReads.expire();
     catchUpTicks();
     Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
     net.deliver(200, "header.payload.signature");
     Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    fresh();
+    return true;
+}
+
+(:test)
+function queuedSyncSharesTheDeadlineOfAnUnansweredWeightRead(logger as Test.Logger) as Boolean {
+    syncDay(true);
+    var now = Nav.clock;
+    var day = PersonalReads.today(now);
+    WeightTestData.seed(now, WeightHistory.revision());
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Test.assert(WeightReads.start(now, WeightReads.tail(day), net.method(:done)));
+    net.deliver(200, "header.payload.signature");
+    var late = net.reply;
+    Test.assertEqual(:syncing, Menu.sync(now, null));
+    Test.assertEqual(now + Connect.HOLD + 1, PersonalForegroundReads._wakeAt);
+    Nav.clock = now + Connect.HOLD;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && Store.get("gh") == now && Nav.after == null);
+    Nav.clock = now + Connect.HOLD + 1;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 2 && Store.get("gh") == Nav.clock && Nav.after != null);
+    late.invoke(200, WeightTestData.reply([]));
+    Test.assert(!WeightHistory.fresh(WeightHistory.load(WeightHistory.revision()), Nav.clock));
+    catchUpTicks();
+    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
+    net.deliver(200, "header.payload.signature");
+    Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    net.deliver(500, null);
+    Test.assert(!Menu.syncing && Store.get("gh") == null);
     fresh();
     return true;
 }

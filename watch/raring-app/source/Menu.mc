@@ -1,7 +1,6 @@
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
-import Toybox.Timer;
 import Toybox.WatchUi;
 
 // The dashboard Start menu: Sync now, I'm sick, Bedtime reminder, Garmin account and Weight.
@@ -26,7 +25,6 @@ module Menu {
     // A Sync now is running: the catch-up, then Garmin's reply.
     var syncing = false;
     var _sync = null;
-    var _queuedTimer = null;
     // The Sync now just pressed was turned away, until the menu closes.
     var refused = false;
     var _menu = null;
@@ -104,19 +102,12 @@ module Menu {
             _sync = new MenuSync(null, done);
             _sync.revision = WeightHistory.revision();
             syncing = true;
-            waitForGate(now);
+            PersonalForegroundReads.wakePriority(WeightReads.gateAt(now));
             return :syncing;
         }
         _sync = new MenuSync(now, done);
         catchUp(now);
         return :syncing;
-    }
-
-    function waitForGate(now) {
-        if (Connect.clock != null) { return; }
-        if (_queuedTimer == null) { _queuedTimer = new Timer.Timer(); }
-        var at = WeightReads.gateAt(now);
-        _queuedTimer.start(new Lang.Method(Menu, :resumeQueued), at > now ? (at - now) * 1000 : 50, false);
     }
 
     function resumeQueued() as Void {
@@ -126,13 +117,15 @@ module Menu {
             return;
         }
         var now = Nav.now();
-        if (!Connect.admit(now)) { waitForGate(now); return; }
+        if (!Connect.admit(now)) {
+            PersonalForegroundReads.wakePriority(WeightReads.gateAt(now));
+            return;
+        }
         catchUp(now);
         refresh();
     }
 
     function catchUp(now) {
-        if (_queuedTimer != null) { _queuedTimer.stop(); _queuedTimer = null; }
         _sync.hold = now;
         syncing = true;
         // If the opening catch-up is still running, use it instead of starting another.
@@ -158,7 +151,6 @@ module Menu {
     // A discarded reply only settles the UI for the Sync now that started it.
     function ended(sync, code) {
         if (sync != _sync) { return; }
-        if (_queuedTimer != null) { _queuedTimer.stop(); _queuedTimer = null; }
         _sync = null;
         syncing = false;
         if (code != null && code != 200) {

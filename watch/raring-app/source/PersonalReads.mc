@@ -199,33 +199,53 @@ module PersonalForegroundReads {
     }
 
     var _watchedJob = null;
-    var _expiryTimer = null;
+    var _wakeAt = null;
+    var _deadlineTimer = null;
 
     function watchExpiry(job) {
         if (_watchedJob != null) { _watchedJob.discard(); }
         _watchedJob = job;
-        scheduleExpiry();
+        scheduleDeadline();
     }
 
     function unwatchExpiry(job) {
         if (_watchedJob != job) { return; }
         _watchedJob = null;
-        if (_expiryTimer != null) { _expiryTimer.stop(); _expiryTimer = null; }
+        scheduleDeadline();
+    }
+
+    // Lease expiry and deferred admission share one timer, leaving room for
+    // sliced catch-up and Stress history on devices with limited timers.
+    function wakePriority(at) {
+        if (_wakeAt != null && _wakeAt <= at) { return; }
+        _wakeAt = at;
+        scheduleDeadline();
     }
 
     // The SDK promises a callback when a request returns, not that every request returns.
     function expire() as Void {
+        var wake = _wakeAt != null && Connect.stamp() >= _wakeAt;
+        if (wake) { _wakeAt = null; }
         var job = _watchedJob;
-        if (job == null) { return; }
-        if (job.current()) { scheduleExpiry(); }
-        else { job.discard(); }
+        if (job != null && !job.current()) { job.discard(); }
+        if (wake) { WeightReads.resumePriority(); }
+        scheduleDeadline();
     }
 
-    function scheduleExpiry() {
+    function scheduleDeadline() {
         if (Connect.clock != null) { return; }
-        if (_expiryTimer == null) { _expiryTimer = new Timer.Timer(); }
-        var delay = (_watchedJob.expiresAt() - Connect.stamp()) * 1000;
-        _expiryTimer.start(new Lang.Method(PersonalForegroundReads, :expire), delay > 0 ? delay : 50, false);
+        var at = _wakeAt;
+        if (_watchedJob != null) {
+            var expires = _watchedJob.expiresAt();
+            if (at == null || expires < at) { at = expires; }
+        }
+        if (at == null) {
+            if (_deadlineTimer != null) { _deadlineTimer.stop(); _deadlineTimer = null; }
+            return;
+        }
+        if (_deadlineTimer == null) { _deadlineTimer = new Timer.Timer(); }
+        var delay = (at - Connect.stamp()) * 1000;
+        _deadlineTimer.start(new Lang.Method(PersonalForegroundReads, :expire), delay > 0 ? delay : 50, false);
     }
 
     // The opening chain may add one due Fitness Age read without a second token.

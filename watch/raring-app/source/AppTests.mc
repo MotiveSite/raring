@@ -95,6 +95,7 @@ function fresh() {
     Nav.after = null;
     PersonalForegroundReads.pace = null;
     PersonalForegroundReads.stage = null;
+    PersonalForegroundReads._wakeAt = null;
     PersonalAppHost.retryPace = null;
 }
 
