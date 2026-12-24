@@ -16,7 +16,8 @@ for stub in check-plan-files.sh check-no-sleeps.sh check-secrets.sh test-watch-d
   test-worktree-teardown.sh test-disk-clean.sh test-personal-key-settings.sh test-checks-selection.sh watch-face-tests.sh; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"scripts/$stub"
 done
-for stub in check-site.py watch-icons.py watch-glance-check.py test-watch-matrix.py test-heavy.py test-heavy-queue.py test-wait-for.py test-watch-personal-app.py; do
+for stub in check-site.py watch-icons.py watch-glance-check.py test-watch-matrix.py test-watch-store.py \
+  test-heavy.py test-heavy-queue.py test-wait-for.py test-watch-personal-app.py; do
   touch "scripts/$stub"
 done
 printf '#!/usr/bin/env bash\nshift 2\nexec "$@"\n' > scripts/heavy

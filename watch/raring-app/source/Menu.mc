@@ -3,7 +3,7 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
-// The dashboard Start menu: Sync now, I'm sick, Bedtime reminder, Garmin account and Weight.
+// The dashboard Start menu.
 // Foreground only (Connect is (:background)
 // and the service has 64 KiB, so Sync now and its words live here).
 //
@@ -39,6 +39,7 @@ module Menu {
         m.addItem(new WatchUi.ToggleMenuItem("Bedtime reminder", {:enabled => "On", :disabled => "Off"}, :remind, Remind.enabled(), null));
         m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
         m.addItem(new WatchUi.MenuItem("Weight", null, :weight, null));
+        m.addItem(new WatchUi.MenuItem("About", null, :about, null));
         return m;
     }
 
@@ -194,6 +195,8 @@ module Menu {
             Weight.openCheck();
         } else if (id == :weight) {
             Weight.open();
+        } else if (id == :about) {
+            Nav.open(new AboutView(), new AboutDelegate());
         }
         return null;
     }
@@ -232,6 +235,25 @@ class RaringMenu extends WatchUi.Menu2 {
             Menu.shut();
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         }
+    }
+}
+
+class AboutView extends WatchUi.View {
+    function initialize() { View.initialize(); }
+
+    function onUpdate(screen) {
+        var dc = Draw.begin(screen);
+        Draw.crumb(dc, "About");
+        Draw.centre(dc, 110, "Raring", 30, Draw.ink);
+        Draw.centre(dc, 146, WatchUi.loadResource(Rez.Strings.StoreVersion), 20, Draw.grey);
+    }
+}
+
+class AboutDelegate extends WatchUi.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    function onBack() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        return true;
     }
 }
 

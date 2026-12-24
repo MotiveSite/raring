@@ -18,8 +18,7 @@ module Settings {
         root.addItem(new WatchUi.MenuItem("Complications", "", :slots, null));
         if (!Screen.amoled()) { root.addItem(new WatchUi.MenuItem("Theme", "", :theme, null)); }
         root.addItem(new WatchUi.MenuItem("Units", "", :units, null));
-        // Which build is on the wrist: the one line a sideloaded face can't
-        // show any other way. Read-only.
+        // Read-only; this is the face's own Store version.
         root.addItem(new WatchUi.MenuItem("Version", "", :version, null));
         refresh();
         return [root, new RootDelegate()];
@@ -49,7 +48,7 @@ module Settings {
             root.getItem(index).setSubLabel(slots); index++;
             if (!Screen.amoled()) { root.getItem(index).setSubLabel(themeName(c["theme"])); index++; }
             root.getItem(index).setSubLabel(unitsSub()); index++;
-            root.getItem(index).setSubLabel("Raring " + BUILD_ID);
+            root.getItem(index).setSubLabel(WatchUi.loadResource(Rez.Strings.StoreVersion));
         }
         if (units != null) {
             units.getItem(0).setSubLabel("°" + c["temp"]);

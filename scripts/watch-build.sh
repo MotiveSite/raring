@@ -8,6 +8,7 @@
 # WATCH_DEMO (a Monkey C dictionary) builds simulator fixtures into a face for
 # screenshots; never install such a build. Prints the compiler's memory report.
 set -euo pipefail
+script_dir=$(dirname "$(realpath "$0")")
 cd "$(git rev-parse --show-toplevel)"
 command -v monkeyc >/dev/null || exec nix develop .#watch -c "$0" "$@"
 
@@ -24,7 +25,7 @@ out_dir=${WATCH_BUILD_OUT_DIR:-watch/build/$device}
 mkdir -p "$dir/gen" "$out_dir"
 # BUILD_ID and DEMO are visible to the glance and the background service too: a
 # demo build can show its glance, and the service logs the build it runs.
-printf '// Written by scripts/watch-build.sh.\nimport Toybox.Lang;\n(:glance :background) const BUILD_ID = "%s";\n(:glance :background) var DEMO as Dictionary or Null = %s;\n' "$build" "${WATCH_DEMO:-null}" >"$dir/gen/BuildInfo.mc"
+bash "$script_dir/watch-build-info.sh" "$build" "${WATCH_DEMO:-null}" >"$dir/gen/BuildInfo.mc"
 
 # WATCH_EXCLUDE leaves out code with these annotations (a demo build of
 # the watch app's screens leaves out its glance, so the simulator opens the

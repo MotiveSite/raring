@@ -83,6 +83,7 @@ step watch-default scripts/test-watch-default.sh
 step watch-icons python3 scripts/watch-icons.py --check
 step watch-glance python3 scripts/watch-glance-check.py
 step watch-names scripts/test-watch-names.sh
+step watch-store python3 -I scripts/test-watch-store.py
 step watch-install scripts/test-watch-install.sh
 step watch-matrix python3 scripts/test-watch-matrix.py
 step test-plan-files scripts/test-check-plan-files.sh
