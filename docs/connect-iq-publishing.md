@@ -22,7 +22,7 @@ Both versions must be exact `major.minor.patch` numbers with no leading zeroes o
 
 Use the **prepared** handoff's `HANDOFF.txt` and `WHATS-NEW.txt`: give the uploader the one named file, the listing link, the exact **App Version** to type in Garmin, and the paste-ready notes. Keep `record.json` internal. Check the archive against the recorded digest before uploading. When updating both listings, inspect each embedded `manifest.xml` (`7z x -so FILE.iq manifest.xml`) for matching Garmin product parts and minimum firmware. A packaged target is not proof that Garmin offers it to a given account or watch.
 
-The uploader uploads manually (see [Garmin's publishing guide](https://developer.garmin.com/connect-iq/articles/core-topics/Publishing_to_the_Store.html)). Do not record an upload or an install based on a prepared file. Run the following separately with the same directory, listing and version, and only after the uploader confirms the corresponding event:
+The uploader uploads manually (see [Garmin's publishing guide](https://developer.garmin.com/connect-iq/articles/core-topics/Publishing_to_the_Store.html)). The project owner handles private beta uploads and installs through the Store. The command above exports the selected checked-in application ID; do not use a public ID for a separate beta listing. Do not record an upload or an install based on a prepared file. Run the following separately with the same directory, listing and version, and only after the uploader confirms the corresponding event:
 
 ```sh
 python3 scripts/watch-store.py "$private_dir" confirm-upload "$listing" "$agreed_version"

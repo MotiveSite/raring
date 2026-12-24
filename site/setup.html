@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Install Raring and Raring Face, connect your Garmin account, check your first sync and fix missing watch readings.">
+  <meta name="description" content="Set up the Raring watch app, connect Garmin and check your first sync. Raring Face is optional.">
   <meta name="theme-color" content="#fff6e6">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self'; worker-src 'none'">
@@ -33,7 +33,7 @@
       <div class="container bill">
         <div class="intro">
           <h1>Get started</h1>
-          <p>Install Raring and Raring Face, then connect Garmin so you can see your overnight recovery.</p>
+          <p>Set up the Raring watch app and connect Garmin for overnight recovery. Raring Face is optional.</p>
         </div>
         <div class="actions">
           <a class="action" href="#need">Start setup</a>
@@ -45,7 +45,7 @@
       <section id="need">
         <h2>Before you start</h2>
         <div class="copy">
-          <p>Pair a <a href="guide.html#devices">supported watch</a> in Garmin Connect. Install Connect IQ on your phone. You’ll need your own Garmin account with Personal API access.</p>
+          <p>Check <a href="guide.html#devices">watch availability</a>, pair your watch in Garmin Connect and install Connect IQ on your phone. You’ll need your own Garmin account with Personal API access.</p>
           <p>There’s no separate Raring account or phone app. <a href="privacy.html#garmin">What Raring reads</a></p>
         </div>
       </section>
@@ -60,12 +60,11 @@
         </div>
         <ol>
           <li id="beta">
-            <h3>Install the app and face</h3>
+            <h3>Install the watch app</h3>
             <div class="downloads">
               <div class="copy">
-                <p>Choose your watch in the <a href="https://apps.garmin.com/#STORE-LINK-PLACEHOLDER">Connect IQ Store</a> on your phone. Install <strong>Raring</strong>, then <strong>Raring Face</strong> on the same watch. Sync your watch.</p>
-                <p>The app works on its own, but you need both downloads to see Raring scores on the face.</p>
-                <p>Direct listing links are pending. The <a href="guide.html#devices">watch list</a> describes device compatibility, not which downloads Garmin currently offers.</p>
+                <p>Choose your watch in the <a href="https://apps.garmin.com/">Connect IQ Store</a> on your phone and look for <strong>Raring</strong>. If it is available for your watch, install it and sync your watch.</p>
+                <p>The app works on its own. If you want its scores on the optional Raring face, install <strong>Raring Face</strong> too if the Store offers it for the same watch.</p>
               </div>
               <div class="installs">
                 <div class="comparison">
@@ -73,7 +72,7 @@
                     <a class="shot" id="app" href="assets/watch/fenix-dashboard-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring app"
                        data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring app"
                        data-reading="Open Raring from your apps. Its dashboard shows your effort, recovery and weekly goals after setup.">
-                      <img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="Dashboard with Recovery, Exertion and weekly goals">
+                      <img src="assets/watch/fenix-dashboard-dark.png" width="260" height="260" alt="Dashboard with Recovery, Exertion and weekly goals">
                       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
                     </a>
                     <figcaption><b>Raring</b>Watch app</figcaption>
@@ -81,11 +80,11 @@
                   <figure>
                     <a class="shot" id="wrist" href="assets/watch/fenix-face-dark.png" aria-describedby="effort-key" aria-label="Enlarge Raring Face"
                        data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face"
-                       data-reading="Choose Raring Face in the watch-face picker. The time appears on the left, with readings from the watch and the app on the right.">
-                      <img src="assets/watch/fenix-face-dark.png" width="520" height="520" alt="Clock at 12:20 beside the latest Raring scores">
+                       data-reading="Choose Raring Face in the watch-face picker. The time appears on the left, with readings from the watch and the app on the right. In this example, it’s cloudy and 12°C, with a low of 6°C and a high of 15°C.">
+                      <img src="assets/watch/fenix-face-dark.png" width="260" height="260" alt="Clock at 12:20 beside the latest Raring scores">
                       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
                     </a>
-                    <figcaption><b>Raring Face</b>Watch face</figcaption>
+                    <figcaption><b>Raring Face</b>Optional watch face</figcaption>
                   </figure>
                 </div>
                 <p class="example">Simulated screens · Tap to enlarge</p>
@@ -114,12 +113,12 @@
                 <strong>Garmin Personal API key</strong>
               </div>
             </figure>
-            <p>If the notice didn’t open a browser, use the address under <strong>Create a key on Garmin</strong> in Raring’s settings. Paste your key into <strong>Garmin Personal API key</strong>, save and sync the watch.</p>
+            <p>Paste your key into <strong>Garmin Personal API key</strong>, save and sync the watch.</p>
           </li>
           <li id="sync">
             <h3>Check the connection</h3>
-            <p>If Raring is closed, reopen it. It checks the key and starts the import on its own when Garmin is ready. <strong>Connected</strong> and the last four characters under <strong>Start → Garmin account</strong> confirm which key was accepted.</p>
-            <p>Keep Raring open while it reads up to 60 days of history. It returns to the app when done. If interrupted or setting up before 4 am, reopen it later in the morning to resume.</p>
+            <p>Reopen Raring on your watch. Look for <strong>Key saved</strong>, or press <strong>Start → Garmin account</strong> on the dashboard. <strong>Connected</strong> and the last four characters confirm which key was accepted.</p>
+            <p>Keep Raring open while it reads up to 60 days of history. It can take a minute to start. If interrupted or setting up before 4 am, reopen the app later in the morning.</p>
             <figure class="route">
               <figcaption>First sync · Example watch messages</figcaption>
               <div class="path">
@@ -131,13 +130,13 @@
             <p>The number of days can vary. A completed sync doesn’t mean every reading is available. <a href="#trouble">Check missing readings</a></p>
           </li>
           <li id="activate">
-            <h3>Make Raring Face active</h3>
+            <h3>Optional: make Raring Face active</h3>
             <div class="activation">
               <figure>
                 <a class="shot" id="active" href="assets/watch/fenix-face-light.png" aria-label="Enlarge Raring Face, light"
                    data-watch="fēnix 9 Pro Solar 47 mm" data-name="Raring Face, light"
                    data-reading="The large clock confirms the face is active. This example uses the light theme on a memory-in-pixel display. AMOLED watches always use black.">
-                  <img src="assets/watch/fenix-face-light.png" width="520" height="520" alt="Raring Face showing 12:20 in the light theme" loading="lazy">
+                  <img src="assets/watch/fenix-face-light.png" width="260" height="260" alt="Raring Face showing 12:20 in the light theme" loading="lazy">
                   <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6m-3-3h6"/></svg>
                 </a>
                 <figcaption>Simulated light theme</figcaption>
@@ -204,7 +203,7 @@
       </div>
       <button type="button" class="close">Close</button>
       <div class="board" tabindex="0" role="region" aria-label="Watch image" aria-describedby="hint">
-        <img src="assets/watch/fenix-dashboard-dark.png" width="520" height="520" alt="" draggable="false">
+        <img src="assets/watch/fenix-dashboard-dark.png" width="260" height="260" alt="" draggable="false">
       </div>
       <div class="controls">
         <button type="button" class="prev" aria-label="Previous screen">Previous</button>

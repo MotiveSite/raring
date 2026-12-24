@@ -2,6 +2,33 @@
 
 Use the pinned SDK and build commands in the [README](../README.md#build-and-install-a-test-package). Device definitions live under `~/.Garmin/ConnectIQ/Devices/`. The [Garmin device reference](https://developer.garmin.com/connect-iq/compatible-devices/) lists device APIs, displays and per-app-type memory limits.
 
+## Watch behavior to preserve
+
+- The app owns Recovery, Exertion, daily aim, goals and history. Count Garmin-recorded workouts and separately measured everyday effort; intensity minutes are not zone minutes. Retain local background and saved-activity collection, and catch up on open without blocking navigation. Label estimates and never invent contributions, zones or scores.
+- The face uses independent Garmin-native readings and the app's timestamped summaries. Reject stale, future or incompatible app data; never mix days or calculate another score. Keep the existing protected complication IDs and reserve the range 0–3 for Raring. Preserve native hold targets, including Stress. See the [face guide](../watch/raring-face/README.md) for the current transport and freshness rules.
+- On main the app and face manifests list fēnix 9 Pro Solar 47 mm and Forerunner 970, with minimum Connect IQ 6.0.0. Wider candidates and simulator captures are not source targets on main; check the Store separately for download availability. As support expands, exercise small and large round screens, wide fonts, black-only AMOLED and both MIP themes. Check hold targets, system status clearance, partial updates where supported and low-power behavior on the appropriate display.
+
+## Garmin account and morning reads
+
+The official Personal API is the only account route: no legacy login, migration or fallback. Explain what the key is for, who receives it, and where to [get a key from Garmin](https://connect.garmin.com/app/settings/personalApiToken), including where the Garmin notice cannot open a browser. Use one standard Connect IQ setting for the wearer's own key, subject to Garmin's Personal API terms. Validate a replacement before keeping it; don't expose or log it. Retain only data needed for watch features. The face gets no account credentials and makes no account requests.
+
+The target is automatic setup completion and a resumable first import of all available nights in the 60-night window. Test a save with the app open on setup and with it closed, the same key saved again, invalid and interrupted saves, import progress and resumption, and navigation during catch-up. A sideload does not verify delivery through phone settings.
+
+Recovery needs usable overnight HRV and measured sleep for the correct night, sleep need and a comparable baseline. Raring's overnight resting HR estimate uses qualifying data inside Garmin's sleep window, not Garmin's daily resting HR or the wearer's profile setting. Read independent valid inputs without guessing a score. The background collector should check around expected waking without steps, respect request admission and Garmin backoff, keep incomplete nights pending, and catch up on open. Check that delayed or empty replies, updates to main sleep, naps, and midnight do not turn yesterday's result into today's. Scheduled wake is not detected waking and a successful reply is not proof that it contains usable data.
+
+Keep diagnostics, test coverage and background morning reads intact. Require at least **1,024 B** free at the tightest representative simulator reply, including structured sleep replies with dated bedtime guidance, empty history and interrupted cases. Measure the exact candidate on physical watches before pursuing more memory headroom; simulator margins are not hardware evidence.
+
+## Verify the next watch stories
+
+| Story | Acceptance checks |
+| --- | --- |
+| Stress | Navigate there directly after Today by touch and buttons. Show current stress, the last hour and a direction only with enough recent samples. Show today's time in stress with measured coverage and movement; no measurement is not calm time. Check gaps, activity and midnight without changing scores or the native face hold. |
+| Weight | Keep Garmin weight and optional body fat distinct. Verify the solid blue trend against open amber marks for individual readings, gaps and partial history. The series colours do not grade the reading. Verify Off and 4/7/14-day reminder intervals; essential sync always takes priority. |
+| Sleep | From Today, open a day-aware plan for the next sleep opportunity. Keep Garmin's dated next bedtime range distinct from retrospective Alignment. Use a credible wake and sleep need; don't add debt again to Garmin's adjusted need. Show estimated debt and change only when supported. Test an attainable range or time, and silence for stale, invalid or infeasible data. In Week, compare bedtime rhythm and debt only across comparable nights with enough coverage. Keep the three existing activity goals; no Sleep Score or timing goal. |
+| Wind down | The planning-only trial opens Wind down manually from the Start menu when there is an actionable bedtime. It has no Raring bedtime notifications or controls and keeps earlier preferences untouched. Test expiration and revalidation, a quiet display with readable bedtime and wake, and no notification or displaced sync after upgrading with a saved lead. For a later cue, require fresh opt-in; test at most one timely reminder for a useful change and revalidate when opened. Leave Garmin's own reports alone. |
+
+These are acceptance targets, not evidence of delivery. Confirm any unsettled Stress sample or coverage cutoffs, sleep comparison minimums, wake targets or reminder timing with the maintainer before choosing them; trial or simulator settings aren't final thresholds. Use synthetic fixtures and observation-driven tests; verify live timing, actual complication delivery, display overlays, phone settings and notification behavior separately on physical watches. Keep real evidence private.
+
 ## Sideload a test build
 
 1. Copy the signed, device-specific `RARING-APP.prg` to `GARMIN/APPS` over USB or MTP. Install the app before the optional `RARING-FACE.prg`.
@@ -11,27 +38,9 @@ Use the pinned SDK and build commands in the [README](../README.md#build-and-ins
 
 Use the same developer key and app ID for an update. Uninstalling the app removes the goals, readings and sync state it stored on the watch; it does not remove Garmin recordings.
 
-## Display differences
-
-Both packages use a 260 px layout scaled to the display. Raring and Raring Face use black on AMOLED. With always-on enabled, Raring Face draws only a dim clock in low power, alternating between two non-overlapping rows each minute. It does not use partial updates on AMOLED. Garmin controls always-on and when the display turns off. On MIP, the face retains its light and dark themes and partial updates. Face bitmap fonts are generated at each supported display size; partial updates and their clip rectangles use the same scaled coordinates as full draws. See [Garmin's AMOLED guide](https://developer.garmin.com/connect-iq/connect-iq-faq/how-do-i-make-a-watch-face-for-amoled-products/).
-
-On devices that do not expose the day-specific upcoming sleep schedule or native Sleep Score complication, those inputs are unavailable. Raring still uses the other available readings.
-
-## Stress
-
-Go down from Today to Stress. The current Garmin reading is separate from the time-stamped one-hour chart; hatching means no supported reading. Details shows estimated medium/high time from 07:00, the amount of time covered, and recent saved workouts alongside Exertion. The estimate only counts intervals between adjacent readings 150–210 seconds apart that agree on which side of 51 they belong to. Neither the readings nor the estimate changes Exertion, Recovery or the aim. No extra account read is needed.
-
-Holding the face’s Stress row still opens Garmin Stress. Connect IQ permits four published complications; the staged app already uses slots 0–3 for Recovery, Exertion, Sleep and Coach. Reusing a slot would change the meaning of an existing app/face pairing, so there is no face shortcut to the Raring Stress page.
-
-Simulator fixtures can verify the chart and coverage rules, not the cadence or retention of native Stress history, the age of Garmin’s rolling reading, touch on the watch or battery cost. Check those on physical Solar and AMOLED watches before relying on direction or duration in a Store build.
-
 ## Run tests
 
-`just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For app changes, the Solar app suite and a focused Forerunner 970 test round-trip Weight history, units and reminders through real `Application.Storage`. Screenshot fixtures use `Store.fake` and do not test the SDK serializer. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
-
-Before signing a Store beta that changes the background reader, run `nix develop .#watch -c scripts/heavy --memory-gb 4 python3 scripts/watch-personal-check.py --mode memory` on the combined source. It checks delivery with and without the synthetic heart-rate iterator, including recovery after faults, and requires at least 1,024 B spare for each measured reply. The runner uses the private isolated simulator.
-
-To check page input from the first frame, run the private startup walk with `nix develop .#watch -c scripts/heavy --memory-gb 4 scripts/watch-isolated.sh --private -- python3 scripts/watch-startup-check.py fenix9prosolar47mm pending`. Repeat with `fenix9pro47mm offline` to start with Up instead of Down and exercise a connection failure. The walk uses real simulator buttons, swipes and taps over synthetic stored history, at first draw and again during the opening read. Use `--first-swipe` to start with touch, or `--interrupt 'heart rate'`, `--interrupt 'activity scan'`, or `--interrupt 'activity tally'` to close during catch-up and walk the app after reopening. Its timings are simulator observations, not watch latency measurements.
+`just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
 
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
@@ -39,13 +48,4 @@ Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the
 
 A sideloaded app logs only if a matching file already exists under `GARMIN/APPS/LOGS`. Create `NAME.TXT` using the basename the watch assigned the app. `RUN` marks a background or catch-up pass, and `NET personal` reports the last reply type, status and free memory. An HTTP 200 says Garmin replied, not that Raring could use the body. Match any `CIQ_LOG.YAML` record by app name and time. Keep raw logs private.
 
-The simulator cannot prove physical on-watch delivery, background scheduling or the firmware's LTE overlay.
-
-## Check first setup on a Store beta
-
-Use a Store-installed test build on a paired physical watch; the simulator cannot check how Garmin's phone app renders the settings or when it delivers a save. Don't uninstall an existing copy just to test setup: use a separate test watch or installation with no saved Raring key and history.
-
-1. Open Raring, keep or edit the weekly goals, and go to **Start → Garmin account → Connect**. In Raring's phone settings, check that the key's purpose and privacy text are readable. If the notice didn't open a browser, copy or type the address shown under **Create a key on Garmin**. It should lead to Garmin sign-in or the Personal API key page.
-2. Save with the watch on the phone-instructions screen. After delivery, watch for **Checking key**, the last four characters once accepted, and import progress. Leave it open. It should return to the dashboard without pressing Back or **Sync now**. Saving the same key again should not start another import.
-3. On a fresh test installation, repeat with Raring closed when saving, then reopen it. Close it after several days have been read and reopen; the import should resume rather than restart. Goals should remain unchanged.
-4. Try an empty field and an invalid key. Neither should connect the app or replace a working key. Turn off the phone connection during a separate check or import: watch for a retry or reconnect message, not a success. Reconnect; re-save if the key check did not finish, or reopen Raring to resume an accepted key's import.
+Use the app's send outcome and the face's per-source freshness to separate collector failures from delivery failures. Verify on physical watches with matching builds; the simulator cannot prove physical on-watch delivery, background scheduling or the firmware's LTE overlay.

@@ -1,24 +1,38 @@
 # Raring
 
-Raring is a Garmin watch app from [MotiveSite](https://github.com/MotiveSite). It tracks activities Garmin records, shows today's Exertion and daily aim, and keeps weekly goals and recent trends on the watch. The optional **Raring Face** shows Recovery, Exertion and the daily aim from the app, alongside the clock and readings from the watch. There is no Raring phone app or cloud service.
+Raring is a standalone Garmin Connect IQ watch app from [MotiveSite](https://github.com/MotiveSite) for people who want to train and recover consistently. It helps you decide what is achievable today, what is left this week, and whether your habits are moving your fitness in the direction you want. Garmin records workouts; Raring puts those recordings and everyday movement in context. The optional **Raring Face** shows the app's Recovery, Exertion and daily aim alongside the clock and native Garmin readings. There is no Raring phone app, cloud service, workout recorder or coaching program.
 
 ## Install and connect Garmin
 
-Check your watch in the [Garmin Connect IQ Store](https://apps.garmin.com/) for availability. The device list below describes the source builds, not which Store downloads Garmin currently offers. The watch app works on its own. If you also install **Raring Face**, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows.
+**Raring** is the watch app; **Raring Face** is optional. Check availability for your exact watch in the [Garmin Connect IQ Store](https://apps.garmin.com/). If you also install the Raring face, select it in the watch-face picker. See the [face guide](watch/raring-face/README.md) for what it shows. A source build does not establish Store availability.
 
 1. Open Raring. On **Set your week**, choose your weekly goals or keep the defaults.
 2. On the dashboard, press **Start → Garmin account → Connect**.
-3. On your phone, follow the Garmin notice. If it doesn't open, use the address under **Create a key on Garmin** in **Raring → Settings**, or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken) directly. Create a key and keep the page open: Garmin only shows the key once.
-4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste the key into **Garmin Personal API key** and save. Garmin delivers the setting to the watch; Raring uses the key to read data from Garmin, not to change your account. MotiveSite receives neither the key nor your readings.
-5. If Raring is closed, reopen it after the setting syncs to the watch. Raring checks the key and shows its last four characters once accepted. Keep Raring open while it reads the last 60 days and shows its progress. It starts on its own once Garmin can be asked and returns to the app when done. If interrupted, the import resumes on the next open. There's no need to press **Sync now** or back out of setup after a successful import.
+3. On your phone, follow the Garmin notice or open [Garmin's Personal API key page](https://connect.garmin.com/app/settings/personalApiToken). Create your own key and keep the page open: Garmin only shows it once.
+4. In Garmin Connect or Connect IQ on the phone, open your watch's apps, then **Raring → Settings**. Paste only your key into **Garmin Personal API key** and save. Raring uses Garmin's official Personal API to read the data it needs from your Garmin account. MotiveSite receives neither your key nor your readings.
+5. Open Raring on the watch. **Key saved** includes the last four characters so you can check which key it accepted. Keep the app open while it reads the available history from the last 60 nights. The import can take up to a minute to start and resumes if interrupted.
 
-If the check didn't finish, reconnect your phone and save the key again. If Garmin rejects a replacement key, Raring keeps the old one. Check what you pasted and try again. If Garmin asks you to wait, retry after the time shown.
+If Garmin rejects a replacement key, Raring keeps the old one. Check what you pasted and try again. If Garmin asks you to wait, retry after the time shown.
 
 ## Use Raring
 
-Up and Down cycle through Dashboard, Today, Week, Trends and Bigger picture. On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Back returns to the dashboard and exits from there.
+- **Today:** Use Recovery to understand how you came into the day and Exertion against your daily aim to decide what more is reasonable. See which workouts and everyday movement added effort.
+- **This week:** Choose attainable Strength, Zone 2 and Zone 4–5 goals. See what counts and what is left, then review the week before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
+- **Over time:** See how effort relates to the following morning's Recovery. Use longer trends such as resting heart rate, HRV, VO₂ max and Garmin's Fitness Age when available to notice change, not to judge a single day.
 
-Garmin records your workouts. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest 30 minutes of heart rate inside that window. If a reading is missing, Raring shows it as unavailable, not zero.
+On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Up and Down move between pages; Back returns to the dashboard and exits from there. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
+
+## What comes next
+
+These are target behaviors, not an implementation order or a claim about current Store downloads. Confirm the scope with the project maintainer before starting feature work. External contributors can use the [contribution guide](CONTRIBUTING.md) to submit a pull request; maintainer-authorized changes can land directly on `main` under the [working rules](AGENTS.md).
+
+- **At setup and on waking:** Once a key is accepted, leave setup and start importing automatically; finish the available history and resume after an interruption. Keep navigation responsive. Have Recovery and Exertion ready without needing to walk or open the app as soon as their inputs permit. Say what is pending and catch up on open. The face still tells the time and shows native readings without the app; only show fresh app summaries, and guide the wearer to connect or refresh when needed.
+- **During the day:** Put Stress immediately after Today. Show now and the last hour, direction only when the readings support it, and today's duration with coverage and movement for context. Stress does not change either score; holding Stress on the face still opens Garmin's glance where supported.
+- **Tonight and this week:** Help the wearer choose a feasible bedtime from the day's plan, not reread Garmin's morning report. Make estimated sleep debt and changes visible when supported, along with bedtime rhythm across comparable nights, without adding a weekly goal. Give at most one useful opt-in cue, with time to act and a reason. Keep Wind down quiet and withhold advice when inputs are stale or invalid.
+- **Over time:** Show Garmin weight and optional body fat, using a solid blue trend and open amber marks for the individual readings. Those colours identify the series, not your status. Offer optional reminders after 4, 7 or 14 days and never put them ahead of essential Garmin sync.
+- **Across watches:** Keep the app and face black on AMOLED, support Solar and other MIP layouts, and keep controls legible across screen sizes. These stories do not call for a face redesign.
+
+See [Connect IQ development](docs/connect-iq.md) for the watch contracts and how to verify them. Use the [package guide](docs/connect-iq-publishing.md) for the separate Store handoff requirements.
 
 ## Build and install a test package
 
@@ -31,21 +45,13 @@ just build fenix9prosolar47mm
 just check
 ```
 
-This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosolar47mm/`. They are device-specific packages, not Store releases. Pass the device ID to `just build` for other watches; both packages support the same devices.
-
-| Display | Garmin watches |
-| --- | --- |
-| MIP | fēnix 9 Pro Solar (inReach) and 8 Solar (47 / 51 mm); fēnix 7 and 7 Pro (7S 42 mm, 7 47 mm, 7X 51 mm, including the 47 / 51 mm Pro Solar no-Wi-Fi editions) |
-| MIP | Enduro 2, 3 and 4 (51 mm); tactix 7 and tactix 8 Solar (51 mm); quatix 7 (47 mm) and 7X Solar (51 mm); Forerunner 955 / 955 Solar |
-| AMOLED | Forerunner 165 / 165 Music, 170 / 170 Music, 265 / 265S, 570 (42 / 47 mm), 965 and 970 |
-| AMOLED | Venu 3 / 3S, Venu 4 (41 / 45 mm) and vívoactive 6 |
-| AMOLED | epix Pro (Gen 2) (42 / 47 / 51 mm); fēnix 8, 9 and 9 Pro AMOLED (43 / 47 / 51 mm) |
-
-Both packages need Connect IQ 5.2 or later and scalable system fonts. Raring and Raring Face use black on AMOLED; MIP supports light and dark. See the [watch list](https://raring.app/guide.html#devices) for Garmin models that share a device target and the difference between simulator and physical-watch checks. See [Connect IQ development](docs/connect-iq.md) for sideloading, simulator checks and logging.
+This builds `RARING-APP.prg` and `RARING-FACE.prg` in `watch/build/fenix9prosolar47mm/`. They are device-specific packages, not Store releases. See [Connect IQ development](docs/connect-iq.md) for sideloading, simulator checks and logging.
 
 ## Website
 
-`just site-preview` serves the static site locally; `just site-check` checks its links and assets. The watch images are simulator captures using synthetic data. Set `RARING_SITE_BLOCKLIST` to a local pattern file for an additional content check. The Pages workflow checks the site but only deploys it when GitHub Pages is configured and `RARING_PAGES_ENABLED` is `true`.
+[raring.app](https://raring.app/) is the GitHub Pages site. Lead with the Store, keep setup compact and illustrated, and show why today, this week and longer-term progress matter. Under **See progress**, use the strongest relevant watch screens; use populated Stress once it is available. Screenshots should stay sharp and unclipped when scaled and reflect the actual watch UI. A preview is not approval to publish.
+
+`just site-preview` serves the site locally; `just site-check` checks links and assets. Watch images use synthetic simulator data. Set `RARING_SITE_BLOCKLIST` to a local pattern file for an additional content check. The Pages workflow only deploys when GitHub Pages is configured and `RARING_PAGES_ENABLED` is `true`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
 
