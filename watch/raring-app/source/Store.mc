@@ -21,14 +21,15 @@ module Store {
     const USUAL = "usual";
     var fake = null;
     var keep = false;
-    // How many reads reached storage, and how many writes and drops have
-    // happened: what a page was built from is stale once `version` moves.
+    // Cache tests count reads that reached storage.
+    (:debug)
     var reads = 0;
+    // Writes and drops invalidate the cached page plans.
     var version = 0;
     var _days = null;
 
     function get(key) {
-        reads++;
+        if (Store has :reads) { reads++; }
         return fake != null ? fake[key] : Storage.getValue(key);
     }
 

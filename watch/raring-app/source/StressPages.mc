@@ -1,7 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 
-module StressPages {
+module Stress {
     const X = 54;
     const END_X = 216;
 
@@ -103,7 +103,7 @@ module StressPages {
         var from = plot == null ? Stats.clamp(until - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), until - 1) : plot.from;
         var rows = Stress.workouts(c, from, until);
         if ((plot != null && plot.samples > 0) || rows.size() > 0) {
-            if (plot == null) { plot = new StressPlot(from, until); }
+            if (plot == null) { plot = new Plot(from, until); }
             chart(dc, plot, 83, 145);
             for (var i = 0; i < rows.size(); i++) {
                 var a = Stats.clamp(rows[i][0], from, until);

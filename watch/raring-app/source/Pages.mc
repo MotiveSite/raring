@@ -733,7 +733,7 @@ class PageView extends WatchUi.View {
     }
 
     private function stress() {
-        if (stressSession == null) { stressSession = new StressSession(); }
+        if (stressSession == null) { stressSession = new Stress.Session(); }
         stressSession.start(stressDetails());
         return stressSession;
     }
@@ -867,7 +867,7 @@ class PageView extends WatchUi.View {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
         } else if (id == :stress) {
             var s = stress();
-            if (StressPages.hasDetails(s, c)) {
+            if (Stress.hasDetails(s, c)) {
                 var v = new PageView(:stressToday);
                 v.pushed = true;
                 v.stressSession = s;
@@ -931,11 +931,11 @@ class PageView extends WatchUi.View {
         if (wind != null) {
             WindDown.draw(dc, wind);
         } else if (id == :stress) {
-            StressPages.now(dc, stress(), c);
+            Stress.now(dc, stress(), c);
         } else if (id == :stressToday) {
-            StressPages.today(dc, stress(), c);
+            Stress.today(dc, stress(), c);
         } else if (id == :stressMovement) {
-            StressPages.movement(dc, stress(), c);
+            Stress.movement(dc, stress(), c);
         } else {
             _more = Pages.draw(dc, id, c, _top);
         }

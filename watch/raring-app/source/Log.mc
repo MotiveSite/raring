@@ -20,6 +20,7 @@ module Log {
     // Tests and demo screenshots print nothing and count nothing.
     var off = false;
     // A test collects the lines here instead of printing them.
+    (:debug)
     var capture = null;
     function line(text) {
         if (off) { return; }
@@ -37,13 +38,13 @@ module Log {
             b[4] = 1;
             var full = "LOG full " + b[2] + " today, " + b[3] + " in all; no more until " + (b[3] + n > TOTAL_MAX ? "a new build" : "tomorrow");
             Store.put("lg", b);
-            if (capture != null) { capture.add(full); } else { System.println(full); }
+            if (Log has :capture && capture != null) { capture.add(full); } else { System.println(full); }
             return;
         }
         b[2] += n;
         b[3] += n;
         Store.put("lg", b);
-        if (capture != null) { capture.add(text); } else { System.println(text); }
+        if (Log has :capture && capture != null) { capture.add(text); } else { System.println(text); }
     }
 
     // True the first time `sig` is seen for `key` (and again after it

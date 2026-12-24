@@ -10,7 +10,7 @@ function finishStress(r) {
 
 (:debug)
 function stressHour(now, values, reverse) {
-    var read = new StressRead(now, 0, false);
+    var read = new Stress.Read(now, 0, false);
     for (var n = 0; n < values.size(); n++) {
         var i = reverse ? values.size() - 1 - n : n;
         read.sample(now - 180 * (values.size() - 1 - i), values[i]);
@@ -34,12 +34,12 @@ function stressUsesTheSameCurrentBandWithDifferentHistory(logger as Test.Logger)
 function stressRejectsAStaleSparseOrInterruptedDirection(logger as Test.Logger) as Boolean {
     var now = 12 * 3600;
     var values = [19, 22, 27, 29, 32, 34, 38, 45, 54, 58];
-    var r = new StressRead(now, 0, false);
+    var r = new Stress.Read(now, 0, false);
     for (var i = 0; i < values.size(); i++) { r.sample(now - 360 - (values.size() - 1 - i) * 180, values[i]); }
     Test.assert(finishStress(r).direction == null);
     r = stressHour(now, [40, 41, null, null, 50, null, null, 53, 55, 58], false);
     Test.assert(r.direction == null && r.lastValue == 58);
-    r = new StressRead(now, 0, false);
+    r = new Stress.Read(now, 0, false);
     r.sample(now - 60, 48);
     r.sample(now, 58);
     finishStress(r);
@@ -52,7 +52,7 @@ function stressRejectsAStaleSparseOrInterruptedDirection(logger as Test.Logger) 
 function stressDurationCountsOnlyDistinctAdjacentCoveredIntervals(logger as Test.Logger) as Boolean {
     var start = 7 * 3600;
     var now = start + 2000;
-    var r = new StressRead(now, 0, true);
+    var r = new Stress.Read(now, 0, true);
     r.sample(start - 60, 60);
     r.sample(start + 120, 61);
     r.sample(start + 120, 61);
@@ -69,7 +69,7 @@ function stressDurationCountsOnlyDistinctAdjacentCoveredIntervals(logger as Test
     Test.assert(r.elevated == 300 && r.covered == 480 && r.lastAt == start + 1740);
     Test.assert(r.hour.samples == 7);
     Test.assert(Stress.value(0) == 0 && Stress.value(101) == null && Stress.value(-1) == null);
-    var reordered = new StressRead(now, 0, true);
+    var reordered = new Stress.Read(now, 0, true);
     reordered.sample(start + 360, 60);
     reordered.sample(start + 180, 61);
     reordered.sample(start + 540, 54);
@@ -82,7 +82,7 @@ function stressDurationCountsOnlyDistinctAdjacentCoveredIntervals(logger as Test
 function stressHourCanCrossMidnightButDayAndWorkoutWindowsDoNot(logger as Test.Logger) as Boolean {
     var midnight = 4 * Clock.DAY;
     var now = midnight + 180;
-    var r = new StressRead(now, 0, true);
+    var r = new Stress.Read(now, 0, true);
     r.sample(midnight - 180, 76);
     r.sample(midnight, 68);
     r.sample(midnight + 180, 60);
