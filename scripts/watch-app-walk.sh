@@ -66,8 +66,9 @@ if [[ ${WATCH_APP_WALK:-} == eveningLoop ]]; then
   exit 0
 fi
 
-# Up and Down loop through the six pages and wrap; Back goes to the dashboard.
+# Up and Down loop through the pages and wrap; Back goes to the dashboard.
 show today "$down_x" "$down_y"
+show stress "$down_x" "$down_y"
 show 'sleep' "$down_x" "$down_y"
 show week "$down_x" "$down_y"
 show trends "$down_x" "$down_y"

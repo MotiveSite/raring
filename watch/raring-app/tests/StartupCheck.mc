@@ -50,7 +50,7 @@ module StartupCheck {
     function trace(stage) { System.println("STARTUP " + System.getTimer() + " " + stage); }
 
     function page(id) {
-        var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week",
+        var names = {:dashboard => "dashboard", :today => "today", :stress => "stress", :sleep => "sleep", :week => "week",
             :trends => "trends", :bigger => "bigger"};
         return names[id];
     }

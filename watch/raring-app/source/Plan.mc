@@ -371,7 +371,7 @@ module Plan {
             var kind = r.size() > 7 ? r[7] : r[2] == Act.STRENGTH ? Act.K_LIFT : Act.K_GENERIC;
             var unread = r[5] <= 0 && lift[i] == 0;
             var split = r.size() > 6 || open.size() == 1;
-            out.add({:name => KIND_NAMES[kind], :kind => kind,
+            out.add({:name => KIND_NAMES[kind], :kind => kind, :start => r[0],
                 :when => Clock.hhmm(Clock.secondOf(r[0], c[:tz])) + " · " + brief(r[1]),
                 :share => share[i], :pts => total == null || unread || !split ? null : share[i], :every => false});
         }

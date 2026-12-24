@@ -1,0 +1,306 @@
+import Toybox.Activity;
+import Toybox.ActivityMonitor;
+import Toybox.Lang;
+import Toybox.SensorHistory;
+import Toybox.Time;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+// Foreground only. Garmin's rolling value and its timestamped history are separate.
+module Stress {
+    const HOUR = 3600;
+    const DAY_START = 7 * HOUR;
+    const CADENCE_MIN = 150;
+    const CADENCE_MAX = 210;
+    const DIRECTION_WINDOW = 12 * 60;
+    const REFRESH = 60;
+    const PLOT_WIDTH = 162;
+
+    function value(v) {
+        if (!(v instanceof Number || v instanceof Float) || !(v >= 0 && v <= 100)) { return null; }
+        return v.toNumber();
+    }
+
+    function band(v) { return v <= 25 ? "Resting" : v <= 50 ? "Low" : v <= 75 ? "Medium" : "High"; }
+    function supportsHistory() { return (Toybox has :SensorHistory) && (SensorHistory has :getStressHistory); }
+    function supportsLive() { return ActivityMonitor.Info has :stressScore; }
+    function recording() {
+        var a = Activity.getActivityInfo();
+        return a != null && (a has :timerState) && a.timerState != null && a.timerState != Activity.TIMER_STATE_OFF;
+    }
+    function live() {
+        var info = ActivityMonitor.getInfo();
+        return (info has :stressScore) ? value(info.stressScore) : null;
+    }
+    function history(seconds) {
+        return supportsHistory() ? SensorHistory.getStressHistory({:period => new Time.Duration(seconds),
+            :order => SensorHistory.ORDER_NEWEST_FIRST}) : null;
+    }
+
+    function workouts(c, from, to) {
+        var out = [];
+        var dd = c[:dd];
+        var rows = dd == null ? null : dd["as"];
+        if (!(rows instanceof Array)) { return out; }
+        for (var i = 0; i < rows.size(); i++) {
+            var r = rows[i];
+            // Saved rows keep duration rounded to minutes, not an exact end time.
+            var end = r[0] + r[1] * 60;
+            if (r[0] < to && end > from) { out.add([r[0], end]); }
+        }
+        return out;
+    }
+}
+
+class StressPlot {
+    var from;
+    var until;
+    var low = new [Stress.PLOT_WIDTH + 1];
+    var high = new [Stress.PLOT_WIDTH + 1];
+    var connected = new [Stress.PLOT_WIDTH + 1];
+    var samples = 0;
+
+    function initialize(start, end) {
+        from = start < end ? start : end - 1;
+        until = end;
+    }
+
+    function x(at) { return (at - from) * Stress.PLOT_WIDTH / (until - from); }
+
+    private function mark(i, v) {
+        if (low[i] == null || v < low[i]) { low[i] = v; }
+        if (high[i] == null || v > high[i]) { high[i] = v; }
+    }
+
+    function point(at, v) {
+        if (v == null || at < from || at > until) { return; }
+        mark(x(at), v);
+        samples++;
+    }
+
+    // Only interpolate between adjacent readings at the supported cadence.
+    function interval(a, av, b, bv) {
+        if (b < from || a > until) { return; }
+        var first = x(a < from ? from : a);
+        var last = x(b > until ? until : b);
+        var width = last - first;
+        if (width == 0) { return; }
+        var va = a < from ? av + (bv - av) * (from - a) / (b - a) : av;
+        var vb = b > until ? av + (bv - av) * (until - a) / (b - a) : bv;
+        for (var i = first; i <= last; i++) {
+            mark(i, va + (vb - va) * (i - first) / width);
+            if (i > first) { connected[i] = true; }
+        }
+    }
+}
+
+class StressRead {
+    const LIMIT = 520;
+    const SLICE = 24;
+    var at;
+    var day;
+    var dayFrom;
+    var hour;
+    var movement;
+    var wide;
+    var covered = 0;
+    var elevated = 0;
+    var lastAt = null;
+    var lastValue = null;
+    var direction = null;
+    private var _rows = [];
+    private var _order = 0;
+    private var _ordered = true;
+    private var _iterator;
+    private var _inputDone = false;
+    private var _index = 0;
+    private var _seen = 0;
+    private var _recent = [];
+    private var _prior = [];
+    private var _recentCover = 0;
+    private var _priorCover = 0;
+    private var _trendAt = null;
+    private var _trendEnd = null;
+    private var _joined = false;
+    private var _from;
+
+    function initialize(now, tz, details) {
+        at = now;
+        wide = details;
+        day = Clock.day(now, tz);
+        var midnight = Clock.start(day, tz);
+        dayFrom = midnight + Stress.DAY_START;
+        hour = new StressPlot(now - Stress.HOUR, now);
+        _from = hour.from;
+        if (details) {
+            movement = new StressPlot(Stats.clamp(now - 2 * Stress.HOUR, midnight, now), now);
+            if (movement.from < _from) { _from = movement.from; }
+            if (dayFrom < _from && now > dayFrom) { _from = dayFrom; }
+        }
+    }
+
+    function period() { return at - _from + Stress.CADENCE_MAX; }
+    function attach(iterator) { _iterator = iterator; }
+
+    function sample(t, raw) {
+        if (!(t instanceof Number) || t < _from - Stress.CADENCE_MAX || t > at) { return; }
+        var v = Stress.value(raw);
+        var count = _rows.size();
+        if (count > 0) {
+            var prev = _rows[count - 1];
+            if (t == prev[0]) {
+                // An ambiguous duplicate is a break, not a second reading.
+                if (v != prev[1]) { prev[1] = null; }
+                return;
+            }
+            var order = t > prev[0] ? 1 : -1;
+            if (_order != 0 && order != _order) { _ordered = false; }
+            _order = order;
+        }
+        _rows.add([t, v]);
+    }
+
+    function endInput() { _iterator = null; _inputDone = true; }
+
+    function step() {
+        if (!_inputDone) {
+            for (var i = 0; i < SLICE; i++) {
+                var s = _iterator == null || _seen == LIMIT ? null : _iterator.next();
+                if (s == null) { endInput(); break; }
+                _seen++;
+                if (s.when != null) { sample(s.when.value(), s.data); }
+            }
+            return false;
+        }
+        var ending = _index + SLICE;
+        while (_index < _rows.size() && _index < ending) {
+            var r = _rows[_index];
+            var t = r[0]; var v = r[1];
+            if (v != null) {
+                hour.point(t, v);
+                if (wide) { movement.point(t, v); }
+                if (lastAt == null || t > lastAt) { lastAt = t; lastValue = v; }
+                if (_ordered && _index > 0 && _rows[_index - 1][1] != null) {
+                    var prev = _rows[_index - 1];
+                    if (prev[0] < t) { interval(prev[0], prev[1], t, v); }
+                    else { interval(t, v, prev[0], prev[1]); }
+                }
+            }
+            _index++;
+        }
+        if (_index < _rows.size()) { return false; }
+        if (_joined && _prior.size() >= 3 && _recent.size() >= 3 && _priorCover >= 540 && _recentCover >= 540 &&
+                lastAt != null && lastAt == _trendEnd && at - lastAt <= Stress.CADENCE_MAX) {
+            var change = Stats.median(_recent) - Stats.median(_prior);
+            direction = change >= 8 ? :rising : change <= -8 ? :easing : :steady;
+        }
+        _rows = null;
+        _recent = null;
+        _prior = null;
+        return true;
+    }
+
+    private function overlap(a, b, lo, hi) {
+        var start = a > lo ? a : lo;
+        var end = b < hi ? b : hi;
+        return end > start ? end - start : 0;
+    }
+
+    private function trendSample(t, v) {
+        if (t == _trendAt) { return; }
+        _trendAt = t;
+        if (_trendEnd == null || t > _trendEnd) { _trendEnd = t; }
+        if (t >= at - Stress.DIRECTION_WINDOW) { _recent.add(v); }
+        else if (t >= at - 2 * Stress.DIRECTION_WINDOW) { _prior.add(v); }
+    }
+
+    private function interval(a, av, b, bv) {
+        var span = b - a;
+        if (span < Stress.CADENCE_MIN || span > Stress.CADENCE_MAX) { return; }
+        hour.interval(a, av, b, bv);
+        if (wide) {
+            movement.interval(a, av, b, bv);
+            // An interval crossing 51 cannot be assigned to either side.
+            if ((av >= 51) == (bv >= 51)) {
+                var seconds = overlap(a, b, dayFrom, at);
+                covered += seconds;
+                if (av >= 51) { elevated += seconds; }
+            }
+        }
+        if (_order > 0) { trendSample(a, av); trendSample(b, bv); }
+        else { trendSample(b, bv); trendSample(a, av); }
+        var boundary = at - Stress.DIRECTION_WINDOW;
+        _priorCover += overlap(a, b, boundary - Stress.DIRECTION_WINDOW, boundary);
+        _recentCover += overlap(a, b, boundary, at);
+        if (a < boundary && b >= boundary) { _joined = true; }
+    }
+}
+
+// The visible page requests slices only after the first paint, and cancels on hide.
+class StressSession {
+    var result;
+    var current;
+    var currentAt;
+    var active = false;
+    var pending = true;
+    var recording = false;
+    private var _details;
+    private var _timer;
+    private var _read;
+
+    function start(details) {
+        if (active) { return; }
+        if (!Stress.supportsLive() && !Stress.supportsHistory()) { pending = false; return; }
+        active = true;
+        _details = details;
+        _timer = new Timer.Timer();
+        var now = Nav.now();
+        if (result != null && now >= result.at && now - result.at < Stress.REFRESH && (!details || result.wide)) {
+            pending = false;
+            schedule((Stress.REFRESH - (now - result.at)) * 1000);
+        } else {
+            pending = true;
+            schedule(50);
+        }
+    }
+
+    function stop() {
+        if (_timer != null) { _timer.stop(); }
+        _timer = null;
+        _read = null;
+        active = false;
+    }
+
+    private function schedule(ms) { _timer.start(method(:step), ms, false); }
+
+    function step() as Void {
+        if (!active) { return; }
+        try {
+            if (_read == null) {
+                var now = Nav.now();
+                recording = Stress.recording();
+                current = null;
+                try { current = recording ? null : Stress.live(); } catch (e instanceof Lang.Exception) {}
+                currentAt = now;
+                _read = new StressRead(now, Clock.offset(now), _details);
+                try { _read.attach(Stress.history(_read.period())); } catch (e instanceof Lang.Exception) {}
+                WatchUi.requestUpdate();
+            } else if (_read.step()) {
+                result = _read;
+                _read = null;
+                pending = false;
+                schedule(Stress.REFRESH * 1000);
+                WatchUi.requestUpdate();
+                return;
+            }
+        } catch (e instanceof Lang.Exception) {
+            _read = null;
+            result = null;
+            pending = false;
+            schedule(Stress.REFRESH * 1000);
+            WatchUi.requestUpdate();
+            return;
+        }
+        schedule(50);
+    }
+}

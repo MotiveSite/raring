@@ -597,21 +597,21 @@ function usualNights(hv, rh) {
 }
 
 (:test)
-function appPagesAreSixInOrder(logger as Test.Logger) as Boolean {
-    var want = [:dashboard, :today, :sleep, :week, :trends, :bigger];
-    Test.assert(Pages.LOOP.size() == 6);
+function appPagesAreInOrder(logger as Test.Logger) as Boolean {
+    var want = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger];
+    Test.assert(Pages.LOOP.size() == want.size());
     for (var i = 0; i < want.size(); i++) { Test.assert(Pages.LOOP[i] == want[i]); }
     return true;
 }
 
 (:test)
-function appDashboardButtonsLoopThroughAllSixPages(logger as Test.Logger) as Boolean {
+function appDashboardButtonsLoopThroughAllPages(logger as Test.Logger) as Boolean {
     fresh();
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:dashboard);
     var input = new PageDelegate(v);
-    var want = [:dashboard, :today, :sleep, :week, :trends, :bigger, :dashboard];
+    var want = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger, :dashboard];
     for (var i = 0; i < want.size(); i++) {
         Test.assert(v.id == want[i]);
         input.onNextPage();
@@ -640,7 +640,12 @@ function appSleepPageMovesAfterDashboardOnlyInTheHourBeforeBed(logger as Test.Lo
         input.onNextPage();
         Test.assert(v.id == cases[i][1]);
         input.onNextPage();
-        Test.assert(v.id == (cases[i][1] == :today ? :sleep : :today));
+        Test.assert(v.id == (cases[i][1] == :today ? :stress : :today));
+        if (v.id == :today) {
+            input.onNextPage();
+            Test.assert(v.id == :stress);
+            input.onPreviousPage();
+        }
         input.onPreviousPage();
         Test.assert(v.id == cases[i][1]);
     }
@@ -1654,7 +1659,7 @@ function appOpeningEveningRespondsToBothDirectionsAndCanBeReentered(logger as Te
 }
 
 (:test)
-function appEveningIsTheSeventhPageOnRepeatOpenAndAfterEachDismissal(logger as Test.Logger) as Boolean {
+function appEveningIsLastOnRepeatOpenAndAfterEachDismissal(logger as Test.Logger) as Boolean {
     fresh();
     try {
         var d = Clock.civil(2027, 1, 19);
@@ -1665,16 +1670,17 @@ function appEveningIsTheSeventhPageOnRepeatOpenAndAfterEachDismissal(logger as T
         Test.assert(root[0].id == :evening && Store.day(d)["eu"] == null);
         var dc = new PageDc();
         drawn(root[0], dc);
-        Test.assert(Store.day(d)["eu"] == 1 && dc.circles.size() == 7);
-        for (var i = 0; i < 7; i++) { Test.assert(dc.circles[i][2] == (i == 6 ? Draw.ink : Draw.track)); }
+        var count = Pages.LOOP.size() + 1;
+        Test.assert(Store.day(d)["eu"] == 1 && dc.circles.size() == count);
+        for (var i = 0; i < count; i++) { Test.assert(dc.circles[i][2] == (i == count - 1 ? Draw.ink : Draw.track)); }
 
         coldForeground();
         root = showInitialPage();
         var view = root[0];
         var input = root[1];
         Test.assert(view.id == :dashboard);
-        var down = [:today, :sleep, :week, :trends, :bigger, :evening, :dashboard];
-        var up = [:evening, :bigger, :trends, :week, :sleep, :today, :dashboard];
+        var down = [:today, :stress, :sleep, :week, :trends, :bigger, :evening, :dashboard];
+        var up = [:evening, :bigger, :trends, :week, :sleep, :stress, :today, :dashboard];
         for (var i = 0; i < 3; i++) {
             Test.assert(input.onPreviousPage() && view.id == :evening);
             if (i == 0) { Test.assert(input.onBack()); }
@@ -1716,7 +1722,7 @@ function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.
         var input = root[1];
         var dc = new PageDc();
         drawn(view, dc);
-        Test.assert(dc.circles.size() == 6 && Store.day(d)["eu"] == null);
+        Test.assert(dc.circles.size() == Pages.LOOP.size() && Store.day(d)["eu"] == null);
         Test.assert(input.onPreviousPage() && view.id == :bigger);
         Nav.clock = local(d, 18, 0);
         // Catch-up can replace the day; missing Exertion must not open a page.
@@ -1730,7 +1736,7 @@ function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.
         Nav.boot = null;
         dc = new PageDc();
         drawn(view, dc);
-        Test.assert(view.id == :dashboard && dc.circles.size() == 7 && Store.day(d)["eu"] == null);
+        Test.assert(view.id == :dashboard && dc.circles.size() == Pages.LOOP.size() + 1 && Store.day(d)["eu"] == null);
         Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_DOWN)) && view.id == :evening);
         Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_DOWN)) && view.id == :bigger);
         Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_UP)) && view.id == :evening);
@@ -1757,7 +1763,7 @@ function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.
         Nav.clock = local(d + 1, 0, 0);
         dc = new PageDc();
         drawn(view, dc);
-        Test.assert(view.id == :dashboard && dc.circles.size() == 6);
+        Test.assert(view.id == :dashboard && dc.circles.size() == Pages.LOOP.size());
     } finally {
         fresh();
     }
@@ -3728,7 +3734,7 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         Test.assert(dc.colours.hasKey("55 min left") && dc.colours.hasKey("Usual wake 6:45"));
         Test.assertEqual(12, dc.bars.size());
         for (var i = 0; i < 12; i++) { Test.assertEqual(i == 0 ? Draw.track : dc.colours["55 min left"], dc.bars[i][3]); }
-        Test.assertEqual(9, dc.circles.size()); // Two circles form the crescent; seven are page dots.
+        Test.assertEqual(2 + Pages.LOOP.size() + 1, dc.circles.size()); // Crescent, ordinary page dots and Evening.
         Test.assertEqual(Draw.ink, dc.circles[3][2]); // Sleep is second during the hour before bed.
         Test.assert(Store.day(d)["eu"] == null && Nav.boot != null);
         Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);

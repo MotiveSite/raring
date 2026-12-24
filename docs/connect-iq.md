@@ -17,6 +17,14 @@ Both packages use a 260 px layout scaled to the display. Raring and Raring Face 
 
 On devices that do not expose the day-specific upcoming sleep schedule or native Sleep Score complication, those inputs are unavailable. Raring still uses the other available readings.
 
+## Stress
+
+Go down from Today to Stress. The current Garmin reading is separate from the time-stamped one-hour chart; hatching means no supported reading. Details shows estimated medium/high time from 07:00, the amount of time covered, and recent saved workouts alongside Exertion. The estimate only counts intervals between adjacent readings 150–210 seconds apart that agree on which side of 51 they belong to. Neither the readings nor the estimate changes Exertion, Recovery or the aim. No extra account read is needed.
+
+Holding the face’s Stress row still opens Garmin Stress. Connect IQ permits four published complications; the staged app already uses slots 0–3 for Recovery, Exertion, Sleep and Coach. Reusing a slot would change the meaning of an existing app/face pairing, so there is no face shortcut to the Raring Stress page.
+
+Simulator fixtures can verify the chart and coverage rules, not the cadence or retention of native Stress history, the age of Garmin’s rolling reading, touch on the watch or battery cost. Check those on physical Solar and AMOLED watches before relying on direction or duration in a Store build.
+
 ## Run tests
 
 `just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.

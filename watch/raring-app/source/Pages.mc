@@ -8,8 +8,8 @@ import Toybox.WatchUi;
 // what each says, so the watch shows the words the tests read. The dashboard
 // is the first page and the app's home.
 module Pages {
-    const LOOP = [:dashboard, :today, :sleep, :week, :trends, :bigger];
-    const BED_LOOP = [:dashboard, :sleep, :today, :week, :trends, :bigger];
+    const LOOP = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger];
+    const BED_LOOP = [:dashboard, :sleep, :today, :stress, :week, :trends, :bigger];
 
     // Up and Down step through the same pages the dots show.
     function loop(c) {
@@ -678,6 +678,7 @@ class PageView extends WatchUi.View {
     private var _windEvening = null;
     var windTimer = null;
     private var _windAt = null;
+    var stressSession = null;
 
     function initialize(page) {
         View.initialize();
@@ -720,7 +721,22 @@ class PageView extends WatchUi.View {
         _asked = true;
     }
 
-    function onHide() { stopWindTimer(); }
+    function onHide() {
+        stopWindTimer();
+        stopStress();
+    }
+
+    private function stressDetails() { return id == :stressToday || id == :stressMovement; }
+
+    private function stopStress() {
+        if (stressSession != null) { stressSession.stop(); }
+    }
+
+    private function stress() {
+        if (stressSession == null) { stressSession = new StressSession(); }
+        stressSession.start(stressDetails());
+        return stressSession;
+    }
 
     private function stopWindTimer() {
         if (windTimer == null) { return; }
@@ -793,12 +809,20 @@ class PageView extends WatchUi.View {
         var loop = Pages.loop(c);
         if (inputBlocked(c, loop)) { return true; }
         var i = loop.indexOf(id);
-        if (i < 0) {
+        if (stressDetails()) {
+            if (reviewDue(c)) { return true; }
+            if (d > 0) { id = :stressMovement; }
+            else if (d < 0) { id = :stressToday; }
+        } else if (i < 0) {
             var n = _top + d;
             if (n < 0 || (d > 0 && _more <= 0)) { return true; }
             _top = n;
         } else {
             leaveWind();
+            if (id == :stress) {
+                stopStress();
+                stressSession = null;
+            }
             id = loop[(i + d + loop.size()) % loop.size()];
         }
         WatchUi.requestUpdate();
@@ -819,14 +843,16 @@ class PageView extends WatchUi.View {
 
     private function home() {
         leaveWind();
+        stopStress();
+        stressSession = null;
         id = :dashboard;
         WatchUi.requestUpdate();
         return true;
     }
 
     // Start on the dashboard opens the menu. Start on Today opens what made its
-    // Exertion. Start on Week edits the goals. On an update or that list Start
-    // is done with it.
+    // Exertion. Start on Stress opens its details, and on Week edits the goals.
+    // On an update or the Exertion list Start is done with it.
     function start() {
         var c = Nav.pageContext();
         var loop = Pages.loop(c);
@@ -839,7 +865,15 @@ class PageView extends WatchUi.View {
             Nav.open(v, new ReviewDelegate(v));
         } else if (id == :today) {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
-        } else if (loop.indexOf(id) < 0) {
+        } else if (id == :stress) {
+            var s = stress();
+            if (StressPages.hasDetails(s, c)) {
+                var v = new PageView(:stressToday);
+                v.pushed = true;
+                v.stressSession = s;
+                Nav.open(v, new PageDelegate(v));
+            }
+        } else if (!stressDetails() && loop.indexOf(id) < 0) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
         return true;
@@ -851,6 +885,7 @@ class PageView extends WatchUi.View {
     // Last night (or the Garmin account's page when they aren't there to
     // open); the goals open Week.
     function tap(x, y) {
+        if (id == :stress && (x < 81 || x > 179 || y < 222 || y > 250)) { return false; }
         if (id != :dashboard) { return start(); }
         var c = Nav.context();
         if (reviewDue(c)) { return true; }
@@ -887,7 +922,7 @@ class PageView extends WatchUi.View {
 
     function onUpdate(screen) {
         var c = Nav.pageContext();
-        if ((id == :evening || _windEvening != null) && reviewDue(c)) { return; }
+        if ((id == :evening || _windEvening != null || stressDetails()) && reviewDue(c)) { return; }
         var loop = Pages.loop(c);
         expireEvening(loop);
         if (id == :evening) { Pages.markUpdate(c, "eu"); }
@@ -895,17 +930,24 @@ class PageView extends WatchUi.View {
         var dc = Draw.begin(screen);
         if (wind != null) {
             WindDown.draw(dc, wind);
+        } else if (id == :stress) {
+            StressPages.now(dc, stress(), c);
+        } else if (id == :stressToday) {
+            StressPages.today(dc, stress(), c);
+        } else if (id == :stressMovement) {
+            StressPages.movement(dc, stress(), c);
         } else {
             _more = Pages.draw(dc, id, c, _top);
         }
         var at = loop.indexOf(id);
         if (at >= 0) { Draw.dots(dc, loop.size(), at); }
         if (id == :week || id == :dashboard) { Draw.startHint(dc); }
-        else if (_more > 0 || _top > 0) { Draw.scroll(dc, _top, _top + _more + 1); }
+        else if (id != :stress && !stressDetails() && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",
-                :morning => "morning", :evening => "evening", :made => "made"};
+                :morning => "morning", :evening => "evening", :made => "made", :stress => "stress",
+                :stressToday => "stress-today", :stressMovement => "stress-movement"};
             var pageName = wind == null ? names[id] : "winddown";
             System.println("Raring demo draw light=" + Draw.light + " page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
         }
