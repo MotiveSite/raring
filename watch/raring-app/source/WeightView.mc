@@ -6,18 +6,18 @@ import Toybox.Time;
 import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 
-module WeightScreens {
+module Weight {
     function open() {
-        var view = new WeightView();
-        Nav.open(view, new WeightDelegate(view));
+        var view = new Weight.Chart();
+        Nav.open(view, new Weight.ChartDelegate(view));
     }
 
     function dashboardLabel(action) { return action == :checkIn ? "Weight check-in" : "Check weight"; }
 
     function openCheck() {
-        if (WeightNudges.dashboard(Nav.now()) == null) { return false; }
-        var view = new WeightCheckInView();
-        Nav.open(view, new WeightCheckInDelegate(view));
+        if (Weight.dashboard(Nav.now()) == null) { return false; }
+        var view = new Weight.CheckIn();
+        Nav.open(view, new Weight.CheckInDelegate(view));
         return true;
     }
 
@@ -34,338 +34,338 @@ module WeightScreens {
             m.addItem(new WatchUi.MenuItem("Kilograms", unit == :kg ? "Selected" : null, :kg, null));
             m.addItem(new WatchUi.MenuItem("Pounds", unit == :lb ? "Selected" : null, :lb, null));
         } else if (page == :interval) {
-            var days = WeightNudges.interval();
+            var days = Weight.interval();
             m.addItem(new WatchUi.MenuItem("Off", days == 0 ? "Selected" : null, 0, null));
             m.addItem(new WatchUi.MenuItem("4 days", days == 4 ? "Selected" : null, 4, null));
             m.addItem(new WatchUi.MenuItem("7 days", days == 7 ? "Selected" : "Suggested", 7, null));
             m.addItem(new WatchUi.MenuItem("14 days", days == 14 ? "Selected" : null, 14, null));
         } else {
-            m.addItem(new WatchUi.MenuItem(view.metric == WeightTrend.WEIGHT ? "Body fat trend" : "Weight trend", null, :metric, null));
+            m.addItem(new WatchUi.MenuItem(view.metric == Weight.WEIGHT ? "Body fat trend" : "Weight trend", null, :metric, null));
             m.addItem(new WatchUi.MenuItem("Garmin scale entry", null, :reading, null));
             m.addItem(new WatchUi.MenuItem("Weight units", null, :units, null));
             m.addItem(new WatchUi.MenuItem("Weight reminders", null, :interval, null));
             m.addItem(new WatchUi.MenuItem("Check Garmin", null, :check, null));
             if (view.hasOlder()) { m.addItem(new WatchUi.MenuItem("Read older entries", null, :older, null)); }
         }
-        Nav.open(m, new WeightOptionsDelegate(view, page));
+        Nav.open(m, new Weight.OptionsDelegate(view, page));
         if (DEMO != null) { System.println("Raring demo weight options " + (page == :interval ? "interval" : page == :units ? "units" : "options")); }
     }
-}
 
-class WeightOptionsDelegate extends WatchUi.Menu2InputDelegate {
-    private var _view;
-    private var _page;
+    class OptionsDelegate extends WatchUi.Menu2InputDelegate {
+        private var _view;
+        private var _page;
 
-    function initialize(view, page) { Menu2InputDelegate.initialize(); _view = view; _page = page; }
+        function initialize(view, page) { Menu2InputDelegate.initialize(); _view = view; _page = page; }
 
-    function onSelect(item) as Void {
-        var id = item.getId();
-        if (_page == :interval) {
-            WeightNudges.settings(id);
-            Menu.refresh();
-        } else if (_page == :units) {
-            if (id == :device) { Store.drop("weightUnits"); }
-            else { Store.put("weightUnits", id); }
-        } else if (id == :interval || id == :units) {
-            WeightScreens.options(_view, id);
-            return;
-        } else if (id == :metric) {
-            _view.selectMetric();
-        } else if (id == :reading) {
-            _view.screen = :reading;
-        } else if (id == :check || id == :older) {
-            _view.check(id);
-        }
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
-    }
-
-    function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
-}
-
-class WeightView extends WatchUi.View {
-    const SPANS = [14, 30, 90];
-    var metric = WeightTrend.WEIGHT;
-    var screen = :trend;
-    private var _now;
-    private var _today;
-    private var _saved;
-    private var _points;
-    private var _revision;
-    private var _stopped;
-    private var _pounds;
-    private var _older;
-    private var _range = 1;
-    private var _live = false;
-    private var _loading = false;
-    private var _requested = null;
-    private var _openedAt = null;
-
-    function initialize() {
-        View.initialize();
-        if (DEMO != null) { _openedAt = System.getTimer(); }
-    }
-
-    function reload() {
-        _now = Nav.now();
-        _today = PersonalReads.today(_now);
-        _revision = WeightHistory.revision();
-        _stopped = _revision != null && Store.get(PersonalReads.STOPPED) == _revision;
-        _saved = WeightHistory.load(_revision);
-        _points = WeightTrend.series(_saved, _today, metric);
-        _older = WeightHistory.next(_saved, _today, SPANS[_range]) != null;
-        _pounds = WeightTrend.pounds();
-    }
-
-    function onShow() as Void {
-        _live = true;
-        reload();
-        if (_requested == null) { return; }
-        var range = _requested == :check ? WeightReads.tail(_today) : WeightHistory.next(_saved, _today, SPANS[_range]);
-        _requested = null;
-        if (_loading || range == null) { return; }
-        _loading = true;
-        if (!WeightReads.start(_now, range, method(:done))) { _loading = false; }
-    }
-
-    function onHide() as Void { _live = false; }
-
-    function done(code) as Void {
-        _loading = false;
-        if (_live) { reload(); WatchUi.requestUpdate(); }
-    }
-
-    function check(action) {
-        screen = :trend;
-        _requested = action;
-    }
-
-    function hasOlder() { return _older && WeightHistory.row(_saved, _today) != null; }
-
-    function selectMetric() {
-        metric = metric == WeightTrend.WEIGHT ? WeightTrend.FAT : WeightTrend.WEIGHT;
-        screen = :trend;
-        reload();
-    }
-
-    function range(at) {
-        _range = at;
-        _older = WeightHistory.next(_saved, _today, SPANS[_range]) != null;
-        WatchUi.requestUpdate();
-        return true;
-    }
-
-    function move(delta) {
-        if (screen == :trend) { return range((_range + delta + SPANS.size()) % SPANS.size()); }
-        return false;
-    }
-
-    function options() {
-        WeightScreens.options(self, :options);
-        return true;
-    }
-
-    function start() {
-        if (screen == :changes || screen == :reading) { return options(); }
-        screen = :changes;
-        WatchUi.requestUpdate();
-        return true;
-    }
-
-    function back() {
-        if (screen == :changes || screen == :reading) {
-            screen = :trend;
-            WatchUi.requestUpdate();
-        } else {
+        function onSelect(item) as Void {
+            var id = item.getId();
+            if (_page == :interval) {
+                Weight.settings(id);
+                Menu.refresh();
+            } else if (_page == :units) {
+                if (id == :device) { Store.drop("weightUnits"); }
+                else { Store.put("weightUnits", id); }
+            } else if (id == :interval || id == :units) {
+                Weight.options(_view, id);
+                return;
+            } else if (id == :metric) {
+                _view.selectMetric();
+            } else if (id == :reading) {
+                _view.screen = :reading;
+            } else if (id == :check || id == :older) {
+                _view.check(id);
+            }
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
-        return true;
+
+        function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
     }
 
-    function tap(x, y) {
-        if (screen == :changes || screen == :reading) { return y >= 186 && y <= 244 && options(); }
-        if (y >= 211 && y <= 247 && x >= 53 && x < 207) { return range(x < 105 ? 0 : x < 155 ? 1 : 2); }
-        return y >= 48 && y <= 123 && start();
-    }
+    class Chart extends WatchUi.View {
+        const SPANS = [14, 30, 90];
+        var metric = Weight.WEIGHT;
+        var screen = :trend;
+        private var _now;
+        private var _today;
+        private var _saved;
+        private var _points;
+        private var _revision;
+        private var _stopped;
+        private var _pounds;
+        private var _older;
+        private var _range = 1;
+        private var _live = false;
+        private var _loading = false;
+        private var _requested = null;
+        private var _openedAt = null;
 
-    function onUpdate(screenDc) as Void {
-        var dc = Draw.begin(screenDc);
-        if (screen == :changes) { changes(dc); }
-        else if (screen == :reading) { reading(dc); }
-        else { trend(dc); }
-        if (DEMO != null) {
-            if (_openedAt != null) {
-                System.println("Raring demo weight first draw ms=" + (System.getTimer() - _openedAt));
-                _openedAt = null;
+        function initialize() {
+            View.initialize();
+            if (DEMO != null) { _openedAt = System.getTimer(); }
+        }
+
+        function reload() {
+            _now = Nav.now();
+            _today = PersonalReads.today(_now);
+            _revision = Weight.revision();
+            _stopped = _revision != null && Store.get(PersonalReads.STOPPED) == _revision;
+            _saved = Weight.load(_revision);
+            _points = Weight.series(_saved, _today, metric);
+            _older = Weight.next(_saved, _today, SPANS[_range]) != null;
+            _pounds = Weight.pounds();
+        }
+
+        function onShow() as Void {
+            _live = true;
+            reload();
+            if (_requested == null) { return; }
+            var range = _requested == :check ? Weight.tail(_today) : Weight.next(_saved, _today, SPANS[_range]);
+            _requested = null;
+            if (_loading || range == null) { return; }
+            _loading = true;
+            if (!Weight.start(_now, range, method(:done))) { _loading = false; }
+        }
+
+        function onHide() as Void { _live = false; }
+
+        function done(code) as Void {
+            _loading = false;
+            if (_live) { reload(); WatchUi.requestUpdate(); }
+        }
+
+        function check(action) {
+            screen = :trend;
+            _requested = action;
+        }
+
+        function hasOlder() { return _older && Weight.row(_saved, _today) != null; }
+
+        function selectMetric() {
+            metric = metric == Weight.WEIGHT ? Weight.FAT : Weight.WEIGHT;
+            screen = :trend;
+            reload();
+        }
+
+        function range(at) {
+            _range = at;
+            _older = Weight.next(_saved, _today, SPANS[_range]) != null;
+            WatchUi.requestUpdate();
+            return true;
+        }
+
+        function move(delta) {
+            if (screen == :trend) { return range((_range + delta + SPANS.size()) % SPANS.size()); }
+            return false;
+        }
+
+        function options() {
+            Weight.options(self, :options);
+            return true;
+        }
+
+        function start() {
+            if (screen == :changes || screen == :reading) { return options(); }
+            screen = :changes;
+            WatchUi.requestUpdate();
+            return true;
+        }
+
+        function back() {
+            if (screen == :changes || screen == :reading) {
+                screen = :trend;
+                WatchUi.requestUpdate();
+            } else {
+                WatchUi.popView(WatchUi.SLIDE_RIGHT);
             }
-            var stats = System.getSystemStats();
-            var name = screen == :changes ? "changes" : screen == :reading ? "reading" : "trend";
-            System.println("Raring demo draw weight " + name + " metric=" + metric + " span=" + SPANS[_range] + " memory=" + stats.usedMemory);
+            return true;
         }
-    }
 
-    function unit(change) { return WeightTrend.units(metric, _pounds, change); }
-    function value(n, signed) { return WeightTrend.fmt(n, metric, _pounds, signed); }
-    function fresh() { return _revision != null && !_stopped && WeightHistory.fresh(_saved, Nav.now()); }
-
-    function staleText() {
-        if (_loading) { return "Checking Garmin"; }
-        if (_revision == null) { return "Connect Garmin"; }
-        if (_stopped) { return "Garmin sync stopped"; }
-        return "Waiting for Garmin";
-    }
-
-    function historyText() { return _loading ? "Reading older weights" : "Older weights not loaded"; }
-
-    function trend(dc) {
-        Draw.crumb(dc, metric == WeightTrend.WEIGHT ? "Weight trend" : "Body fat trend");
-        if (_points.size() == 0) {
-            var verified = fresh();
-            var empty = metric == WeightTrend.WEIGHT ? (_older ? "No recent weight" : "No Garmin weight yet") :
-                _older ? "No recent body fat" : "No body fat readings";
-            Draw.centre(dc, 127, verified ? empty : staleText(), 24, Draw.ink);
-            Draw.centre(dc, 159, verified && _older ? historyText() : "Read from Garmin Connect", 17, Draw.grey);
-        } else {
-            var p = _points[_points.size() - 1];
-            Draw.runs(dc, 94, [[p[2] == null ? "--" : value(p[2], false), 49, Draw.ink], 5, [unit(false), 20, Draw.grey]], 130);
-            Draw.centre(dc, 116, "Scale " + value(p[1], false) + " " + unit(false) + " · " + WeightScreens.date(p[0]), 16, Draw.grey);
-            graph(dc);
-            var status = !fresh() ? staleText() :
-                _older ? historyText() :
-                p[2] == null ? "Not enough readings" : _today - p[0] > 3 ? "Last trend · " + WeightScreens.date(p[0]) :
-                !p[3] ? "Limited data" : null;
-            if (status == null) { legend(dc); }
-            else { Draw.centre(dc, 209, status, 16, Draw.grey); }
+        function tap(x, y) {
+            if (screen == :changes || screen == :reading) { return y >= 186 && y <= 244 && options(); }
+            if (y >= 211 && y <= 247 && x >= 53 && x < 207) { return range(x < 105 ? 0 : x < 155 ? 1 : 2); }
+            return y >= 48 && y <= 123 && start();
         }
-        for (var i = 0; i < SPANS.size(); i++) {
-            var x = 78 + i * 52;
-            if (i == _range) {
-                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x - 23, 216, 46, 24, 12);
+
+        function onUpdate(screenDc) as Void {
+            var dc = Draw.begin(screenDc);
+            if (screen == :changes) { changes(dc); }
+            else if (screen == :reading) { reading(dc); }
+            else { trend(dc); }
+            if (DEMO != null) {
+                if (_openedAt != null) {
+                    System.println("Raring demo weight first draw ms=" + (System.getTimer() - _openedAt));
+                    _openedAt = null;
+                }
+                var stats = System.getSystemStats();
+                var name = screen == :changes ? "changes" : screen == :reading ? "reading" : "trend";
+                System.println("Raring demo draw weight " + name + " metric=" + metric + " span=" + SPANS[_range] + " memory=" + stats.usedMemory);
             }
-            Draw.text(dc, x, 233, SPANS[i] + "d", 16, i == _range ? Draw.paper : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        Draw.startHint(dc);
-    }
 
-    function legend(dc) {
-        dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
-        dc.drawCircle(67, 202, 3);
-        Draw.text(dc, 78, 208, "Scale", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(2);
-        dc.drawLine(137, 202, 152, 202);
-        dc.setPenWidth(1);
-        Draw.text(dc, 160, 208, "Trend", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-    }
+        function unit(change) { return Weight.units(metric, _pounds, change); }
+        function value(n, signed) { return Weight.fmt(n, metric, _pounds, signed); }
+        function fresh() { return _revision != null && !_stopped && Weight.fresh(_saved, Nav.now()); }
 
-    function graph(dc) {
-        var span = SPANS[_range];
-        var first = _today - span;
-        var bottom = 173;
-        var top = 126;
-        var left = 58;
-        var right = 219;
-        var lo = null;
-        var hi = null;
-        var i = 0;
-        while (i < _points.size() && _points[i][0] < first) { i++; }
-        var start = i;
-        for (; i < _points.size(); i++) {
-            var p = _points[i];
-            var l = p[2] != null && p[2] < p[1] ? p[2] : p[1];
-            var h = p[2] != null && p[2] > p[1] ? p[2] : p[1];
-            if (lo == null || l < lo) { lo = l; }
-            if (hi == null || h > hi) { hi = h; }
+        function staleText() {
+            if (_loading) { return "Checking Garmin"; }
+            if (_revision == null) { return "Connect Garmin"; }
+            if (_stopped) { return "Garmin sync stopped"; }
+            return "Waiting for Garmin";
         }
-        if (lo != null) {
-            var step = metric == WeightTrend.FAT ? 10.0 : _pounds ? 453.59237 : 1000.0;
-            lo = Math.floor(lo / step) * step;
-            hi = Math.ceil(hi / step) * step;
-            if (hi - lo < 2 * step) { lo -= step; hi += step; }
-            if (lo < 0) { lo = 0; }
-            dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(left, top, right, top);
-            dc.drawLine(left, bottom, right, bottom);
-            Draw.text(dc, left - 6, top + 5, Math.round(WeightTrend.display(hi, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-            Draw.text(dc, left - 6, bottom + 5, Math.round(WeightTrend.display(lo, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-            var prevDay = null;
-            var prevX = 0.0;
-            var prevY = 0.0;
-            var ratio = (right - left) / span.toFloat();
-            var vertical = (bottom - top) / (hi - lo);
-            for (i = start; i < _points.size(); i++) {
-                var p = _points[i];
-                var x = left + (p[0] - first) * ratio;
-                dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
-                dc.drawCircle(x, bottom - (p[1] - lo) * vertical, 3);
+
+        function historyText() { return _loading ? "Reading older weights" : "Older weights not loaded"; }
+
+        function trend(dc) {
+            Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight trend" : "Body fat trend");
+            if (_points.size() == 0) {
+                var verified = fresh();
+                var empty = metric == Weight.WEIGHT ? (_older ? "No recent weight" : "No Garmin weight yet") :
+                    _older ? "No recent body fat" : "No body fat readings";
+                Draw.centre(dc, 127, verified ? empty : staleText(), 24, Draw.ink);
+                Draw.centre(dc, 159, verified && _older ? historyText() : "Read from Garmin Connect", 17, Draw.grey);
+            } else {
+                var p = _points[_points.size() - 1];
+                Draw.runs(dc, 94, [[p[2] == null ? "--" : value(p[2], false), 49, Draw.ink], 5, [unit(false), 20, Draw.grey]], 130);
+                Draw.centre(dc, 116, "Scale " + value(p[1], false) + " " + unit(false) + " · " + Weight.date(p[0]), 16, Draw.grey);
+                graph(dc);
+                var status = !fresh() ? staleText() :
+                    _older ? historyText() :
+                    p[2] == null ? "Not enough readings" : _today - p[0] > 3 ? "Last trend · " + Weight.date(p[0]) :
+                    !p[3] ? "Limited data" : null;
+                if (status == null) { legend(dc); }
+                else { Draw.centre(dc, 209, status, 16, Draw.grey); }
             }
+            for (var i = 0; i < SPANS.size(); i++) {
+                var x = 78 + i * 52;
+                if (i == _range) {
+                    dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+                    dc.fillRoundedRectangle(x - 23, 216, 46, 24, 12);
+                }
+                Draw.text(dc, x, 233, SPANS[i] + "d", 16, i == _range ? Draw.paper : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+            }
+            Draw.startHint(dc);
+        }
+
+        function legend(dc) {
+            dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+            dc.drawCircle(67, 202, 3);
+            Draw.text(dc, 78, 208, "Scale", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(2);
-            for (i = start; i < _points.size(); i++) {
-                var p = _points[i];
-                if (p[2] == null) { prevDay = null; continue; }
-                var x = left + (p[0] - first) * ratio;
-                var y = bottom - (p[2] - lo) * vertical;
-                if (prevDay != null && p[0] - prevDay <= 7) { dc.drawLine(prevX, prevY, x, y); }
-                else { dc.fillCircle(x, y, 1.5); }
-                prevDay = p[0];
-                prevX = x;
-                prevY = y;
-            }
+            dc.drawLine(137, 202, 152, 202);
             dc.setPenWidth(1);
+            Draw.text(dc, 160, 208, "Trend", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         }
-        Draw.text(dc, left, 191, WeightScreens.date(first), 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, right, 191, WeightScreens.date(_today), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-    }
 
-    function changes(dc) {
-        Draw.crumb(dc, metric == WeightTrend.WEIGHT ? "Weight change" : "Body fat change");
-        var verified = fresh();
-        var last = _points.size() == 0 ? null : _points[_points.size() - 1][0];
-        var weekly = verified ? WeightTrend.change(_saved, _points, _today, 7) : null;
-        var monthly = verified ? WeightTrend.change(_saved, _points, _today, 30) : null;
-        Draw.centre(dc, 75, !verified ? staleText() : last == null ? "No Garmin reading yet" : "Trend through " + WeightScreens.date(last), 16, Draw.grey);
-        Draw.pair(dc, 39, 116, "Per week", weekly == null ? "--" : value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + "/wk", 21, Draw.ink);
-        Draw.pair(dc, 39, 151, "In " + (monthly == null ? 30 : monthly[1]) + " days", monthly == null ? "--" : value(monthly[0], true) + " " + unit(true), 21, Draw.ink);
-        var checked = _saved["checked"];
-        var detail = !verified ? (checked == null ? null : "Checked " + WeightScreens.date(PersonalReads.today(checked))) :
-            last != null && _today - last > 3 ? "No recent readings" :
-            weekly == null || monthly == null ? (WeightHistory.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded") :
-            weekly[1] > 7 ? "Weekly rate from " + weekly[1] + " days" : "Based on the trend";
-        Draw.centre(dc, 180, detail, 16, Draw.grey);
-        Draw.pill(dc, 194, 120, "Options");
-        Draw.startHint(dc);
-    }
-
-    function reading(dc) {
-        Draw.crumb(dc, "Garmin scale entry");
-        var d = WeightHistory.latest(_saved, _today);
-        if (d == null) { Draw.centre(dc, 127, "No Garmin reading yet", 22, Draw.ink); }
-        else {
-            var row = WeightHistory.row(_saved, d);
-            Draw.centre(dc, 74, WeightScreens.date(d), 18, Draw.grey);
-            Draw.runs(dc, 127, [[WeightTrend.fmt(row[0], WeightTrend.WEIGHT, _pounds, false), 45, Draw.ink], 5,
-                [WeightTrend.units(WeightTrend.WEIGHT, _pounds, false), 20, Draw.grey]], 130);
-            Draw.pair(dc, 46, 169, "Body fat", row[1] == null ? "--" : WeightTrend.fmt(row[1], WeightTrend.FAT, false, false) + "%", 21, Draw.ink);
+        function graph(dc) {
+            var span = SPANS[_range];
+            var first = _today - span;
+            var bottom = 173;
+            var top = 126;
+            var left = 58;
+            var right = 219;
+            var lo = null;
+            var hi = null;
+            var i = 0;
+            while (i < _points.size() && _points[i][0] < first) { i++; }
+            var start = i;
+            for (; i < _points.size(); i++) {
+                var p = _points[i];
+                var l = p[2] != null && p[2] < p[1] ? p[2] : p[1];
+                var h = p[2] != null && p[2] > p[1] ? p[2] : p[1];
+                if (lo == null || l < lo) { lo = l; }
+                if (hi == null || h > hi) { hi = h; }
+            }
+            if (lo != null) {
+                var step = metric == Weight.FAT ? 10.0 : _pounds ? 453.59237 : 1000.0;
+                lo = Math.floor(lo / step) * step;
+                hi = Math.ceil(hi / step) * step;
+                if (hi - lo < 2 * step) { lo -= step; hi += step; }
+                if (lo < 0) { lo = 0; }
+                dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+                dc.drawLine(left, top, right, top);
+                dc.drawLine(left, bottom, right, bottom);
+                Draw.text(dc, left - 6, top + 5, Math.round(Weight.display(hi, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+                Draw.text(dc, left - 6, bottom + 5, Math.round(Weight.display(lo, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+                var prevDay = null;
+                var prevX = 0.0;
+                var prevY = 0.0;
+                var ratio = (right - left) / span.toFloat();
+                var vertical = (bottom - top) / (hi - lo);
+                for (i = start; i < _points.size(); i++) {
+                    var p = _points[i];
+                    var x = left + (p[0] - first) * ratio;
+                    dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+                    dc.drawCircle(x, bottom - (p[1] - lo) * vertical, 3);
+                }
+                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(2);
+                for (i = start; i < _points.size(); i++) {
+                    var p = _points[i];
+                    if (p[2] == null) { prevDay = null; continue; }
+                    var x = left + (p[0] - first) * ratio;
+                    var y = bottom - (p[2] - lo) * vertical;
+                    if (prevDay != null && p[0] - prevDay <= 7) { dc.drawLine(prevX, prevY, x, y); }
+                    else { dc.fillCircle(x, y, 1.5); }
+                    prevDay = p[0];
+                    prevX = x;
+                    prevY = y;
+                }
+                dc.setPenWidth(1);
+            }
+            Draw.text(dc, left, 191, Weight.date(first), 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, right, 191, Weight.date(_today), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
         }
-        Draw.pill(dc, 194, 120, "Options");
-        Draw.startHint(dc);
+
+        function changes(dc) {
+            Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight change" : "Body fat change");
+            var verified = fresh();
+            var last = _points.size() == 0 ? null : _points[_points.size() - 1][0];
+            var weekly = verified ? Weight.change(_saved, _points, _today, 7) : null;
+            var monthly = verified ? Weight.change(_saved, _points, _today, 30) : null;
+            Draw.centre(dc, 75, !verified ? staleText() : last == null ? "No Garmin reading yet" : "Trend through " + Weight.date(last), 16, Draw.grey);
+            Draw.pair(dc, 39, 116, "Per week", weekly == null ? "--" : value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + "/wk", 21, Draw.ink);
+            Draw.pair(dc, 39, 151, "In " + (monthly == null ? 30 : monthly[1]) + " days", monthly == null ? "--" : value(monthly[0], true) + " " + unit(true), 21, Draw.ink);
+            var checked = _saved["checked"];
+            var detail = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
+                last != null && _today - last > 3 ? "No recent readings" :
+                weekly == null || monthly == null ? (Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded") :
+                weekly[1] > 7 ? "Weekly rate from " + weekly[1] + " days" : "Based on the trend";
+            Draw.centre(dc, 180, detail, 16, Draw.grey);
+            Draw.pill(dc, 194, 120, "Options");
+            Draw.startHint(dc);
+        }
+
+        function reading(dc) {
+            Draw.crumb(dc, "Garmin scale entry");
+            var d = Weight.latest(_saved, _today);
+            if (d == null) { Draw.centre(dc, 127, "No Garmin reading yet", 22, Draw.ink); }
+            else {
+                var row = Weight.row(_saved, d);
+                Draw.centre(dc, 74, Weight.date(d), 18, Draw.grey);
+                Draw.runs(dc, 127, [[Weight.fmt(row[0], Weight.WEIGHT, _pounds, false), 45, Draw.ink], 5,
+                    [Weight.units(Weight.WEIGHT, _pounds, false), 20, Draw.grey]], 130);
+                Draw.pair(dc, 46, 169, "Body fat", row[1] == null ? "--" : Weight.fmt(row[1], Weight.FAT, false, false) + "%", 21, Draw.ink);
+            }
+            Draw.pill(dc, 194, 120, "Options");
+            Draw.startHint(dc);
+        }
+
     }
 
-}
+    class ChartDelegate extends WatchUi.BehaviorDelegate {
+        private var _view;
 
-class WeightDelegate extends WatchUi.BehaviorDelegate {
-    private var _view;
-
-    function initialize(view) { BehaviorDelegate.initialize(); _view = view; }
-    function onNextPage() { return _view.move(1); }
-    function onPreviousPage() { return _view.move(-1); }
-    function onBack() { return _view.back(); }
-    function onMenu() { return _view.options(); }
-    function onSelect() { return false; }
-    function onKey(evt) { return evt.getKey() == WatchUi.KEY_ENTER && _view.start(); }
-    function onTap(evt) {
-        var c = evt.getCoordinates();
-        return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
+        function initialize(view) { BehaviorDelegate.initialize(); _view = view; }
+        function onNextPage() { return _view.move(1); }
+        function onPreviousPage() { return _view.move(-1); }
+        function onBack() { return _view.back(); }
+        function onMenu() { return _view.options(); }
+        function onSelect() { return false; }
+        function onKey(evt) { return evt.getKey() == WatchUi.KEY_ENTER && _view.start(); }
+        function onTap(evt) {
+            var c = evt.getCoordinates();
+            return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
+        }
     }
 }

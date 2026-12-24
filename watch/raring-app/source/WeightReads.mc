@@ -1,7 +1,7 @@
 import Toybox.Communications;
 import Toybox.Lang;
 
-module WeightReads {
+module Weight {
     const PATH = "/weight-service/weight/range/";
     var sent = null;
     var hold = null;
@@ -76,80 +76,80 @@ module WeightReads {
         if (DEMO != null || priority(now)) { return false; }
         var record = PersonalReads.ready(now, false);
         if (record == null) { return false; }
-        if (range[1] == PersonalReads.today(now)) { WeightHistory.failed(record["revision"]); }
-        var job = new PersonalWeight(now, record, range, done);
+        if (range[1] == PersonalReads.today(now)) { Weight.failed(record["revision"]); }
+        var job = new Weight.ReadJob(now, record, range, done);
         PersonalForegroundReads.watchExpiry(job);
         job.start(record["key"]);
         return true;
     }
 
     // Include the day just outside the longest reminder's 14-day window.
-    function tail(today) { return [today - WeightHistory.CHUNK, today]; }
-}
+    function tail(today) { return [today - Weight.CHUNK, today]; }
 
-class PersonalWeight extends PersonalReadJob {
-    private var _today;
-    private var _range;
-    private var _rows;
-    private var _width;
-    private var _lastDay;
-    private var _queries = 0;
+    class ReadJob extends PersonalReadJob {
+        private var _today;
+        private var _range;
+        private var _rows;
+        private var _width;
+        private var _lastDay;
+        private var _queries = 0;
 
-    function initialize(now, record, range, done) {
-        PersonalReadJob.initialize(now, record, done, true);
-        _today = PersonalReads.today(now);
-        _range = range;
-        _rows = [];
-        _width = range[1] - range[0] + 1;
-    }
-
-    function allowed() {
-        var now = Connect.stamp();
-        if (WeightReads.priority(now)) { return false; }
-        WeightReads.sent = now;
-        WeightReads.hold = _hold;
-        return true;
-    }
-
-    function next() {
-        var first = _range[0] + _rows.size();
-        _lastDay = first + _width - 1;
-        if (_lastDay > _range[1]) { _lastDay = _range[1]; }
-        _queries++;
-        get(:weight, WeightReads.PATH + Clock.iso(first) + "/" + Clock.iso(_lastDay) + "?includeAll=false");
-    }
-
-    function received(kind, code, body) {
-        var first = _range[0] + _rows.size();
-        if (code == Communications.NETWORK_RESPONSE_TOO_LARGE || code == Communications.NETWORK_RESPONSE_OUT_OF_MEMORY) {
-            var size = _lastDay - first + 1;
-            if (size > 1 && _queries < 6) { _width = size / 2; next(); return; }
-        }
-        if (code != 200) { ended(code); return; }
-        var rows = WeightHistory.decode(body, first, _lastDay);
-        if (rows == null) { ended(PersonalReads.INVALID); return; }
-        for (var i = 0; i < rows.size(); i++) { _rows.add(rows[i]); }
-        if (_lastDay < _range[1]) {
-            if (_queries < 6) { next(); }
-            else { ended(Communications.NETWORK_RESPONSE_TOO_LARGE); }
-            return;
+        function initialize(now, record, range, done) {
+            PersonalReadJob.initialize(now, record, done, true);
+            _today = PersonalReads.today(now);
+            _range = range;
+            _rows = [];
+            _width = range[1] - range[0] + 1;
         }
 
-        var now = Connect.stamp();
-        var saved = WeightHistory.save(_revision, _today, _range[0], _rows, now);
-        if (_range[1] == _today) { WeightNudges.observe(saved, now); }
-        ended(200);
-    }
+        function allowed() {
+            var now = Connect.stamp();
+            if (Weight.priority(now)) { return false; }
+            Weight.sent = now;
+            Weight.hold = _hold;
+            return true;
+        }
 
-    function ended(code) {
-        PersonalForegroundReads.unwatchExpiry(self);
-        var done = finish();
-        if (done != null) { done.invoke(code); WeightReads.resumePriority(); }
-    }
+        function next() {
+            var first = _range[0] + _rows.size();
+            _lastDay = first + _width - 1;
+            if (_lastDay > _range[1]) { _lastDay = _range[1]; }
+            _queries++;
+            get(:weight, Weight.PATH + Clock.iso(first) + "/" + Clock.iso(_lastDay) + "?includeAll=false");
+        }
 
-    function abandoned(done) {
-        PersonalForegroundReads.unwatchExpiry(self);
-        done.invoke(null);
-        WeightReads.resumePriority();
+        function received(kind, code, body) {
+            var first = _range[0] + _rows.size();
+            if (code == Communications.NETWORK_RESPONSE_TOO_LARGE || code == Communications.NETWORK_RESPONSE_OUT_OF_MEMORY) {
+                var size = _lastDay - first + 1;
+                if (size > 1 && _queries < 6) { _width = size / 2; next(); return; }
+            }
+            if (code != 200) { ended(code); return; }
+            var rows = Weight.decode(body, first, _lastDay);
+            if (rows == null) { ended(PersonalReads.INVALID); return; }
+            for (var i = 0; i < rows.size(); i++) { _rows.add(rows[i]); }
+            if (_lastDay < _range[1]) {
+                if (_queries < 6) { next(); }
+                else { ended(Communications.NETWORK_RESPONSE_TOO_LARGE); }
+                return;
+            }
+
+            var now = Connect.stamp();
+            var saved = Weight.save(_revision, _today, _range[0], _rows, now);
+            if (_range[1] == _today) { Weight.observe(saved, now); }
+            ended(200);
+        }
+
+        function ended(code) {
+            PersonalForegroundReads.unwatchExpiry(self);
+            var done = finish();
+            if (done != null) { done.invoke(code); Weight.resumePriority(); }
+        }
+
+        function abandoned(done) {
+            PersonalForegroundReads.unwatchExpiry(self);
+            done.invoke(null);
+            Weight.resumePriority();
+        }
     }
 }

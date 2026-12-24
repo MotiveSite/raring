@@ -32,7 +32,7 @@ module Menu {
     function build(now) {
         var m = new RaringMenu();
         m.addItem(new WatchUi.MenuItem("Sync now", line(now), :sync, null));
-        if (WeightNudges.dashboard(now) != null) {
+        if (Weight.dashboard(now) != null) {
             m.addItem(new WatchUi.MenuItem("Check weight", null, :weightCheck, null));
         }
         m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
@@ -98,11 +98,11 @@ module Menu {
         if (connection == :stopped) { return :wait; }
         if (_sync != null && _sync.hold == null) { return :syncing; }
         if (!Connect.admit(now)) {
-            if (!WeightReads.blocksSync(now)) { return :wait; }
+            if (!Weight.blocksSync(now)) { return :wait; }
             _sync = new MenuSync(null, done);
-            _sync.revision = WeightHistory.revision();
+            _sync.revision = Weight.revision();
             syncing = true;
-            PersonalForegroundReads.wakePriority(WeightReads.gateAt(now));
+            PersonalForegroundReads.wakePriority(Weight.gateAt(now));
             return :syncing;
         }
         _sync = new MenuSync(now, done);
@@ -112,13 +112,13 @@ module Menu {
 
     function resumeQueued() as Void {
         if (_sync == null || _sync.hold != null) { return; }
-        if (_sync.revision != WeightHistory.revision() || PersonalAppHost.connection() != :connected) {
+        if (_sync.revision != Weight.revision() || PersonalAppHost.connection() != :connected) {
             _sync.ended(null, 0);
             return;
         }
         var now = Nav.now();
         if (!Connect.admit(now)) {
-            PersonalForegroundReads.wakePriority(WeightReads.gateAt(now));
+            PersonalForegroundReads.wakePriority(Weight.gateAt(now));
             return;
         }
         catchUp(now);
@@ -170,7 +170,7 @@ module Menu {
             i = _menu.findItemById(:garmin);
             if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
             i = _menu.findItemById(:weightCheck);
-            if (i >= 0 && WeightNudges.dashboard(now) == null) { _menu.deleteItem(i); }
+            if (i >= 0 && Weight.dashboard(now) == null) { _menu.deleteItem(i); }
         }
         WatchUi.requestUpdate();
     }
@@ -193,9 +193,9 @@ module Menu {
         } else if (id == :garmin) {
             return garmin();
         } else if (id == :weightCheck) {
-            WeightScreens.openCheck();
+            Weight.openCheck();
         } else if (id == :weight) {
-            WeightScreens.open();
+            Weight.open();
         }
         return null;
     }

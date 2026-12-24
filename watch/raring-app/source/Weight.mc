@@ -2,13 +2,14 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
 
-module WeightHistory {
-    const KEY = "weightHistory";
+// Top-level foreground scopes also cost space in the service image.
+module Weight {
+    const HISTORY_KEY = "weightHistory";
     const DAYS = 100;
     const CHUNK = 14;
 
     function load(revision) {
-        var saved = Store.get(KEY);
+        var saved = Store.get(HISTORY_KEY);
         if (saved instanceof Dictionary && saved["revision"] == revision) { return saved; }
         return {"revision" => revision, "days" => {}};
     }
@@ -88,14 +89,14 @@ module WeightHistory {
             saved["through"] = today;
             saved["failed"] = false;
         }
-        Store.put(KEY, saved);
+        Store.put(HISTORY_KEY, saved);
         return saved;
     }
 
     function failed(revision) {
         var saved = load(revision);
         saved["failed"] = true;
-        Store.put(KEY, saved);
+        Store.put(HISTORY_KEY, saved);
     }
 
     function fresh(saved, now) {
@@ -127,14 +128,12 @@ module WeightHistory {
         while (start > first && end - start + 1 < CHUNK && row(saved, start - 1) == null) { start--; }
         return [start, end];
     }
-}
 
-module WeightTrend {
     const WEIGHT = 0;
     const FAT = 1;
 
     function actual(saved, day, metric) {
-        var row = WeightHistory.row(saved, day);
+        var row = Weight.row(saved, day);
         return row == null || row.size() == 0 ? null : row[metric];
     }
 
@@ -144,7 +143,7 @@ module WeightTrend {
         var raw = [];
         var offsets = [];
         for (var i = 0; i < 10; i++) {
-            var row = WeightHistory.row(saved, day - i);
+            var row = Weight.row(saved, day - i);
             if (row == null) { return [day, value, null, false]; }
             if (row.size() == 0 || row[metric] == null) { continue; }
             var x = row[metric];
@@ -167,7 +166,7 @@ module WeightTrend {
 
     function series(saved, today, metric) {
         var points = [];
-        for (var d = today - WeightHistory.DAYS + 1; d <= today; d++) {
+        for (var d = today - Weight.DAYS + 1; d <= today; d++) {
             var raw = actual(saved, d, metric);
             if (raw != null) { points.add(point(saved, d, raw, metric)); }
         }
@@ -187,7 +186,7 @@ module WeightTrend {
             if (points[i + 1][0] - p[0] > 7 || p[0] < goal - 2) { return null; }
             if (p[0] <= goal && p[3]) {
                 for (var d = p[0]; d < last[0]; d++) {
-                    if (WeightHistory.row(saved, d) == null) { return null; }
+                    if (Weight.row(saved, d) == null) { return null; }
                 }
                 return [last[2] - p[2], last[0] - p[0]];
             }
@@ -214,12 +213,10 @@ module WeightTrend {
         var sign = rounded == 0 ? "" : scaled < 0 ? "-" : signed ? "+" : "";
         return sign + (rounded / 10) + "." + (rounded % 10);
     }
-}
 
-module WeightNudges {
     const COOLDOWN = 7 * Clock.DAY;
     const CONFIRM_FOR = 120;
-    const KEY = "weightNudge";
+    const NUDGE_KEY = "weightNudge";
 
     function interval() {
         var days = Store.get("weightReminder");
@@ -231,18 +228,18 @@ module WeightNudges {
     }
 
     function state() {
-        var saved = Store.get(KEY);
+        var saved = Store.get(NUDGE_KEY);
         if (!(saved instanceof Array)) { return [:ready, null]; }
-        return saved[2] == WeightHistory.revision() ? saved : [:ready, saved[1]];
+        return saved[2] == Weight.revision() ? saved : [:ready, saved[1]];
     }
 
-    function mark(step, at) { Store.put(KEY, [step, at, WeightHistory.revision()]); }
+    function mark(step, at) { Store.put(NUDGE_KEY, [step, at, Weight.revision()]); }
 
     function observe(saved, now) {
         var n = interval();
-        if (n == 0 || !WeightHistory.fresh(saved, now)) { return; }
+        if (n == 0 || !Weight.fresh(saved, now)) { return; }
         var today = PersonalReads.today(now);
-        var latest = WeightHistory.latest(saved, today);
+        var latest = Weight.latest(saved, today);
         if (latest != null && latest > today - n) {
             var s = state();
             if (s[0] != :ready) { mark(:ready, s[1]); }
@@ -255,12 +252,12 @@ module WeightNudges {
     }
 
     function checked(saved, now, n) {
-        if (n == 0 || Connect.backedOff(now) || !WeightHistory.fresh(saved, now) || now - saved["checked"] >= CONFIRM_FOR) { return null; }
+        if (n == 0 || Connect.backedOff(now) || !Weight.fresh(saved, now) || now - saved["checked"] >= CONFIRM_FOR) { return null; }
         var today = PersonalReads.today(now);
         var first = today - n + 1;
         if (saved["first"] > first) { return null; }
         for (var d = first; d <= today; d++) {
-            if (WeightHistory.row(saved, d) == null) { return null; }
+            if (Weight.row(saved, d) == null) { return null; }
         }
         return first;
     }
@@ -269,7 +266,7 @@ module WeightNudges {
         var first = checked(saved, now, n);
         if (first == null || !ready(now)) { return null; }
         var today = PersonalReads.today(now);
-        var last = WeightHistory.latest(saved, today);
+        var last = Weight.latest(saved, today);
         if (last == null || last >= first) { return null; }
         // Only give a last date if this reply covered it. Otherwise give the
         // dates Garmin actually checked, not a gap inferred from old cache.
@@ -286,11 +283,11 @@ module WeightNudges {
     function dashboard(now) {
         var n = interval();
         if (n == 0 || Connect.backedOff(now)) { return null; }
-        var revision = WeightHistory.revision();
+        var revision = Weight.revision();
         if (revision == null || Store.get(PersonalReads.STOPPED) == revision || !ready(now)) { return null; }
-        var saved = WeightHistory.load(revision);
+        var saved = Weight.load(revision);
         var today = PersonalReads.today(now);
-        var last = WeightHistory.latest(saved, today);
+        var last = Weight.latest(saved, today);
         if (last != null && today - last < n) { return null; }
         return cue(saved, now, n) == null ? :check : :checkIn;
     }

@@ -895,7 +895,7 @@ class PageView extends WatchUi.View {
         var dy = y - 130;
         if (dx * dx + dy * dy > 130 * 130) { return false; }
         if (_weightAction != null && x >= 73 && x <= 187 && y >= CHECK_IN_Y && y <= CHECK_IN_Y + 22) {
-            WeightScreens.openCheck();
+            Weight.openCheck();
             WatchUi.requestUpdate();
             return true;
         }
@@ -951,11 +951,11 @@ class PageView extends WatchUi.View {
         if (id == :week || id == :dashboard) { Draw.startHint(dc); }
         else if (id != :stress && !stressDetails() && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         // The first dashboard frame and the collector do not load Weight's cache.
-        _weightAction = id == :dashboard && Nav.boot == null ? WeightNudges.dashboard(c[:now]) : null;
+        _weightAction = id == :dashboard && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
         if (_weightAction != null) {
             Draw.ring(dc, 73, CHECK_IN_Y, 114, 22);
-            Draw.centre(dc, CHECK_IN_Y + 16, WeightScreens.dashboardLabel(_weightAction), 15, Draw.ink);
-            if (DEMO != null) { System.println("Raring demo dashboard weight " + WeightScreens.dashboardLabel(_weightAction)); }
+            Draw.centre(dc, CHECK_IN_Y + 16, Weight.dashboardLabel(_weightAction), 15, Draw.ink);
+            if (DEMO != null) { System.println("Raring demo dashboard weight " + Weight.dashboardLabel(_weightAction)); }
         }
         if (DEMO != null) {
             var stats = System.getSystemStats();

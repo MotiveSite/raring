@@ -228,7 +228,7 @@ module PersonalForegroundReads {
         if (wake) { _wakeAt = null; }
         var job = _watchedJob;
         if (job != null && !job.current()) { job.discard(); }
-        if (wake) { WeightReads.resumePriority(); }
+        if (wake) { Weight.resumePriority(); }
         scheduleDeadline();
     }
 

@@ -24,8 +24,8 @@ module Demo {
                 rows[i] = [mass, i % 6 == 0 ? null : 231 - i / 3];
             }
         }
-        WeightHistory.save(1, through, through - rows.size() + 1, rows, now - (d - through) * Clock.DAY);
-        if (mode == :nudge || mode == :nudgeStale) { WeightNudges.settings(7); }
+        Weight.save(1, through, through - rows.size() + 1, rows, now - (d - through) * Clock.DAY);
+        if (mode == :nudge || mode == :nudgeStale) { Weight.settings(7); }
     }
 
     function start() {
