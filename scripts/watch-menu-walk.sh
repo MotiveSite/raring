@@ -11,7 +11,7 @@ info=$HOME/.Garmin/ConnectIQ/Devices/$device/simulator.json
 wait_for=${WATCH_SIM_WAIT_FOR:-$(dirname "$(readlink -f "$0")")/wait-for}
 deadline=${WATCH_MENU_DEADLINE:-30}
 failure='Error:|Watchdog Tripped|[Oo]ut [Oo]f [Mm]emory|PERSONAL FAIL'
-order='^MENUCHECK order 0 1 2 3$'
+order='^MENUCHECK order 0 1 2$'
 
 # Match the simulator's device image origin below the menu bar (watch-sim.sh).
 button() {

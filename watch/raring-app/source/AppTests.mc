@@ -68,9 +68,6 @@ class BrokenActivityIter {
 (:debug)
 function fresh() {
     Nav.clock = null;
-    RaringApp.notificationData = null;
-    Nav._pendingReminder = null;
-    Nav._openedReminder = null;
     Store.fake = {};
     Store.keep = true;
     Store.flush();
@@ -85,9 +82,6 @@ function fresh() {
     PersonalAppHost._opened = false;
     PersonalAppHost.flow = null;
     Menu.probe = null;
-    Remind.clock = null;
-    Remind.notifier = null;
-    Remind.probe = null;
     Menu.syncing = false;
     Menu.refused = false;
     Menu.shut();
@@ -3657,25 +3651,24 @@ function appFailedCatchUpDoesNotPublishOrStartGarminReads(logger as Test.Logger)
 }
 
 (:test)
-function menuHasSyncSickRemindAndGarminInThatOrder(logger as Test.Logger) as Boolean {
+function menuHasSyncSickAndGarminInThatOrder(logger as Test.Logger) as Boolean {
     fresh();
     var m = Menu.build(T0);
-    Test.assert(m.findItemById(:remind) == 2 && m.findItemById(:garmin) == 3);
+    Test.assert(m.findItemById(:remind) < 0 && m.findItemById(:wind) < 0 && m.findItemById(:garmin) == 2);
     Test.assert(m.getItem(0).getId() == :sync && m.getItem(1).getId() == :sick);
     Test.assertEqual("Sync now", m.getItem(0).getLabel());
     Test.assertEqual("I'm sick", m.getItem(1).getLabel());
-    Test.assertEqual("Bedtime reminder", m.getItem(2).getLabel());
-    Test.assertEqual("Garmin account", m.getItem(3).getLabel());
-    Test.assert(m.getItem(0).getSubLabel().equals("Connect Garmin") && m.getItem(3).getSubLabel().equals("Not connected"));
+    Test.assertEqual("Garmin account", m.getItem(2).getLabel());
+    Test.assert(m.getItem(0).getSubLabel().equals("Connect Garmin") && m.getItem(2).getSubLabel().equals("Not connected"));
     connected(T0);
     m = Menu.build(T0);
-    Test.assert(m.getItem(0).getSubLabel().equals("Ask Garmin now") && m.getItem(3).getSubLabel().equals("Connected"));
+    Test.assert(m.getItem(0).getSubLabel().equals("Ask Garmin now") && m.getItem(2).getSubLabel().equals("Connected"));
     Test.assert(!m.getItem(1).isEnabled());
     Store.put("sk", 1);
     Test.assert(Menu.build(T0).getItem(1).isEnabled());
     Store.put(PersonalReads.STOPPED, 1);
     m = Menu.build(T0);
-    Test.assert(m.getItem(0).getSubLabel().equals("Sync stopped") && m.getItem(3).getSubLabel().equals("Sync stopped"));
+    Test.assert(m.getItem(0).getSubLabel().equals("Sync stopped") && m.getItem(2).getSubLabel().equals("Sync stopped"));
     return true;
 }
 
@@ -3697,7 +3690,7 @@ function appFreshInstallShowsConnectGarminAndAsksNothing(logger as Test.Logger) 
     Test.assert(Nav.first()[0] instanceof ReviewView);
     Goals.confirm(Nav.context()[:d], Goals.settings());
     Snap.refresh(Nav.now(), false);
-    var page = Nav.entry(Nav.context())[0];
+    var page = Nav.first()[0];
     Test.assert(page instanceof PageView && page.id == :dashboard);
     Source.feed = new Lang.Method(Feed, :steady);
     Nav.catchUp();
@@ -3732,267 +3725,56 @@ function syncNowWithoutAKeyAsksForOne(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function bedtimeReminderRequiresExplicitOptInAfterUpgrade(logger as Test.Logger) as Boolean {
-    fresh();
-    var menu = Menu.build(T0);
-    Test.assert(menu.findItemById(:remind) >= 0);
-    Store.put("br", 1);
-    Test.assert(!Remind.enabled());
-    Test.assertEqual("Off", Menu.cueLabel());
-    Store.put(Remind.SETTINGS, [30, 1275]);
-    Test.assert(Remind.enabled());
-    Source.scheduleFeed = [null, null];
-    Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
-    Source.scheduleFeed = [null, T0 + Clock.DAY];
-    Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
-    Source.scheduleFeed = [T0 + 3600, T0 + Clock.DAY];
-    Test.assertEqual("30 min before bed", Menu.cueLabel());
-    Store.put(Remind.SETTINGS, [0, 1275]);
-    Test.assert(!Remind.enabled() && Remind.settings()[1] == 1275);
-    return true;
-}
-
-(:debug)
-class NotificationError extends Lang.Exception {
-    function initialize() { Exception.initialize(); }
-}
-
-(:debug)
-class ReminderSink {
-    var calls = [];
-    var sent = [];
-    var broken = false;
-    function showNotification(title, subtitle, options) as Void {
-        calls.add([title, subtitle, options[:body], options]);
-        if (broken) { throw new NotificationError(); }
+function savedBedtimePreferencesDoNotExposeNotificationControls(logger as Test.Logger) as Boolean {
+    var d = Clock.civil(2026, 12, 16);
+    var bed = local(d, 22, 10);
+    for (var lead = 30; lead <= 90; lead += 30) {
+        fresh();
+        var prefs = [lead, 21 * 60];
+        Store.put("sleepCue", prefs);
+        Store.put("br", 1);
+        Goals.confirm(d, Goals.settings());
+        seedWind(d, bed);
+        Nav.clock = bed - lead * 60;
+        var app = new RaringApp();
+        var start = app.getInitialView()[0] as PageView;
+        Test.assertEqual(:dashboard, start.id);
+        var menu = Menu.build(Nav.clock);
+        Test.assert(menu.findItemById(:remind) < 0 && menu.findItemById(:wind) >= 0);
+        Test.assertEqual(lead, Store.get("sleepCue")[0]);
+        Test.assertEqual(21 * 60, Store.get("sleepCue")[1]);
+        Test.assertEqual(1, Store.get("br"));
+        Test.assert(Store.get("bm") == null);
     }
-    function heard(now, bed, title, options, used) as Void { sent.add([now, bed, title, options[:body], used]); }
-}
-
-(:debug)
-function reminderSink() {
-    var sink = new ReminderSink();
-    Remind.notifier = sink;
-    Remind.probe = new Lang.Method(sink, :heard);
-    return sink;
+    return true;
 }
 
 (:debug)
 function reminderSnap(d, bed) {
     Source.scheduleFeed = [null, local(d + 1, 6, 45)];
-    var s = {"bv" => d, "bt" => bed, "bn" => 500, "bd" => 35, "bw" => local(d + 1, 6, 45),
+    return {"bv" => d, "bt" => bed, "bn" => 500, "bd" => 35, "bw" => local(d + 1, 6, 45),
         "bz" => Clock.offset(bed), "bf" => "schedule", "bc" => "room"};
-    return s;
 }
 
 (:debug)
-function seedCue(d, bed) {
+function seedWind(d, bed) {
     var wake = local(d + 1, 6, 45);
     Source.scheduleFeed = [bed + 45 * 60, wake];
     var row = Store.dayOrNew(d);
     var night = sleepNight(d, 420, (wake - bed) / 60, 35);
     PersonalReads.merge(row, night);
     Store.putDay(d, row);
-    return wake;
 }
 
 (:test)
-function reminderSendsOnlyInTheFiveMinuteWindowIncludingBothEdges(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d, 22, 10);
-    var cases = [-1, 0, 240, 300, 301];
-    for (var lead = 30; lead <= 90; lead += 30) {
-        for (var i = 0; i < cases.size(); i++) {
-            fresh();
-            var sink = reminderSink();
-            Store.put(Remind.SETTINGS, [lead, -1]);
-            var wake = seedCue(d, bed);
-            var drift = cases[i];
-            Remind.clock = bed - lead * 60 + drift;
-            Remind.check();
-            var want = drift >= 0 && drift <= 300 ? 1 : 0;
-            Test.assertEqual(want, sink.calls.size());
-            Test.assertEqual(want, sink.sent.size());
-            if (sink.sent.size() == 1) {
-                Test.assertEqual(Remind.clock, sink.sent[0][0]);
-                Test.assertEqual(bed, sink.sent[0][1]);
-                var h24 = System.getDeviceSettings().is24Hour;
-                Test.assertEqual("Bed by " + Snap.clockTime(bed, h24) + "\nEarlier bedtime\nWake at " + Snap.clockTime(wake, h24), sink.calls[0][0]);
-                Test.assertEqual("Raring", sink.calls[0][1]);
-                Test.assertEqual("Make room tonight.\nScheduled wake.", sink.calls[0][2]);
-                var options = sink.calls[0][3];
-                Test.assertEqual(4, options[:data].size());
-                Test.assertEqual("bedtime", options[:data][0]);
-                Test.assertEqual(d, options[:data][1]);
-                Test.assertEqual(bed, options[:data][2]);
-                Test.assertEqual(wake, options[:data][3]);
-                Test.assert(sink.sent[0][4] > 0);
-            }
-        }
-    }
-    return true;
-}
-
-(:debug)
-function sentReminder(d, bed) {
-    var sink = reminderSink();
-    Store.put(Remind.SETTINGS, [60, -1]);
-    seedCue(d, bed);
-    Remind.clock = bed - 3600;
-    Remind.check();
-    Nav.clock = bed - 3300;
-    return {:launchedFromNotification => sink.calls[0][3][:data]};
-}
-
-(:test)
-function optedInReminderAndAttemptSurviveNativeStorage(logger as Test.Logger) as Boolean {
+function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Logger) as Boolean {
     fresh();
-    var fake = Store.fake;
-    var d = Clock.parse("2026-12-16");
-    var keys = [Remind.SETTINGS, "sleepPlan", "bm", "br", "sc", "sk", Store.dayKey(d), "idx", Store.USUAL];
-    var previous = new [keys.size()];
-    Store.fake = null;
-    for (var i = 0; i < keys.size(); i++) { previous[i] = Store.get(keys[i]); }
-    try {
-        for (var i = 0; i < keys.size(); i++) { Store.drop(keys[i]); }
-        var bed = local(d, 22, 10);
-        Remind.clock = bed - 3600;
-        var sink = reminderSink();
-        Store.put("br", 1);
-        seedCue(d, bed);
-        Remind.check();
-        Test.assertEqual(0, sink.calls.size());
-        Store.put(Remind.SETTINGS, [60, 21 * 60]);
-        Remind.check();
-        Test.assertEqual(0, sink.calls.size());
-        Store.put(Remind.SETTINGS, [60, 20 * 60]);
-        Remind.check();
-        Test.assertEqual(1, sink.calls.size());
-        Test.assertEqual(d, Storage.getValue("bm")[0]);
-        Store.flush();
-        Remind.clock += 120;
-        Remind.notifier = sink;
-        Remind.check();
-        Test.assertEqual(1, sink.calls.size());
-        Test.assertEqual(60, Remind.settings()[0]);
-    } finally {
-        for (var i = 0; i < keys.size(); i++) {
-            if (previous[i] == null) { Store.drop(keys[i]); }
-            else { Store.put(keys[i], previous[i]); }
-        }
-        Store.fake = fake;
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Clock.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
-    Store.putDay(d, {"c" => 30000, "t" => 150.0, "as" => []});
-    var launch = sentReminder(d, bed);
-    var app = new RaringApp();
-    app.onStart(launch);
-    var opened = app.getInitialView() as Array;
-    var page = opened[0] as PageView;
-    var input = opened[1] as PageDelegate;
-    try {
-        Test.assertEqual(:sleep, page.id);
-        page.onShow();
-        var dc = new PageDc();
-        drawn(page, dc);
-        Test.assert(dc.colours.hasKey("WIND DOWN") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
-        Test.assertEqual(0, dc.bars.size());
-        Test.assertEqual(2 + Pages.LOOP.size() + 1, dc.circles.size());
-        Test.assertEqual(Draw.ink, dc.circles[3][2]);
-        Test.assert(Store.day(d)["eu"] == null && Nav.boot != null);
-        Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
-        input.onNextPage();
-        Test.assertEqual(:today, page.id);
-        Test.assert(page.windTimer == null);
-        app.onStart(launch);
-        page.onShow();
-        Test.assertEqual(:today, page.id);
-        input.onPreviousPage();
-        Test.assertEqual(:sleep, page.id);
-        Test.assert(wrote(page, "SLEEP") && !wrote(page, "WIND DOWN"));
-        app.onStart(null); // Garmin Dismiss does not launch; a later launcher open has no notification data.
-        var normal = app.getInitialView()[0] as PageView;
-        normal.onShow();
-        Test.assertEqual(:evening, normal.id);
-        paint(normal);
-        Test.assertEqual(1, Store.day(d)["eu"]);
-    } finally {
-        page.onHide();
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function aReminderCanResumeAnExistingPageButCannotReopenOnReshow(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-16");
-    var bed = local(d, 22, 10);
-    Goals.confirm(d, Goals.settings());
-    var launch = sentReminder(d, bed);
-    var app = new RaringApp();
-    var page = app.getInitialView()[0] as PageView;
-    try {
-        page.onShow();
-        page.turn(-1);
-        Test.assertEqual(:bigger, page.id);
-        page.onHide();
-        app.onStart(launch);
-        page.onShow();
-        Test.assertEqual(:sleep, page.id);
-        Test.assert(wrote(page, "WIND DOWN") && page.windTimer != null);
-        Test.assert(page.back() && page.id == :dashboard && page.windTimer == null);
-        page.onHide();
-        page.onShow();
-        Test.assertEqual(:dashboard, page.id);
-    } finally {
-        page.onHide();
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function notificationOpenRejectsUnrelatedMalformedOldOrInvalidPlans(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-16");
-    var bed = local(d, 22, 10);
-    Goals.confirm(d, Goals.settings());
-    var launch = sentReminder(d, bed);
-    var app = new RaringApp();
-    var invalid = [null, {:data => launch[:launchedFromNotification]}, {:launchedFromNotification => "bedtime"},
-        {:launchedFromNotification => ["bedtime"]}, {:launchedFromNotification => ["bedtime", d.toString()]},
-        {:launchedFromNotification => ["bedtime", d, bed]}, {:launchedFromNotification => ["other", d]},
-        {:launchedFromNotification => ["bedtime", d - 1]}];
-    for (var i = 0; i < invalid.size(); i++) {
-        app.onStart(invalid[i]);
-        Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
-    }
-    Source.scheduleFeed = [null, null];
-    app.onStart(launch);
-    var page = app.getInitialView()[0] as PageView;
-    Test.assert(page.id == :sleep && !wrote(page, "WIND DOWN"));
-    return true;
-}
-
-(:test)
-function windDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-16");
-    var bed = local(d, 22, 10);
-    Goals.confirm(d, Goals.settings());
-    var app = new RaringApp();
-    app.onStart(sentReminder(d, bed));
-    var page = app.getInitialView()[0] as PageView;
+    seedWind(d, bed);
+    var page = new PageView(:sleep);
+    page.pushed = true;
     try {
         var times = [5401, 5400, 3600, 1, 0];
         for (var i = 0; i < times.size(); i++) {
@@ -4003,7 +3785,11 @@ function windDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Logger) 
             else { Test.assert(p == null); }
         }
         Nav.clock = bed - 3300;
-        page.onShow();
+        Test.assert(page.openWind(Nav.context()));
+        var dc = new PageDc();
+        drawn(page, dc);
+        Test.assert(dc.colours.hasKey("WIND DOWN") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
+        Test.assertEqual(0, dc.bars.size());
         var timer = page.windTimer;
         Test.assert(timer != null && wrote(page, "WIND DOWN") && page.windTimer == timer);
         page.onHide();
@@ -4024,22 +3810,21 @@ function windDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Logger) 
 }
 
 (:test)
-function windDownReturnsToSleepAfterPlanLossAndRejectsChangedPayload(logger as Test.Logger) as Boolean {
+function manualWindDownReturnsToSleepWhenThePlanChanges(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Clock.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
-    var app = new RaringApp();
-    var launch = sentReminder(d, bed);
-    app.onStart(launch);
-    var page = app.getInitialView()[0] as PageView;
+    seedWind(d, bed);
+    Nav.clock = bed - 3300;
+    var page = new PageView(:sleep);
+    page.pushed = true;
     try {
-        Test.assert(wrote(page, "WIND DOWN"));
-        Store.putDay(d, {});
+        Test.assert(page.openWind(Nav.context()) && wrote(page, "WIND DOWN"));
+        seedWind(d, bed - 300);
         Test.assert(wrote(page, "SLEEP") && !wrote(page, "WIND DOWN") && page.windTimer == null);
-        seedCue(d, bed - 300);
-        app.onStart(launch);
-        Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
+        Store.putDay(d, {});
+        Test.assert(!page.openWind(Nav.context()));
     } finally {
         page.onHide();
         fresh();
@@ -4048,12 +3833,12 @@ function windDownReturnsToSleepAfterPlanLossAndRejectsChangedPayload(logger as T
 }
 
 (:test)
-function windDownRemindersFollowTheEveningThroughMidnightButNotPastFour(logger as Test.Logger) as Boolean {
+function manualWindDownFollowsTheEveningThroughMidnightButNotPastFour(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Clock.civil(2026, 12, 16);
     var midnight = local(d + 1, 0, 0);
     var bed = midnight + 1800;
-    seedCue(d, bed);
+    seedWind(d, bed);
     Nav.clock = midnight;
     Test.assertEqual(bed, WindDown.plan(d, Nav.context())[:bed]);
     Nav.clock = local(d + 1, 4, 0);
@@ -4062,175 +3847,25 @@ function windDownRemindersFollowTheEveningThroughMidnightButNotPastFour(logger a
 }
 
 (:test)
-function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as Test.Logger) as Boolean {
-    var d = Clock.civil(2027, 1, 18);
-    var bed = local(d, 22, 10);
-    for (var i = 0; i < 4; i++) {
-        fresh();
-        if (i != 0) { Goals.confirm(d - 1, Goals.settings()); }
-        var app = new RaringApp();
-        app.onStart(sentReminder(d, bed));
-        var initial = app.getInitialView()[0];
-        Test.assert(initial instanceof ReviewView && initial.results == (i != 0));
-        if (i == 1) { Nav.clock = bed + 1; }
-        if (i == 2) { Store.putDay(d, {}); }
-        if (i == 3) { seedCue(d, bed + 300); }
-        Goals.confirm(d, Goals.settings());
-        var page = Nav.entry(Nav.context())[0] as PageView;
-        Test.assertEqual(:sleep, page.id);
-        Test.assert(wrote(page, "WIND DOWN") == (i == 0));
-        Test.assert(Goals.owed(d) == null);
-    }
-    return true;
-}
-
-(:test)
-function windDownYieldsToReviewAtWeekRollover(logger as Test.Logger) as Boolean {
+function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 17); // Sunday.
+    var d = Clock.civil(2027, 1, 17);
     var bed = local(d + 1, 0, 30);
     Goals.confirm(d, Goals.settings());
-    var app = new RaringApp();
-    var launch = sentReminder(d, bed);
-    app.onStart(launch);
+    seedWind(d, bed);
     Nav.clock = local(d, 23, 59);
-    var page = app.getInitialView()[0] as PageView;
+    var page = new PageView(:sleep);
     try {
-        Test.assert(wrote(page, "WIND DOWN") && page.windTimer != null);
+        Test.assert(page.openWind(Nav.context()) && wrote(page, "WIND DOWN") && page.windTimer != null);
         Nav.clock = local(d + 1, 0, 0);
         var dc = new PageDc();
         drawn(page, dc);
         Test.assert(dc.text.size() == 0 && page.windTimer == null);
-        // The same launch still owes the review, regardless of its duplicate status.
-        app.onStart(launch);
-        Nav.clock = local(d + 1, 0, 1);
-        Test.assert(app.getInitialView()[0] instanceof ReviewView);
+        Test.assert(new RaringApp().getInitialView()[0] instanceof ReviewView);
     } finally {
         page.onHide();
         fresh();
     }
-    return true;
-}
-
-(:test)
-function reminderSendsOnceForTheEveningEvenWhenBedtimeChangesAcrossMidnight(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d + 1, 0, 30);
-    var sink = reminderSink();
-    Store.put(Remind.SETTINGS, [60, -1]);
-    seedCue(d, bed);
-    Remind.clock = bed - 3600;
-    Remind.check();
-    Test.assertEqual(d, Store.get("bm")[0]);
-    Remind.clock = bed - 3300;
-    Remind.check();
-    Remind.clock = bed - 1800;
-    Remind.check();
-    // A later bedtime gives the same evening a second window on the next calendar day.
-    var later = local(d + 1, 1, 5);
-    seedCue(d, later);
-    Remind.clock = later - 3600;
-    Remind.check();
-    Test.assertEqual(1, sink.calls.size());
-    bed = local(d + 1, 22, 10);
-    seedCue(d + 1, bed);
-    Remind.clock = bed - 3600;
-    Remind.check();
-    Test.assertEqual(2, sink.calls.size());
-    Test.assertEqual(d + 1, Store.get("bm")[0]);
-    return true;
-}
-
-(:test)
-function reminderNeedsBothAnEnabledSwitchAndABedtime(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d, 22, 10);
-    var sink = reminderSink();
-    Remind.clock = bed - 3600;
-    Store.put(Remind.SETTINGS, [60, -1]);
-    Remind.check();
-    seedCue(d, bed);
-    Store.put(Remind.SETTINGS, [0, -1]);
-    Remind.check();
-    Store.put(Remind.SETTINGS, [60, 21 * 60]);
-    Remind.check();
-    Store.put(Remind.SETTINGS, [60, -1]);
-    var night = Store.dayOrNew(d);
-    night["we"] += 3600;
-    Store.putDay(d, night);
-    Remind.check();
-    Test.assertEqual(0, sink.calls.size());
-    Test.assert(Store.get("bm") == null);
-    seedCue(d, bed);
-    Remind.check();
-    Test.assertEqual(1, sink.calls.size());
-    Test.assert(Remind.overlaps(23 * 3600 + 52 * 60, 10, 0));
-    Test.assert(!Remind.overlaps(23 * 3600 + 40 * 60, 11, 0));
-    return true;
-}
-
-(:test)
-function reminderWordsKeepTheBedtimeReasonAndWakeInBothClockFormats(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d, 23, 10);
-    var wake = local(d + 1, 7, 30);
-    var tz = Clock.offset(bed);
-    Test.assertEqual("Bed by 23:10\nIn your window\nWake at 7:30", Remind.words(bed, wake, true, tz, true));
-    Test.assertEqual("Bed by 11:10 PM\nIn your window\nWake at 7:30 AM", Remind.words(bed, wake, true, tz, false));
-    Test.assertEqual("Bed by 11:10 PM\nEarlier bedtime\nWake at 7:30 AM", Remind.words(bed, wake, false, tz, false));
-    return true;
-}
-
-(:debug)
-class ReminderCollectionClock {
-    var endTime;
-    function initialize(end) { endTime = end; }
-    function hr(from, now) { Remind.clock = endTime; return null; }
-}
-
-(:debug)
-function reminderTemporalPass(d, start, end) {
-    Store.put(Remind.SETTINGS, [60, -1]);
-    Store.putDay(d, sleepNight(d, 370, 480, 35));
-    Store.put("cs", {"at" => start - 60});
-    Source.scheduleFeed = [local(d, 23, 0), local(d + 1, 6, 10)];
-    Remind.clock = start;
-    Source.feed = new Lang.Method(new ReminderCollectionClock(end), :hr);
-    new RaringService().collectTemporal(start);
-    Source.feed = null;
-}
-
-(:test)
-function reminderSamplesTimeAfterCollectingEvenWhenThePassStartedInTheWindow(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d, 22, 10);
-    var sink = reminderSink();
-    reminderTemporalPass(d, bed - 3600, bed - 3299);
-    Test.assert(Snap.sleep() == null);
-    Test.assertEqual(bed - 3299, Remind.clock);
-    Test.assertEqual(0, sink.calls.size());
-    Test.assert(Store.get("bm") == null);
-    return true;
-}
-
-(:test)
-function throwingNotifierConsumesTheOpportunityWithoutClaimingDelivery(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.parse("2026-12-13");
-    var bed = local(d, 22, 10);
-    var sink = reminderSink();
-    sink.broken = true;
-    reminderTemporalPass(d, bed - 3600, bed - 3360);
-    Test.assertEqual(1, sink.calls.size());
-    Test.assertEqual(0, sink.sent.size());
-    Test.assertEqual(d, Store.get("bm")[0]);
-    sink.broken = false;
-    Remind.clock = bed - 3300;
-    Remind.check();
-    Test.assertEqual(1, sink.calls.size());
     return true;
 }
 

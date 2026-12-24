@@ -30,7 +30,8 @@ PORT = 22346
 CONSUMER_ID = '2bec8b08c7ff4b9fa8e977b9ab09b461'
 PUBLICATION_FILE = 'app-publication.json'
 THEMES = ('dark', 'light')
-MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation')
+STORED_LEADS = {f'closed-faults-{lead}': lead for lead in (30, 60, 90)}
+MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', *STORED_LEADS)
 SERVICE_HEAP = 57_344
 # Every reply must be delivered with this much spare; the goal is twice as much.
 SPARE_FLOOR = 1024
@@ -67,8 +68,9 @@ CLOSED = {
     # A sleep recommendation and HTTP 204 for HRV are not measured inputs.
     'closed-recommendation': (Turn('recommendation', 21600, reply='recommendation', measure=True),
                               Turn('not-yet', 22499), Turn('still-waiting', 22500, reply='recommendation')),
-    'closed-reminder': (Turn('late-night-sync', 19 * 3600 + 300, reply='structured'),
-                        Turn('registered-reminder', 21 * 3600)),
+    'closed-sleep-trial': (Turn('late-night-sync', 19 * 3600 + 300, reply='structured'),
+                          Turn('lead-90-silent', 20 * 3600 + 1800), Turn('lead-60-silent', 21 * 3600),
+                          Turn('lead-30-silent', 21 * 3600 + 1800), Turn('verify-silent', 22 * 3600)),
     'closed-stop-and-settings': (
         Turn('get-401', 21600, reply='get-401'), Turn('token-403', 23400, reply='token-403'),
         Turn('token-401', 25200, reply='token-401'), Turn('stopped', 27000),
@@ -85,6 +87,8 @@ CLOSED.update({f'{case}-spare': turns for case, turns in CLOSED.items() if any(t
 # the same traffic with the synthetic iterator resident, without charging the iterator back.
 CLOSED.update({f'{case}-nofeed': CLOSED[case] for case in BINNING})
 CLOSED.update({f'{case}-feed-spare': CLOSED[case] for case in BINNING})
+for case in STORED_LEADS:
+    CLOSED[case] = CLOSED[f'{case}-feed-spare'] = CLOSED['closed-faults']
 
 
 # Cases that show how the temporal event gets registered when the app is not opened as before.
@@ -97,9 +101,14 @@ def base_case(case):
     return case.removesuffix('-feed-spare').removesuffix('-spare').removesuffix('-nofeed')
 
 
+def scenario(case):
+    base = base_case(case)
+    return 'closed-faults' if base in STORED_LEADS else base
+
+
 def fed(case):
     """Whether the service of a closed case is fed heart rate by test code."""
-    return base_case(case) in BINNING and case in (base_case(case), f'{base_case(case)}-feed-spare')
+    return scenario(case) in BINNING and case in (base_case(case), f'{base_case(case)}-feed-spare')
 
 
 def phases(case):
@@ -151,8 +160,6 @@ def phases(case):
         return [('isolate', ('dashboard:start', 'menu:account', 'unconnected:close'))]
     if case == 'app-publication':
         return [('publication', ('published:close',)), ('publication-glance', ('glance-fresh',))]
-    if case == 'closed-reminder':
-        return [(turn.label, ()) for turn in CLOSED[case]] + [('reminder-launch', ('wind-down:close',))]
     if case == 'closed-stop-and-settings':
         return [(turn.label, ()) for turn in CLOSED[case][:-1]] + [
             ('glance-residue', ('glance-passive',)), ('foreground-clear', ('cleared:close',)),
@@ -172,7 +179,7 @@ def case_requests(runner, phase):
     token = ordered[0]
     new_token = replace_value(token, authorization='ApiKey ' + FIXTURE.RENEWAL_KEY)
     age = next(i for i, request in enumerate(ordered) if request.source == 'age')
-    if phase in ('fresh-install', 'arm', 'isolate', 'publication', 'publication-glance', 'reminder-launch', 'glance-residue', 'foreground-clear', 'glance-cleared'):
+    if phase in ('fresh-install', 'arm', 'isolate', 'publication', 'publication-glance', 'glance-residue', 'foreground-clear', 'glance-cleared'):
         return [], {}
     if phase == 'interrupt-import':
         return [token, *ordered[:2]], {}
@@ -270,9 +277,8 @@ def overlay(name, source, case=None):
                   'function onMorning(code, nights) as Void { PersonalServiceProbe.finish(code, nights); Background.exit(null); }')
             patch('        var now = Time.now().value();\n        collectTemporal(now);',
                   '        var now = PersonalServiceProbe.begin();\n        collectTemporal(now);\n        PersonalServiceProbe.collected(now);')
-            patch('        Collect.run(now);\n        Remind.check();',
-                  '        Collect.run(now);\n        PersonalServiceProbe.heap("collector");\n'
-                  '        Remind.check();\n        PersonalServiceProbe.heap("remind");')
+            patch('    function collectTemporal(now) {\n        Collect.run(now);\n    }',
+                  '    function collectTemporal(now) {\n        Collect.run(now);\n        PersonalServiceProbe.heap("collector");\n    }')
             # The install turn's five-minute registration conflicts with these cases' own controlled deadline.
             # Only the two names change; image_parity() holds the service image to the shipped one.
             patch('function onAppInstall()', 'function wasInstalled()')
@@ -291,7 +297,20 @@ def overlay(name, source, case=None):
         if case in INSTALL:
             # The app only reports what is registered when it opens; the wake under test is never this one.
             patch('import Toybox.Lang;\n', 'import Toybox.Lang;\nimport Toybox.System;\n')
-            patch('        Background.registerForTemporalEvent(new Time.Duration(5 * 60));\n', '        ' + registered % 'launch' + '\n')
+            registration = '        ' + registered % 'launch' + '\n'
+            if case == 'install-update':
+                registration = '''        if (BUILD_ID.equals("personal-app-changed")) {
+            var prefs = Store.get("sleepCue");
+            PersonalAppCases.require(prefs instanceof Array && prefs[0] == 60 && prefs[1] == 21 * 60 &&
+                Store.get("br") == 1 && Store.get("bm") == 20802, "update changed saved bedtime state");
+            System.println("APP kept bedtime preferences");
+        } else {
+            Store.put("sleepCue", [60, 21 * 60]);
+            Store.put("br", 1);
+            Store.put("bm", 20802);
+        }
+''' + registration
+            patch('        Background.registerForTemporalEvent(new Time.Duration(5 * 60));\n', registration)
             patch('        if (Background has :registerForActivityCompletedEvent) { Background.registerForActivityCompletedEvent(); }\n', '')
         if case in CLOSED:
             # Give the simulator's initial alarm a controlled deadline, so it
@@ -299,11 +318,8 @@ def overlay(name, source, case=None):
             patch('Background.registerForTemporalEvent(new Time.Duration(5 * 60));',
                   f'var turn = Store.get("fixtureTurn");\n        Background.registerForTemporalEvent(new Time.Moment('
                   f'Time.now().value() + (turn == null || turn < {len(CLOSED[case])} ? 10 : 300)));')
-            if case == 'closed-reminder':
-                patch('        return Nav.first();', '''        var reminder = Store.get("fixtureReminder");
-        if (reminder == null) { return [new PersonalReminderSetup(), new WatchUi.BehaviorDelegate()]; }
-        app.onStart({:launchedFromNotification => reminder});
-        return Nav.first();''')
+            if case == 'closed-sleep-trial':
+                patch('        return Nav.first();', '        return [new PersonalSleepSetup(), new WatchUi.BehaviorDelegate()];')
                 patch('import Toybox.Time;', 'import Toybox.Time;\nimport Toybox.WatchUi;')
     elif name == 'Glance.mc' and case == 'closed-stop-and-settings':
         # The glance's five-minute registration conflicts with the foreground's controlled deadline here.
@@ -363,7 +379,6 @@ module PersonalServiceProbe {
         measuring = turn[2];
         var now = 1797379200 + turn[0];
         Connect.clock = now;
-        Remind.clock = now;
         System.println("SERVICE entry " + index + " " + System.getSystemStats().usedMemory);
         return now;
     }
@@ -417,21 +432,9 @@ class PersonalNightIter {{
     function heap(stage) {''')
         source = replace(source, '        Source.stepsFeed = turn[1];', '''        Source.stepsFeed = turn[1];
         Source.feed = new Lang.Method(PersonalServiceProbe, :minutely);''')
-    if case == 'closed-reminder':
-        source = 'import Toybox.Lang;\n' + source
-        source = replace(source, '        Remind.clock = now;', '''        Remind.clock = now;
-        Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];
-        Remind.notifier = PersonalServiceProbe;''')
-        source = replace(source, '    function heap(stage) {', '''    function showNotification(title, subtitle, options) {
-        var data = options[:data];
-        if (!(data instanceof Array) || data.size() != 4 || !"bedtime".equals(data[0])) {
-            System.println("PERSONAL FAIL missing bedtime reminder data");
-            return;
-        }
-        Store.put("fixtureReminder", data);
-        System.println("SERVICE reminder");
-    }
-    function heap(stage) {''')
+    if case == 'closed-sleep-trial':
+        source = replace(source, '        Connect.clock = now;', '''        Connect.clock = now;
+        Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];''')
     return source
 
 
@@ -443,7 +446,7 @@ def previous_collection(case):
 
 def ring_functions(case):
     """The ring a closed case starts with (null for none), where it ends, and what the passes must make of it."""
-    base = base_case(case)
+    base = scenario(case)
     if base == 'closed-faults':
         ring, top, estimate, end = FIXTURE.overnight_binning(previous_collection(case))
     elif base == 'closed-empty-ring':
@@ -482,7 +485,8 @@ class PersonalPassiveTransport {
     (source / 'PersonalTransport.mc').write_text(transport + 'module PersonalFixture {\n'
                                                  + '    var requested = null;\n    var replied = null;\n'
                                                  + f'    function baseUrl() {{ return "http://127.0.0.1:{PORT}"; }}\n'
-                                                 + f'    function scenario() {{ return {json.dumps(base_case(case))}; }}\n'
+                                                 + f'    function scenario() {{ return {json.dumps(scenario(case))}; }}\n'
+                                                 + f'    function storedLead() {{ return {STORED_LEADS.get(base_case(case), 0)}; }}\n'
                                                  + ring_functions(case)
                                                  + f'    function previousCollection() {{ return {1797379200 + previous_collection(case) if case in CLOSED else 0}; }}\n'
                                                  + f'    function sunset() {{ return {64800 if theme == "light" else 25200}; }}\n'
@@ -515,10 +519,13 @@ class PersonalPassiveTransport {
     (source / 'PersonalExpected.mc').write_text('\n'.join(expected) + '\n')
     paths = [source, ROOT / 'watch/shared', APP / 'personal/tests/PersonalAppCases.mc']
     jungle = directory / 'app.jungle'
-    excluded = '' if case in ('app-publication', 'closed-stop-and-settings', 'glance-registers', 'glance-keeps-registration') else 'glanceView;'
-    jungle.write_text(f'project.manifest = manifest.xml\nbase.resourcePath = {APP}/resources\n'
+    excluded = '' if case in ('app-publication', 'closed-stop-and-settings', 'glance-registers', 'glance-keeps-registration') else 'glanceView'
+    resources = f'{APP}/resources'
+    if (APP / f'resources-{runner.DEVICE}').is_dir():
+        resources += f';{APP}/resources-{runner.DEVICE}'
+    jungle.write_text(f'project.manifest = manifest.xml\nbase.resourcePath = {resources}\n'
                       f'base.sourcePath = {";".join(map(str, paths))}\n'
-                      f'{runner.DEVICE}.excludeAnnotations = {excluded}multilineBedtimeReminder\n')
+                      f'base.excludeAnnotations = {excluded}\n')
     prg = directory / f'{BASENAME}.prg'
     flags = ['-r', '-O', '2z', '--build-stats', '0'] if case in CLOSED else []
     with tempfile.TemporaryFile() as log:
@@ -869,7 +876,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
     env = {**os.environ, 'TMPDIR': str(scratch / 'tmp'), 'HOME': str(scratch / 'home'),
            'XDG_CACHE_HOME': str(Path.home() / '.cache')}
     sdk_clock = '08:00:00'
-    if base_case(case) in BINNING:
+    if scenario(case) in BINNING:
         # SensorHistory measures the requested duration back from SDK time, not the fixture clock.
         seconds = turn.second
         sdk_clock = f'{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}'
@@ -924,7 +931,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                                str(1 + key['x'] + key['width'] // 2), str(26 + key['y'] + key['height'] // 2),
                                'click', '1'], message='closed fixture button failed')
 
-            wait(r'APP (?:dashboard|cleared|reminder-setup)', 'closed fixture did not open')
+            wait(r'APP (?:dashboard|cleared|sleep-setup)', 'closed fixture did not open')
             if turn.label == 'service-after-clear':
                 key_check.close_app()
             else:
@@ -955,11 +962,6 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                            f'lines {len(observed.splitlines())}, launches {observed.count("SERVICE entry ")})')
             runner.require(collected, f'{turn.label}: no temporal collection (wait {result.returncode}, '
                            f'{context}; after {stages[-1] if stages else "launch"})')
-            if turn.label == 'registered-reminder':
-                runner.require(len(re.findall(r'^SERVICE reminder$', observed, re.M)) == 1 and
-                               re.search(r'^REMIND sent$', observed, re.M), 'registered service did not send one bedtime reminder')
-            if turn.label == 'late-night-sync':
-                runner.require(not re.search(r'^SERVICE reminder$', observed, re.M), 'late sync sent before the reminder window')
             runner.require(result.returncode == 0 and finish, f'{turn.label}: scheduled morning result never arrived '
                            f'(wait {result.returncode}; {context})')
             elapsed = int(finish[3])
@@ -980,12 +982,12 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                 runner.require(codes == [200, 200], f'{turn.label}: oversized string did not reach the decoder: {codes}')
             runner.require(finish[1] == want, f'{turn.label}: scheduled morning result never arrived ({context}; '
                            f'finish {finish[1]}, {finish[4]} B)' if want != 'declined' else f'{turn.label}: unexpected morning job')
-            stages = re.findall(r'SERVICE heap (collector|remind) (\d+)', observed)
-            runner.require([stage for stage, _ in stages] == ['collector', 'remind'], 'missing collector or reminder heap samples')
-            samples = [int(entry[2]), *(int(used) for _, used in stages), int(collected[1]),
+            collector = re.findall(r'SERVICE heap collector (\d+)', observed)
+            runner.require(len(collector) == 1, 'missing collector heap sample')
+            samples = [int(entry[2]), int(collector[0]), int(collected[1]),
                        *(int(used) for _, _, used in replies), int(finish[4])]
             if turn.reply == 'structured':
-                bounds = FIXTURE.MORNING_BODY_MIN
+                bounds = FIXTURE.STRUCTURED_MORNING_BODY_MIN
                 runner.require(len(sizes) == len(bounds) and all(size >= lower for size, lower in zip(sizes, bounds))
                                and int(finish[2]) == 2, 'representative two-night job differs')
             else:
@@ -1176,6 +1178,8 @@ def launch_install(runner, root, case, theme, phase):
     events = re.findall(r'(?m)^APP ((?:install|launch|glance) registered=\S+(?: \d+)? activity=\w+|update)$', observed)
     seen = f'(waits {waits}, events {events})'
     runner.require(all(code == 0 for code in waits.values()), f'{case}/{phase}: the log never showed what the case waits for {seen}')
+    if case == 'install-update' and phase == 'changed':
+        runner.require('APP kept bedtime preferences' in observed, 'update did not verify saved bedtime preferences')
     registers = re.findall(r'(?m)^APP glance registers (temporal|activity)$', observed)
     started = [e for e in events if e.split()[0] in ('install', 'update')]
     both = 'registered=duration 300 activity=true'
@@ -1367,7 +1371,7 @@ def run_case(runner, root, config, case, theme, twin=None):
         isolation_packages(root, prg)
         consumer_refusals(runner, root)
     result_by_phase = {}
-    for phase, _ in ([(turn.label, ()) for turn in CLOSED[case]] if case in CLOSED and case not in ('closed-reminder', 'closed-stop-and-settings') else phases(case)):
+    for phase, _ in ([(turn.label, ()) for turn in CLOSED[case]] if case in CLOSED and case != 'closed-stop-and-settings' else phases(case)):
         cmd = ['unshare', '-rn', 'bash', '-c',
                'ip link set lo up && exec unshare --map-user="$1" --map-group="$2" "${@:3}"', '_',
                str(os.getuid()), str(os.getgid()), sys.executable, str(Path(runner.__file__).resolve()),
@@ -1379,7 +1383,7 @@ def run_case(runner, root, config, case, theme, twin=None):
         print(f'{label}/{phase}: {shown}', flush=True)
     if case.endswith('-spare'):
         settle_spare(runner, label, case, result_by_phase, twin)
-    elif base_case(case) in BINNING:
+    elif scenario(case) in BINNING:
         # What the compiler says this unprobed image's service holds, kept beside the measured charge.
         for turn in CLOSED[case]:
             result_by_phase[turn.label]['service_image_bytes'] = image_bytes
@@ -1454,7 +1458,7 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
             try:
                 bad = (None, {'passed': False})
                 base = base_case(case)
-                baseline = f'{base}-nofeed-{theme}' if base in BINNING and not fed(case) else f'{base}-{theme}'
+                baseline = f'{base}-nofeed-{theme}' if scenario(case) in BINNING and not fed(case) else f'{base}-{theme}'
                 if case.endswith('-spare'):
                     if baseline not in results:
                         raise ValueError(f'{label}: its baseline {baseline} has no result, so nothing would be measured')

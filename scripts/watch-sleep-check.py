@@ -29,7 +29,7 @@ BED = WAKE - timedelta(minutes=505)
 FAILURE = personal.FAILURE + r"|SLEEP FAIL"
 SERVICE_REPLY = re.compile(r"^SERVICE reply (\w+) (-?\d+) (\d+)$", re.M)
 SERVICE_HEAP = 56 * 1024
-FRAMES = ("dashboard.png", "after-notification.png", "final.png")
+FRAMES = ("dashboard.png", "evening-silent.png", "final.png")
 
 
 class SleepServer(personal.PersonalServer):
@@ -71,7 +71,7 @@ def build(case, out):
                                      '(:glance :background) var DEMO as Dictionary or Null = null;\n')
     (out / "PersonalTransport.mc").write_text(fixture.walk_transport(src / "tests", PORT, foreground=case != "service"))
     # The simulator raises onAppInstall at every start, and the five-minute wake it registers runs a service turn
-    # before the walk seeds its storage. These walks are about the sleep sync, the page and the reminder, not the
+    # before the walk seeds its storage. These walks are about the sleep sync, the page and the service, not the
     # install, so the handlers get other names; the Personal suite's install cases cover the real ones.
     source = out / "source"
     shutil.copytree(src / "source", source)
@@ -130,14 +130,12 @@ def verify(case, log, sources, replies):
         match(log, rf"^SLEEP snap bed={bed} need=505(?:\.0+)? debt=50 wake={int(WAKE.timestamp())} from=schedule$")
     elif case == "evening":
         idle = match(log, r"^SLEEP idle$")
-        require(not re.search(r"^SLEEP dashboard", log, re.M), "a foreground dashboard opened before the cue")
-        sent = match(log, rf"^REMIND sent at=(\d+) bed={bed} used=(\d+) marker=bedtime evening={DAY}"
-                          r" body=Garmin window\.\nScheduled wake\.$")
-        match(log[sent.end():], r"^REMIND sent$")
-        require(idle.start() < sent.start(), "reminder observations out of order")
-        require(0 <= int(sent[1]) - (bed - 3600) <= 300, "reminder sent outside its five-minute window")
-        require(0 < int(sent[2]) < 56 * 1024, f"reminder used {sent[2]} bytes (limit is 56 KiB)")
-        require(len(re.findall(r"^REMIND sent at=", log, re.M)) == 1, "sent more than one reminder")
+        entry = match(log, r"^SERVICE entry at=(\d+) used=(\d+)$")
+        silent = match(log, r"^SLEEP evening silent$")
+        require(idle.start() < entry.start() < silent.start(), "evening observations out of order")
+        require(0 <= int(entry[1]) - (bed - 3600) <= 300, "service did not run in the old reminder window")
+        require(0 < int(entry[2]) < SERVICE_HEAP, "invalid evening service memory sample")
+        require(not re.search(r"^SLEEP dashboard|^REMIND ", log, re.M), "a dashboard or reminder opened in the service walk")
     else:
         entries = list(re.finditer(r"^SERVICE entry used=(\d+)$", log, re.M))
         require(len(entries) == 1, "service did not run exactly once")

@@ -12,8 +12,7 @@
 # .log. The overview shot (the dashboard) walks the pages using the
 # simulator's buttons and taps before capturing the dashboard again. The
 # eveningLoop shot starts with the automatic evening update and walks the wrap.
-# Wind down captures the initial notification route, with a separate button
-# and swipe walk that revisits ordinary Sleep.
+# Wind down captures the foreground menu route using the simulator's Start button.
 # Each menu shot waits for the line the app logs when it pushes the
 # menu over the dashboard. Menu2 is drawn by the system, so its text isn't in
 # the log and its scroll rail, switch and rows reach the rim (ink at radius 128
@@ -127,7 +126,7 @@ readable_text() {
       fi ;;
     overviewLow)
       expected=$'46 8\n18 LOW' ;;
-    windDown|windReview|windLate|windSchedule)
+    windDown|windLate)
       expected=$'14 WIND DOWN\n14 BED BY\n52 10:55 PM\n14 Wake 7:20 AM' ;;
     *) return 0 ;;
   esac
@@ -306,8 +305,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     case $name in
       overview) walk=scripts/watch-app-walk.sh ;;
       eveningLoop) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .* page=evening ' ;;
-      windReview) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .* review at=0 results=true$' ;;
-      wind*) ready='^Raring demo draw .* page=winddown ' ;;
+      windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .*page=menu$' ;;
     esac
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
     # The simulator sometimes never opens its port, or is captured before
@@ -422,16 +420,14 @@ shot sleepToday 13:10 today bedtime
 shot sleepLimited 21:25 sleep bedtime '"limited" => true'
 shot sleepTonight 20:45 sleepTonight bedtime
 shot sleepHistory 21:25 sleepHistory bedtime
-shot windDown 22:00 "" bedtime '"windDown" => true, "autoEvening" => true'
-shot windLate 22:54 "" bedtime '"windDown" => true'
-shot windSchedule 22:00 "" bedtime '"windDown" => true'
-shot windReview 22:00 "" bedtime '"windDown" => true, "windReview" => true, "autoEvening" => true'
+shot windDown 22:00 "" bedtime '"menu" => true, "windDown" => true'
+shot windLate 22:54 "" bedtime '"menu" => true, "windDown" => true'
 shot sleepNoBed 21:25 sleep trained
 shot evening 19:20 evening bedtime
 shot eveningAfterBed 22:20 evening bedtime
 shot eveningLoop 22:20 "" bedtime '"autoEvening" => true'
 shot menu 07:20 "" dashboard '"menu" => true'
-shot menuRemindOff 07:20 "" dashboard '"menu" => true, "remindOff" => true'
+shot menuGarmin 07:20 "" dashboard '"menu" => true'
 shot todayWaiting 08:20 today trained '"connected" => true'
 shot review 07:20 review review
 shot reviewSick 07:20 review review '"sickLast" => true'

@@ -2,18 +2,6 @@ import Toybox.Lang;
 
 (:background)
 module Bed {
-    const CUTOFF = 4 * 3600;
-    const STEP = 300;
-    const EARLIER = 900;
-    const MAX_MOVE = 5400;
-    function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
-
-    // A Garmin entry can date the night differently from where it ended.
-    function wakeOf(dd) {
-        var s = dd == null ? null : dd["be"];
-        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
-    }
-
     function nightMinute(raw) {
         var n = Connect.number(raw);
         if (n == null || n < 0 || n >= 1440 || n != n.toNumber()) { return null; }
@@ -25,6 +13,21 @@ module Bed {
         var a = nightMinute(from);
         var b = nightMinute(to);
         return a != null && b != null && a < b && b - a <= 180 ? a * 2048 + b : 0;
+    }
+
+}
+
+module Bed {
+    const CUTOFF = 4 * 3600;
+    const STEP = 300;
+    const EARLIER = 900;
+    const MAX_MOVE = 5400;
+    function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
+
+    // A Garmin entry can date the night differently from where it ended.
+    function wakeOf(dd) {
+        var s = dd == null ? null : dd["be"];
+        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
     }
 
     function sameZone(d, tz, row) {
@@ -68,7 +71,7 @@ module Bed {
         return [bed, start, wake];
     }
 
-    // A cue only uses the current confirmed night and a same-zone, dated schedule.
+    // Wind down uses the current confirmed night and a same-zone, dated schedule.
     function cue(now, d, tz) {
         var schedule = Source.schedule();
         if (schedule == null) { return null; }
@@ -89,9 +92,7 @@ module Bed {
             Clock.offset(wake) != tz || Clock.offset(reference) != tz || Clock.offset(bed) != tz) { return null; }
         return times;
     }
-}
 
-module Bed {
     function inputs(now, tz) {
         var d = evening(now, tz);
         var dd = Store.day(d);

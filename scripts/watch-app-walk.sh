@@ -30,25 +30,10 @@ show() {
     --until "$ready" --pid "$run" --timeout 10 >/dev/null
 }
 
-if [[ ${WATCH_APP_WALK:-} == windDown ]]; then
-  # Wind down occupies Sleep's usual place in the pre-bedtime order.
-  show today "$((screen_x + 130))" "$((screen_y + 185))" "$((screen_y + 75))"
-  show 'sleep' "$up_x" "$up_y"
-  show dashboard "$back_x" "$back_y"
-  show 'sleep' "$down_x" "$down_y"
-  show dashboard "$((screen_x + 130))" "$((screen_y + 75))" "$((screen_y + 185))"
-  show evening "$up_x" "$up_y"
-  show dashboard "$down_x" "$down_y"
-  echo 'Wind down notification route, ordinary Sleep, Back and This evening walk passed'
-  exit 0
-fi
-
-if [[ ${WATCH_APP_WALK:-} == windReview ]]; then
+if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; then
   read -r start_x start_y < <(button enter)
-  show 'review at=0 results=false' "$start_x" "$start_y"
-  show 'review at=3 results=false' "$up_x" "$up_y"
   show winddown "$start_x" "$start_y"
-  echo 'Bedtime notification waits for Keep this week before Wind down'
+  echo 'Wind down opens from the foreground menu'
   exit 0
 fi
 

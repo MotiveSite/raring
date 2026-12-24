@@ -22,7 +22,7 @@ from xml.etree import ElementTree
 
 fixture = importlib.import_module('personal-fixtures')
 ROOT = Path(__file__).resolve().parent.parent
-DEVICE = 'fenix9prosolar47mm'
+DEVICE = os.environ.get('WATCH_TEST_DEVICE', 'fenix9prosolar47mm')
 APP_ID = 'd19821b3941b4ed6b00dfba91d68ef4c'
 MODES = ('reference', 'fitness-age', 'history', 'oversize', *fixture.MORNING_MODES, 'opening', 'mismatch', 'weekly',
          'controls', 'controls-resume', 'integration')

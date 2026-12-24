@@ -65,9 +65,9 @@ class PersonalRefusalCheck extends PersonalCheckTransport {
     function refused(callback) { _refused++; }
 }
 
-class PersonalReminderSetup extends WatchUi.View {
+class PersonalSleepSetup extends WatchUi.View {
     function initialize() { View.initialize(); }
-    function onUpdate(dc) { dc.clear(); PersonalAppCases.mark("reminder-setup"); }
+    function onUpdate(dc) { dc.clear(); PersonalAppCases.mark("sleep-setup"); }
 }
 
 module PersonalAppCases {
@@ -250,7 +250,7 @@ module PersonalAppCases {
 
     function prepareClosed(day) {
         var scenario = PersonalFixture.scenario();
-        advance(scenario.equals("closed-reminder") ? 0 : -242 * 60);
+        advance(scenario.equals("closed-sleep-trial") ? 0 : -242 * 60);
         var turn = Store.get("fixtureTurn");
         // Opening is permitted even at this early clock. Keep the foreground inside its
         // request gap so subsequent observations belong to the registered temporal event.
@@ -265,13 +265,16 @@ module PersonalAppCases {
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
             if (scenario.equals("closed-faults")) {
                 Store.putDay(day - 1, {"rh" => 51});
+                var lead = PersonalFixture.storedLead();
+                if (lead != 0) { Store.put("sleepCue", [lead, -1]); }
             }
             if (scenario.equals("closed-morning") || scenario.equals("closed-stop-and-settings")) {
                 for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"be" => 7 * 3600}); }
             }
-            if (scenario.equals("closed-reminder")) {
-                Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
-                Store.put(Remind.SETTINGS, [60, -1]);
+            if (scenario.equals("closed-sleep-trial")) {
+                Store.put("sleepCue", [90, -1]);
+                Store.put("br", 1);
+                Store.put("bm", day - 1);
                 // No measured sleep yet; the last foreground plan is from yesterday.
                 Store.put("sleepPlan", {"bv" => day - 1, "bt" => NOW - 10 * 3600});
             }
@@ -291,23 +294,24 @@ module PersonalAppCases {
                     Store.putDay(d, dd);
                 }
             }
-        } else if (scenario.equals("closed-reminder")) {
-            advance(13 * 3600);
+        } else if (scenario.equals("closed-sleep-trial")) {
             Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
+            var prefs = Store.get("sleepCue");
+            var lead = turn <= 2 ? 90 : turn == 3 ? 60 : 30;
+            require(prefs[0] == lead && prefs[1] == -1 && Store.get("br") == 1,
+                "trial changed bedtime preferences");
+            require(Store.get("bm") == day - 1 && Store.get("sleepPlan")["bv"] == day - 1,
+                "trial attempted a bedtime notification or changed the foreground plan");
             require(Store.day(day)["pn"] == 480 && Store.get("personalMorning") == day,
                 "late sleep summary did not persist");
-            var attempt = Store.get("bm");
-            if (turn == 1) {
-                require(attempt == null && Store.get("fixtureReminder") == null, "attempt before the reminder window");
-            } else {
-                require(attempt instanceof Array && attempt[0] == day && Store.get("fixtureReminder") != null,
-                    "bedtime reminder did not persist");
-            }
-            require(Store.get("sleepPlan")["bv"] == day - 1, "service depended on a foreground sleep plan");
+            if (turn == 2 || turn == 3) { Store.put("sleepCue", [lead - 30, -1]); }
         } else if (scenario.equals("closed-stop-and-settings")) {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");
         } else if (scenario.equals("closed-faults") && turn <= 5) {
+            var prefs = Store.get("sleepCue");
+            var lead = PersonalFixture.storedLead();
+            require(lead == 0 ? prefs == null : prefs[0] == lead && prefs[1] == -1, "sleep reminder lead did not persist");
             var row = Store.day(day);
             var prior = Store.day(day - 1);
             require(prior["rh"] == 51 && row["rh"] == null && Store.get("personalMorning") == null && Store.get("gz") == null,
@@ -421,13 +425,6 @@ module PersonalAppCases {
                 _stage = 1;
                 Store.put("fixtureCleared", true);
                 mark("cleared");
-            }
-            return;
-        }
-        if (PersonalFixture.scenario().equals("closed-reminder") && Store.get("fixtureReminder") != null) {
-            if (_stage == 0 && view instanceof PageView && view.id == :sleep && view.windTimer != null) {
-                _stage = 1;
-                mark("wind-down");
             }
             return;
         }

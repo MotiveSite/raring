@@ -718,9 +718,6 @@ class PageView extends WatchUi.View {
         }
         var c = Nav.pageContext();
         if (reviewDue(c) || pushed) { return; }
-        var data = Nav.takeReminder(c);
-        if (data != null) { openWind(data); }
-        refreshWind(c);
         if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
         _asked = true;
         var due = Nav.dueUpdate(c);
@@ -733,12 +730,14 @@ class PageView extends WatchUi.View {
         }
     }
 
-    function openWind(data) {
-        id = :sleep;
-        _windEvening = data[1];
-        _windBed = data[2];
-        _windWake = data[3];
-        _asked = true;
+    function openWind(c) {
+        var evening = Bed.evening(c[:now], c[:tz]);
+        var p = WindDown.plan(evening, c);
+        if (p == null) { return false; }
+        _windEvening = evening;
+        _windBed = p[:bed];
+        _windWake = p[:wake];
+        return true;
     }
 
     function onHide() {
@@ -1128,7 +1127,7 @@ class ReviewView extends WatchUi.View {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             return true;
         }
-        var p = Nav.entry(Nav.context());
+        var p = Nav.page(:dashboard);
         WatchUi.switchToView(p[0], p[1], WatchUi.SLIDE_LEFT);
         return true;
     }

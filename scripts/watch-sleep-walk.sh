@@ -54,7 +54,7 @@ case "$scenario" in
     ;;
   evening)
     need '^SLEEP idle$' 30
-    finished='^(Background: )?REMIND sent$'
+    finished='^(Background: )?SLEEP evening silent$'
     ;;
   service)
     need '^SLEEP idle$' 30
@@ -80,7 +80,7 @@ if [[ $mode == manual ]]; then
   xdotool mousemove --window "$dialog" 187 167 click 1
 fi
 wait_service "$finished"
-if [[ $scenario == evening ]]; then capture "$out/after-notification.png"; fi
+if [[ $scenario == evening ]]; then capture "$out/evening-silent.png"; fi
 
 if [[ $mode == manual ]]; then
   # Reopen in the same simulator only after the service has reported; don't

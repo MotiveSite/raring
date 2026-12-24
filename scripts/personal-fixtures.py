@@ -109,6 +109,7 @@ WATCH_FIELDS = ('rh', 'hv', 'sl', 'nd', 'ss', 'nb', 'nx', 'be', 'ab', 'ws', 'we'
 RECOMMENDATION_SLOT = 24
 MORNING_MODES = ('morning', 'morning-recommendation')
 MORNING_BODY_MIN = (1182, 3211, 327, 3179, 327)
+STRUCTURED_MORNING_BODY_MIN = (1182, 4111, 327, 4111, 327)
 
 
 def watch_day(index, *, origin=WATCH_ORIGIN):
@@ -258,6 +259,9 @@ def watch_recommendation(index, *, origin=WATCH_ORIGIN):
 
 
 def structured_sleep(row, day):
+    row['sleepWindowConfirmed'] = True
+    row['nextSleepNeed'].update(calendarDate=str(day + DAY), recommendedBedtimeStartMins=1320,
+                                recommendedBedtimeEndMins=1360)
     for key in ('sleepNeed', 'nextSleepNeed'):
         row[key]['adjustments'] = [
             dict(source=source, adjustmentMinutes=value, impact=impact, confidence='HIGH',

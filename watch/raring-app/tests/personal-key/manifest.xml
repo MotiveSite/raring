@@ -5,7 +5,6 @@
             <iq:uses-permission id="Background"/>
             <iq:uses-permission id="Communications"/>
             <iq:uses-permission id="ComplicationPublisher"/>
-            <iq:uses-permission id="Notifications"/>
             <iq:uses-permission id="SensorHistory"/>
             <iq:uses-permission id="UserProfile"/>
         </iq:permissions>

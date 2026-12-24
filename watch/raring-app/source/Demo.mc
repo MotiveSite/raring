@@ -4,11 +4,6 @@ import Toybox.Lang;
 // demo build's DEMO dictionary names the fixture, the screen and the clock.
 // Nothing here is a person's reading, and the log stays silent.
 module Demo {
-    function reminderLaunch() {
-        var s = Snap.sleep();
-        return s == null ? null : [Remind.MARKER, s["bv"], s["bt"], s["bw"]];
-    }
-
     function weight(now, d, mode) {
         Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
         Weight.setUnit("kg");
@@ -40,7 +35,6 @@ module Demo {
         if (DEMO["sick"] == true) { Store.put("sk", 1); }
         // The menu's Sync now says when it last asked.
         if (DEMO["menu"] == true) { Store.put("gz", [d, 7 * 3600 + 12 * 60]); }
-        if (DEMO["remindOff"] == false) { Store.put(Remind.SETTINGS, [60, -1]); }
         // A saved Garmin key, so the morning can wait for Garmin.
         if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
         if (fixture == :empty) { return; }
@@ -195,7 +189,7 @@ module Demo {
         Store.putDay(d, today);
         Store.put("vo", [[Clock.month(d) - 3, 51], [Clock.month(d) - 2, 52], [Clock.month(d) - 1, 52], [Clock.month(d), 53]]);
         Store.put("gl", [[1, 2], [1, 150], [1, 20]]);
-        var reviewWeek = fixture == :review || DEMO["windReview"] == true ? week - 7 : week;
+        var reviewWeek = fixture == :review ? week - 7 : week;
         Store.put("rv", {"wk" => reviewWeek, "set" => [[1, 2], [1, 150], [1, 20]]});
         Snap.refresh(now, false);
         if (fixture == :bedtime) { SleepStory.refresh(now, Clock.offset(now)); }

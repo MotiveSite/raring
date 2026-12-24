@@ -42,7 +42,7 @@ class MenuCheck extends RaringApp {
                 _unconnectedMenuShown = true;
             }
             System.println("MENUCHECK order " + m.findItemById(:sync) + " " + m.findItemById(:sick) + " " +
-                m.findItemById(:remind) + " " + m.findItemById(:garmin));
+                m.findItemById(:garmin));
             menuLines();
         } else if (what == :sync && PersonalAppHost.connection() == :unconnected) {
             _accountCheck = new Timer.Timer();

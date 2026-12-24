@@ -39,9 +39,7 @@ class SleepEveningCheck extends RaringApp {
 
     function getServiceDelegate() {
         Connect.transport = new PersonalServiceTransport();
-        var service = new SleepEveningService();
-        Remind.probe = new Lang.Method(service, :sent);
-        return [service];
+        return [new SleepEveningService()];
     }
 }
 
@@ -117,7 +115,8 @@ module SleepFixture {
         Goals.confirm(d, Goals.settings());
         setSchedule(now);
         if (evening) {
-            Store.put(Remind.SETTINGS, [60, -1]);
+            Store.put("sleepCue", [60, -1]);
+            Store.put("bm", d - 1);
             Store.put("personalMorning", d);
             Store.put("sc", 2);
             Store.put("sleepPlan", {"bv" => d - 1, "bt" => now - 86400, "sc" => 1});
@@ -196,14 +195,14 @@ class SleepEveningService extends RaringService {
         RaringService.onTemporalEvent();
     }
 
-    function sent(at, bed, title, options, used) as Void {
-        if (Store.get("sc") != 2 || Store.get("sleepPlan")["sc"] != 1 || title.find("\nIn your window\n") == null) {
-            System.println("SLEEP FAIL reminder did not use current inputs over stale plan");
+    function collectTemporal(now) {
+        RaringService.collectTemporal(now);
+        var prefs = Store.get("sleepCue");
+        if (prefs[0] != 60 || prefs[1] != -1 || Store.get("bm") != PersonalReads.today(now) - 1) {
+            System.println("SLEEP FAIL evening service altered saved bedtime preferences or attempt");
             return;
         }
-        var data = options[:data];
-        System.println("REMIND sent at=" + at + " bed=" + bed + " used=" + used + " marker=" + data[0] + " evening=" + data[1] +
-            " body=" + options[:body]);
+        System.println("SLEEP evening silent");
     }
 }
 
