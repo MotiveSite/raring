@@ -1,3 +1,4 @@
+import Toybox.Application.Storage;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.Test;
@@ -68,6 +69,87 @@ function weightHistoryReplacesCoveredDaysAndKeepsUnknownSeparate(logger as Test.
     saved = Weight.load(1);
     Test.assert(!Weight.fresh(saved, now) && Weight.row(saved, d - 1)[1] == 220);
     Test.assert(Weight.latest(Weight.load(2), d) == null);
+    return true;
+}
+
+(:test)
+function weightPreferencesAndHistoryRoundTripNativeStorage(logger as Test.Logger) as Boolean {
+    fresh();
+    var fake = Store.fake;
+    var keys = [PersonalReads.KEY, Weight.HISTORY_KEY, Weight.NUDGE_KEY, Weight.UNIT_KEY, "weightReminder", "gb"];
+    var previous = new [keys.size()];
+    Store.fake = null;
+    for (var i = 0; i < keys.size(); i++) { previous[i] = Storage.getValue(keys[i]); }
+    try {
+        for (var i = 0; i < keys.size(); i++) { Store.drop(keys[i]); }
+        var now = T0;
+        var d = PersonalReads.today(now);
+        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "synthetic-weight-storage"});
+        var rows = Weight.decode(WeightTestData.reply([
+            WeightTestData.summary(d - 8, 79300, null, 720), WeightTestData.summary(d - 7, 78200, 21.0, 720)
+        ]), d - 13, d);
+        Weight.save(1, d, d - 13, rows, now);
+        var saved = Weight.load(1);
+        Test.assert(Weight.fresh(saved, now) && Weight.latest(saved, d) == d - 7);
+        Test.assert(Weight.row(saved, d - 8)[1] == null && Weight.row(saved, d - 7)[1] == 210);
+        Test.assert(Weight.row(saved, d).size() == 0 && Weight.row(saved, d - 14) == null);
+        for (var i = 0; i < 2; i++) {
+            var unit = i == 0 ? "kg" : "lb";
+            Weight.setUnit(unit);
+            Test.assert(unit.equals(Storage.getValue(Weight.UNIT_KEY)) && unit.equals(Weight.unitSetting()));
+            Test.assert(Weight.pounds() == (i == 1));
+        }
+        Weight.setUnit(:device);
+        Test.assert(Storage.getValue(Weight.UNIT_KEY) == null);
+        Test.assertEqual(0, Weight.interval());
+        Weight.settings(7);
+        Test.assertEqual(7, Storage.getValue("weightReminder"));
+        Test.assert(Weight.show(saved, now)[1] && Weight.state()[0] == :shown);
+        Test.assert(Storage.getValue(Weight.NUDGE_KEY)[0] instanceof Number);
+        Weight.finish(:snooze, now);
+        Test.assert(Weight.state()[0] == :snooze && !Weight.ready(now + Weight.COOLDOWN - 1));
+        var later = now + Weight.COOLDOWN;
+        WeightTestData.tail(d + 7, 7, later, 1);
+        Test.assert(!Weight.show(Weight.load(1), later)[1] && Weight.state()[0] == :shownAgain);
+        Weight.finish(:dismiss, later);
+        Test.assert(Weight.state()[0] == :dismiss && !Weight.ready(later));
+        Weight.settings(0);
+        Test.assert(Weight.interval() == 0 && Weight.dashboard(later) == null);
+        Test.assert(Weight.row(Weight.load(1), d - 8)[0] == 79300);
+    } finally {
+        for (var i = 0; i < keys.size(); i++) {
+            if (previous[i] == null) { Store.drop(keys[i]); }
+            else { Store.put(keys[i], previous[i]); }
+        }
+        Store.fake = fake;
+    }
+    return true;
+}
+
+(:test)
+function weightIgnoresInvalidStoredFieldsWithoutLosingValidDates(logger as Test.Logger) as Boolean {
+    fresh();
+    var now = T0;
+    var d = WeightTestData.seed(now, 1);
+    var saved = WeightTestData.tail(d, 7, now, 1);
+    Store.put(Weight.UNIT_KEY, 1);
+    Store.put("weightReminder", "7");
+    Store.put(Weight.NUDGE_KEY, [9, now, 1]);
+    Test.assert(Weight.unitSetting() == null && Weight.interval() == 0 && Weight.ready(now));
+    Store.put(Weight.NUDGE_KEY, [2]);
+    Test.assert(Weight.ready(now));
+    Store.put(Weight.NUDGE_KEY, [3, now, 2]);
+    Test.assert(Weight.state()[0] == :ready && !Weight.ready(now));
+    saved["days"][d.toString()] = ["78200", null];
+    saved["days"][d - 1] = [79500, 210];
+    saved["days"][(d - 2).toString()] = [79500, "21"];
+    saved["first"] = "invalid";
+    Test.assert(!Weight.fresh(saved, now) && Weight.row(saved, d) == null && Weight.row(saved, d - 2) == null);
+    Test.assert(Weight.latest(saved, d) == d - 7);
+    saved = Weight.save(1, d, d, [[79800, null]], now);
+    Test.assert(!saved["days"].hasKey(d - 1) && Weight.latest(saved, d) == d && Weight.row(saved, d - 7)[0] == 78200);
+    Store.put(Weight.HISTORY_KEY, {"revision" => 1, "days" => []});
+    Test.assert(Weight.latest(Weight.load(1), d) == null);
     return true;
 }
 

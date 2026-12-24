@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Monkey C face tests against a fixture published by the app.
 # WATCH_TEST_APP=raring-app runs only the unmodified app's unit suite.
-#   scripts/watch-isolated.sh scripts/watch-face-tests.sh [output-directory] [device]
+#   scripts/watch-isolated.sh scripts/watch-face-tests.sh [output-directory] [device] [app-test-name]
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 private=
@@ -36,7 +36,7 @@ if [[ ${1:-} == --sim ]]; then
     sleep 1 # no-sleeps: bounded readiness poll for the simulator listener
   done
   listen || { echo "Simulator did not start: $log.sim" >&2; exit 1; }
-  timeout 180s monkeydo "$prg" "$device" -t >"$log" 2>&1 &
+  timeout 180s monkeydo "$prg" "$device" -t "${@:4}" >"$log" 2>&1 &
   run=$!
   status=0
   wait "$run" || status=$?
@@ -60,6 +60,8 @@ else
   app=${WATCH_TEST_APP:-raring-face}
   out=${1:-.data/${app#raring-}-tests}
   device=${2:-fenix9prosolar47mm}
+  test_name=${3:-}
+  [[ ! $test_name || $app == raring-app ]] || { echo 'A test name requires WATCH_TEST_APP=raring-app' >&2; exit 2; }
   mkdir -p "$out"
   out=$(realpath "$out")
   # Unit build info must not inherit fixtures from an earlier screenshot build.
@@ -89,7 +91,7 @@ build() {
 }
 
 run_tests() {
-  scripts/watch-isolated.sh xvfb-run -a -s '-screen 0 1280x1024x24' "$0" --sim "$out/$1.prg" "$out/$2" "$device"
+  scripts/watch-isolated.sh xvfb-run -a -s '-screen 0 1280x1024x24' "$0" --sim "$out/$1.prg" "$out/$2" "$device" ${test_name:+"$test_name"}
 }
 
 if [[ $app == raring-face && ! $private ]]; then

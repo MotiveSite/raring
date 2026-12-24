@@ -108,6 +108,9 @@ if [[ -n $app_test_changes ]] || ! git rev-parse --verify --quiet HEAD^ >/dev/nu
   . scripts/heavy-memory.sh
   watch_step watch-app-tests scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
     env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/app-tests"
+  watch_step watch-weight-storage scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
+    env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh \
+    "$out/weight-storage" fr970 weightPreferencesAndHistoryRoundTripNativeStorage
 fi
 watch_step watch-companion env WATCH_TEST_APP=raring-face \
   scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/companion"

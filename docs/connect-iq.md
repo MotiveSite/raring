@@ -27,7 +27,7 @@ Simulator fixtures can verify the chart and coverage rules, not the cadence or r
 
 ## Run tests
 
-`just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
+`just check` runs repository checks, Connect IQ tests and signed-package simulator checks. It uses synthetic data. `just check-quick` omits signed-package smoke and app screenshots. For app changes, the Solar app suite and a focused Forerunner 970 test round-trip Weight history, units and reminders through real `Application.Storage`. Screenshot fixtures use `Store.fake` and do not test the SDK serializer. For a focused simulator command, run the appropriate script inside the pinned SDK shell with `scripts/watch-isolated.sh`. Do not point simulator tests at a working watch installation.
 
 Before signing a Store beta that changes the background reader, run `nix develop .#watch -c scripts/heavy --memory-gb 4 python3 scripts/watch-personal-check.py --mode memory` on the combined source. It checks delivery with and without the synthetic heart-rate iterator, including recovery after faults, and requires at least 1,024 B spare for each measured reply. The runner uses the private isolated simulator.
 

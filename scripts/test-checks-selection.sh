@@ -40,11 +40,13 @@ run_case() {
   fi
   grep -qxF raring-face "$out/watch-companion.log"
   if [[ $expected == run ]]; then
-    grep -qxF raring-app "$out/watch-app-tests.log" || {
-      echo "FAIL: $name did not select watch-app-tests in app-only mode" >&2; exit 1;
-    }
-  elif [[ -e $out/watch-app-tests.log ]]; then
-    echo "FAIL: $name selected watch-app-tests" >&2; exit 1
+    for step in watch-app-tests watch-weight-storage; do
+      grep -qxF raring-app "$out/$step.log" || {
+        echo "FAIL: $name did not select $step in app-only mode" >&2; exit 1;
+      }
+    done
+  elif [[ -e $out/watch-app-tests.log || -e $out/watch-weight-storage.log ]]; then
+    echo "FAIL: $name selected watch app tests" >&2; exit 1
   fi
 }
 

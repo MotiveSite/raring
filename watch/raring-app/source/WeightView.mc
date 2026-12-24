@@ -29,10 +29,10 @@ module Weight {
     function options(view, page) {
         var m = new WatchUi.Menu2({:title => page == :units ? "Weight units" : page == :interval ? "Weight reminders" : "Weight"});
         if (page == :units) {
-            var unit = Store.get("weightUnits");
+            var unit = Weight.unitSetting();
             m.addItem(new WatchUi.MenuItem("Watch setting", unit == null ? "Selected" : null, :device, null));
-            m.addItem(new WatchUi.MenuItem("Kilograms", unit == :kg ? "Selected" : null, :kg, null));
-            m.addItem(new WatchUi.MenuItem("Pounds", unit == :lb ? "Selected" : null, :lb, null));
+            m.addItem(new WatchUi.MenuItem("Kilograms", "kg".equals(unit) ? "Selected" : null, "kg", null));
+            m.addItem(new WatchUi.MenuItem("Pounds", "lb".equals(unit) ? "Selected" : null, "lb", null));
         } else if (page == :interval) {
             var days = Weight.interval();
             m.addItem(new WatchUi.MenuItem("Off", days == 0 ? "Selected" : null, 0, null));
@@ -63,8 +63,7 @@ module Weight {
                 Weight.settings(id);
                 Menu.refresh();
             } else if (_page == :units) {
-                if (id == :device) { Store.drop("weightUnits"); }
-                else { Store.put("weightUnits", id); }
+                Weight.setUnit(id);
             } else if (id == :interval || id == :units) {
                 Weight.options(_view, id);
                 return;

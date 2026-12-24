@@ -10,7 +10,8 @@ module Weight {
 
     function load(revision) {
         var saved = Store.get(HISTORY_KEY);
-        if (saved instanceof Dictionary && saved["revision"] == revision) { return saved; }
+        if (revision != null && saved instanceof Dictionary && saved["revision"] == revision &&
+                saved["days"] instanceof Dictionary) { return saved; }
         return {"revision" => revision, "days" => {}};
     }
 
@@ -79,8 +80,8 @@ module Weight {
         var keys = days.keys();
         for (var i = 0; i < keys.size(); i++) {
             var key = keys[i];
-            var d = key.toNumber();
-            if (d <= today - DAYS || d > today) { days.remove(key); }
+            var d = storedDay(key);
+            if (d == null || d <= today - DAYS || d > today) { days.remove(key); }
         }
         for (var i = 0; i < rows.size(); i++) { days[(first + i).toString()] = rows[i]; }
         if (first + rows.size() - 1 == today) {
@@ -101,11 +102,27 @@ module Weight {
 
     function fresh(saved, now) {
         var stamp = saved["checked"];
-        return saved["failed"] != true && stamp instanceof Number && stamp <= now && now - stamp < Clock.DAY &&
-            saved["through"] == PersonalReads.today(now) && PersonalReads.today(stamp) == saved["through"];
+        var first = saved["first"];
+        var through = saved["through"];
+        return saved["failed"] == false && stamp instanceof Number && stamp <= now && now - stamp < Clock.DAY &&
+            through == PersonalReads.today(now) && PersonalReads.today(stamp) == through &&
+            first instanceof Number && first <= through && first > through - DAYS;
     }
 
-    function row(saved, day) { return saved["days"][day.toString()]; }
+    function storedDay(key) {
+        if (!(key instanceof String)) { return null; }
+        var day = key.toNumber();
+        return day != null && key.equals(day.toString()) ? day : null;
+    }
+
+    function row(saved, day) {
+        var reading = saved["days"][day.toString()];
+        if (!(reading instanceof Array)) { return null; }
+        if (reading.size() == 0) { return reading; }
+        if (reading.size() != 2 || !(reading[0] instanceof Number) || reading[0] < 10 || reading[0] > 1000000) { return null; }
+        var fat = reading[1];
+        return fat == null || (fat instanceof Number && fat >= 1 && fat <= 1000) ? reading : null;
+    }
 
     function latest(saved, today) {
         var days = saved["days"];
@@ -113,8 +130,10 @@ module Weight {
         var newest = null;
         for (var i = 0; i < keys.size(); i++) {
             var key = keys[i];
-            var day = key.toNumber();
-            if (day <= today && day > today - DAYS && (newest == null || day > newest) && days[key].size() > 0) { newest = day; }
+            var day = storedDay(key);
+            if (day == null || day > today || day <= today - DAYS || (newest != null && day <= newest)) { continue; }
+            var reading = row(saved, day);
+            if (reading != null && reading.size() > 0) { newest = day; }
         }
         return newest;
     }
@@ -194,9 +213,21 @@ module Weight {
         return null;
     }
 
+    const UNIT_KEY = "weightUnits";
+
+    function unitSetting() {
+        var unit = Store.get(UNIT_KEY);
+        return "kg".equals(unit) || "lb".equals(unit) ? unit : null;
+    }
+
+    function setUnit(unit) {
+        if ("kg".equals(unit) || "lb".equals(unit)) { Store.put(UNIT_KEY, unit); }
+        else { Store.drop(UNIT_KEY); }
+    }
+
     function pounds() {
-        var setting = Store.get("weightUnits");
-        return setting == :lb || (setting != :kg && System.getDeviceSettings().weightUnits == System.UNIT_STATUTE);
+        var unit = unitSetting();
+        return "lb".equals(unit) || (unit == null && System.getDeviceSettings().weightUnits == System.UNIT_STATUTE);
     }
 
     function units(metric, pounds, change) {
@@ -217,23 +248,32 @@ module Weight {
     const COOLDOWN = 7 * Clock.DAY;
     const CONFIRM_FOR = 120;
     const NUDGE_KEY = "weightNudge";
+    // These positions are persisted; append new steps rather than reordering them.
+    const NUDGE_STEPS = [:ready, :shown, :shownAgain, :snooze, :dismiss];
+
+    function validInterval(days) { return days instanceof Number && (days == 4 || days == 7 || days == 14); }
 
     function interval() {
         var days = Store.get("weightReminder");
-        return days == 4 || days == 7 || days == 14 ? days : 0;
+        return validInterval(days) ? days : 0;
     }
 
     function settings(days) {
-        Store.put("weightReminder", days);
+        Store.put("weightReminder", validInterval(days) ? days : 0);
     }
 
     function state() {
         var saved = Store.get(NUDGE_KEY);
-        if (!(saved instanceof Array)) { return [:ready, null]; }
-        return saved[2] == Weight.revision() ? saved : [:ready, saved[1]];
+        if (!(saved instanceof Array) || saved.size() != 3) { return [:ready, null]; }
+        var step = saved[0];
+        var at = saved[1];
+        var revision = saved[2];
+        if (!(step instanceof Number) || step < 0 || step >= NUDGE_STEPS.size() ||
+                (at != null && (!(at instanceof Number) || at < 0)) || !(revision instanceof Number)) { return [:ready, null]; }
+        return [revision == Weight.revision() ? NUDGE_STEPS[step] : :ready, at];
     }
 
-    function mark(step, at) { Store.put(NUDGE_KEY, [step, at, Weight.revision()]); }
+    function mark(step, at) { Store.put(NUDGE_KEY, [NUDGE_STEPS.indexOf(step), at, Weight.revision()]); }
 
     function observe(saved, now) {
         var n = interval();

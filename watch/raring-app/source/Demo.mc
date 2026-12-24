@@ -11,7 +11,7 @@ module Demo {
 
     function weight(now, d, mode) {
         Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
-        Store.put("weightUnits", :kg);
+        Weight.setUnit("kg");
         var through = mode == :stale || mode == :nudgeStale ? d - 2 : d;
         var rows = new [44];
         for (var i = 0; i < rows.size(); i++) {
