@@ -8,19 +8,45 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 NS = "http://www.garmin.com/xml/connectiq"
+LISTINGS = ("raring-app", "raring-face")
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+LISTING_URL = r"https://apps\.garmin\.com/apps/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 
-def version_key(value):
+def version_key(value, label):
+    if len(value) > 20 or not re.fullmatch(VERSION, value):
+        raise ValueError(f"{label} must be a canonical major.minor.patch version with no leading zeroes (20 characters max)")
     return tuple(map(int, value.split(".")))
+
+
+def verified_listing_url(root, listing, supplied_url):
+    config = root / "listings.json"
+    if not config.exists():
+        raise ValueError("create a private listings.json with verified Store URLs before preparing a handoff")
+    metadata = config.lstat()
+    if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077):
+        raise ValueError("listings.json must be an owned, private regular file")
+    urls = json.loads(config.read_text(encoding="utf-8"))
+    if (not isinstance(urls, dict) or any(name not in LISTINGS or not isinstance(url, str)
+            or not re.fullmatch(LISTING_URL, url) for name, url in urls.items())):
+        raise ValueError("listings.json must map known listings to canonical Connect IQ Store URLs")
+    if len(set(urls.values())) != len(urls):
+        raise ValueError("app and face must have different Store listing URLs")
+    if listing not in urls:
+        raise ValueError(f"listings.json has no verified Store URL for {listing}")
+    if not re.fullmatch(LISTING_URL, supplied_url):
+        raise ValueError("give a canonical Connect IQ Store listing URL")
+    if supplied_url != urls[listing]:
+        raise ValueError(f"Store listing URL does not match the verified URL for {listing}")
+    return urls[listing]
 
 
 def git(*args):
@@ -65,8 +91,8 @@ def export(args, record, package, commit, key):
         tree.write(strings, encoding="utf-8")
         (app / "gen").mkdir(exist_ok=True)
         with (app / "gen/BuildInfo.mc").open("w") as f:
-            subprocess.run(["bash", ROOT / "scripts/watch-build-info.sh",
-                            f"{timestamp()[:10]} {commit[:12]}"], stdout=f, check=True)
+            subprocess.run(["bash", ROOT / "scripts/watch-build-info.sh", f"Store {args.version}"],
+                           stdout=f, check=True)
         signed = work / package.name
         compiled = subprocess.run(["monkeyc", "-f", "monkey.jungle", "-e", "-r", "-O", "2z", "-w",
                                    "-y", key, "-o", signed], cwd=app, stdout=subprocess.PIPE,
@@ -88,17 +114,14 @@ def export(args, record, package, commit, key):
         return listing_id, sha256
 
 
-def prepare(args, record, package):
-    for earlier in record.parent.iterdir():
-        if re.fullmatch(VERSION, earlier.name) and version_key(args.version) <= version_key(earlier.name):
-            raise ValueError(f"version must be higher than the existing record {earlier.name}")
+def prepare(args, record, package, version):
     baseline = args.last_published
-    if (not baseline.strip() or len(baseline) > 20 or len(baseline.splitlines()) != 1
-            or (re.fullmatch(VERSION, baseline) and version_key(args.version) <= version_key(baseline))):
-        raise ValueError("give the verified last published version and a higher new version")
-    listing = urlsplit(args.listing_url)
-    if listing.scheme != "https" or listing.netloc != "apps.garmin.com" or "/apps/" not in listing.path:
-        raise ValueError("give the verified Connect IQ Store listing URL")
+    if version <= version_key(baseline, "last published version"):
+        raise ValueError("give a version higher than the verified last published version")
+    for earlier in record.parent.iterdir():
+        if re.fullmatch(VERSION, earlier.name) and version <= version_key(earlier.name, "recorded version"):
+            raise ValueError(f"version must be higher than the existing record {earlier.name}")
+    listing_url = verified_listing_url(record.parent.parent, args.listing, args.listing_url)
     whats_new = args.whats_new.read_text(encoding="utf-8").strip()
     if not whats_new:
         raise ValueError("write paste-ready What's New before preparing the handoff")
@@ -120,7 +143,7 @@ def prepare(args, record, package):
                "last_published": baseline, "commit": commit, "file": package.name,
                "sha256": sha256}, indent=2) + "\n")
     write_once(record / "WHATS-NEW.txt", whats_new + "\n")
-    write_once(record / "HANDOFF.txt", f"Listing: {args.listing_url}\nFile: {package.name}\n"
+    write_once(record / "HANDOFF.txt", f"Listing: {listing_url}\nFile: {package.name}\n"
                f"App Version: {args.version}\nWhat's New: WHATS-NEW.txt\n")
     write_once(record / "prepared", timestamp() + "\n")
     print(record / "HANDOFF.txt")
@@ -153,15 +176,14 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     for action in ("prepare", "skip", "confirm-upload", "confirm-install"):
         command = commands.add_parser(action)
-        command.add_argument("listing", choices=("raring-app", "raring-face"))
+        command.add_argument("listing", choices=LISTINGS)
         command.add_argument("version")
         if action == "prepare":
             command.add_argument("--last-published", required=True)
             command.add_argument("--listing-url", required=True)
             command.add_argument("--whats-new", type=Path, required=True)
     args = parser.parse_args()
-    if len(args.version) > 20 or not re.fullmatch(VERSION, args.version):
-        parser.error("use an exact major.minor.patch version with no leading zeroes (20 characters max)")
+    version = version_key(args.version, "version")
     os.umask(0o077)
     root = args.private_root.resolve(strict=True)
     if (not root.is_dir() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077
@@ -177,7 +199,7 @@ def main():
         record = listing / args.version
         package = record / f"{args.listing.upper()}-{args.version}.iq"
         if args.action == "prepare":
-            prepare(args, record, package)
+            prepare(args, record, package, version)
         else:
             confirm(args.action, record, package)
 

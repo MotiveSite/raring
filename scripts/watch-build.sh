@@ -3,8 +3,8 @@
 #   scripts/watch-build.sh probe [fenix9prosolar47mm]
 # Writes watch/build/<device>/<APP>.prg (or into WATCH_BUILD_OUT_DIR), the app
 # directory uppercased with no extra prefix (raring-face -> RARING-FACE.prg, raring-app -> RARING-APP.prg,
-# probe -> PROBE.prg); the build ID shown on the watch is the commit, "+" if
-# the app has uncommitted changes, and the build time.
+# probe -> PROBE.prg); the test-build diagnostic ID includes the commit, "+"
+# if the app has uncommitted changes, and the build date.
 # WATCH_DEMO (a Monkey C dictionary) builds simulator fixtures into a face for
 # screenshots; never install such a build. Prints the compiler's memory report.
 set -euo pipefail
