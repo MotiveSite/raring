@@ -463,6 +463,7 @@ class PersonalReadJob {
     hidden var _text = false;
     private var _transport;
     private var _last;
+    private var _room;
 
     function initialize(now, r, done, own) {
         _now = now;
@@ -515,16 +516,19 @@ class PersonalReadJob {
         _last = Connect.stamp();
         // The SDK builds a text reply in two blocks of its size and cannot move what the request allocated to
         // make room. Taking the rest of the heap meanwhile keeps those allocations out of the middle of it.
+        // 16 KB already holds both. reply() frees it too, for a request that answers before it returns.
         var spare = System.getSystemStats().freeMemory - authorization.length() - 1024;
-        var hold = kind == :sleep && _text && spare > 0 ? new [spare]b : null;
+        if (spare > 16384) { spare = 16384; }
+        _room = kind == :sleep && _text && spare > 0 ? new [spare]b : null;
         Connect.request(PersonalReads.HOST + path, null, opts, _pending);
-        hold = null;
+        _room = null;
     }
 
     function sleep(a, b) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(a) + "&endDate=" + Clock.iso(b)); }
     function hrv(a, b) { get(:hrv, "/hrv-service/hrv/daily/" + Clock.iso(a) + "/" + Clock.iso(b)); }
 
     function reply(call, code, body) {
+        _room = null;
         // A real 429 applies to the shared gate even after this lease expires.
         if (code == 429) { Store.put("gb", Connect.stamp()); }
         if (call != _pending) { return; }

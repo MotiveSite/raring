@@ -140,7 +140,7 @@ def verify(case, log, sources, replies):
         require(not re.search(r"^SLEEP dashboard", log, re.M), "dashboard opened in the service walk")
         sent = list(re.finditer(r"^REMIND sent$", log, re.M))
         require((len(sent) == 1 and observed.start() < sent[0].start()) if case == "cue" else not sent,
-                "only an opted-in reminder should fire in the window")
+                "only an enabled reminder should fire in the window")
     else:
         entries = list(re.finditer(r"^SERVICE entry used=(\d+)$", log, re.M))
         require(len(entries) == 1, "service did not run exactly once")

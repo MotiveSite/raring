@@ -45,8 +45,8 @@ class SpareFloor(unittest.TestCase):
 
 class Selection(unittest.TestCase):
     def test_each_saved_lead_gets_a_fed_baseline_and_measurement(self):
-        for lead in (30, 60, 90):
-            case = f'closed-faults-{lead}'
+        for name, lead in (('off', 0), ('30', 30), ('60', 60), ('90', 90)):
+            case = f'closed-faults-{name}'
             twin = case + '-feed-spare'
             self.assertIn(case, app.MEMORY_CASES)
             self.assertEqual(app.STORED_LEADS[case], lead)
@@ -57,7 +57,9 @@ class Selection(unittest.TestCase):
     def test_the_layout_sweep_repeats_every_lead_at_every_size(self):
         self.assertLessEqual({0, 1024}, set(app.LAYOUT_EXTRA))
         self.assertLess(max(b - a for a, b in zip(app.LAYOUT_EXTRA, app.LAYOUT_EXTRA[1:])), 512)
-        bases = ('closed-sleep-trial', 'closed-reminder', 'closed-reminder-30', 'closed-reminder-90', 'closed-faults', *app.STORED_LEADS)
+        # Saved Off, no saved choice and each saved lead, for the late sync and then the resume.
+        bases = ('closed-sleep-trial', 'closed-reminder', 'closed-reminder-30', 'closed-reminder-60', 'closed-reminder-90',
+                 'closed-faults', 'closed-faults-off', 'closed-faults-30', 'closed-faults-60', 'closed-faults-90')
         self.assertEqual(set(app.LAYOUT), {f'{base}_{extra}' for base in bases for extra in app.LAYOUT_EXTRA})
         for case in app.LAYOUT:
             self.assertIn(case, app.MEMORY_CASES)

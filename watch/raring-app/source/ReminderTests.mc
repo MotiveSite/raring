@@ -63,7 +63,6 @@ module ReminderTest {
         Goals.confirm(d, Goals.settings());
         Store.put(PersonalReads.IMPORTED, {"end" => d, "revision" => 1});
         Store.put("fx", local(d, 6, 0));
-        Store.put(Remind.SETTINGS, [60, -1]);
         schedule(d, 45);
     }
 
@@ -107,7 +106,7 @@ module ReminderTest {
 }
 
 (:test)
-function optedInReminderRunsForFourteenNightsWithoutADailyOpen(logger as Test.Logger) as Boolean {
+function defaultReminderRunsForFourteenNightsWithoutADailyOpen(logger as Test.Logger) as Boolean {
     var first = Clock.parse("2026-12-14");
     for (var mode = 0; mode < 3; mode++) {
         ReminderTest.begin(first);
@@ -165,7 +164,7 @@ function closedReminderReevaluatesLateAndChangedReadingsWithoutExtraRequests(log
 (:test)
 function closedReminderStaysQuietWithoutAnActionableCurrentNight(logger as Test.Logger) as Boolean {
     var d = Clock.parse("2026-12-15");
-    for (var i = 0; i < 9; i++) {
+    for (var i = 0; i < 10; i++) {
         ReminderTest.begin(d);
         if (i == 0) { ReminderTest.readings.available = false; }
         if (i == 1) { Store.put(Remind.SETTINGS, [0, -1]); }
@@ -175,7 +174,8 @@ function closedReminderStaysQuietWithoutAnActionableCurrentNight(logger as Test.
         if (i == 5) { Source.scheduleFeed[0] = local(d, 22, 25); } // Bed 22:15: not materially earlier.
         if (i == 6) { ReminderTest.readings.adjusted = 570; } // Bed 21:15: too far ahead of the schedule.
         if (i == 7) { Store.put("sk", 1); }
-        if (i == 8) { Store.drop(Remind.SETTINGS); Store.put("sleepCue", [60, -1]); }
+        if (i == 8) { Store.put("sleepCue", [0, -1]); }
+        if (i == 9) { Store.put("br", 0); }
         Store.put("sleepPlan", {"bv" => d, "bt" => local(d, 22, 15)});
         ReminderTest.passes(local(d, 7, 5), local(d, 9, 30));
         ReminderTest.passes(local(d, 20, 0), local(d, 23, 0));

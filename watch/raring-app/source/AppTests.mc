@@ -3731,7 +3731,7 @@ function syncNowWithoutAKeyAsksForOne(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function savedBedtimePreferencesDoNotEnableNotificationControls(logger as Test.Logger) as Boolean {
+function savedBedtimeLeadsFromEarlierBuildsAreKept(logger as Test.Logger) as Boolean {
     var d = Clock.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     for (var lead = 30; lead <= 90; lead += 30) {
@@ -3747,7 +3747,7 @@ function savedBedtimePreferencesDoNotEnableNotificationControls(logger as Test.L
         Test.assertEqual(:dashboard, start.id);
         var menu = Menu.build(Nav.clock);
         var reminder = menu.getItem(menu.findItemById(:remind));
-        Test.assert(reminder.getSubLabel().equals("Off") && menu.findItemById(:wind) >= 0);
+        Test.assert(reminder.getSubLabel().equals(lead + " min before bed") && menu.findItemById(:wind) >= 0);
         Test.assertEqual(lead, Store.get("sleepCue")[0]);
         Test.assertEqual(21 * 60, Store.get("sleepCue")[1]);
         Test.assertEqual(1, Store.get("br"));
@@ -3877,25 +3877,33 @@ function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function bedtimeReminderRequiresExplicitOptInAfterUpgrade(logger as Test.Logger) as Boolean {
+function bedtimeReminderDefaultsToSixtyAndKeepsSavedChoices(logger as Test.Logger) as Boolean {
     fresh();
     var menu = Menu.build(T0);
     Test.assert(menu.findItemById(:remind) >= 0);
-    Store.put("br", 1);
-    Store.put("sleepCue", [90, 1275]);
-    Test.assert(!Remind.enabled());
-    Test.assertEqual("Off", Menu.cueLabel());
-    Store.put(Remind.SETTINGS, [30, 1275]);
-    Test.assert(Remind.enabled());
+    Source.scheduleFeed = [T0 + 3600, T0 + Clock.DAY];
+    // Saved [bedtimeReminder, sleepCue, br], then the lead and Garmin cue minute in force.
+    var cases = [
+        [null, null, null, 60, -1], [null, null, 1, 60, -1], [null, null, 0, 0, -1],
+        [null, [0, -1], null, 0, -1], [null, [0, 1275], 1, 0, 1275], [null, [30, -1], 0, 30, -1],
+        [null, [60, 1275], 1, 60, 1275], [null, [90, -1], null, 90, -1],
+        [[0, 1275], [90, -1], 1, 0, 1275], [[30, -1], null, 0, 30, -1], [[60, -1], [0, -1], 0, 60, -1],
+        [[90, 1275], null, null, 90, 1275]];
+    for (var i = 0; i < cases.size(); i++) {
+        var row = cases[i];
+        var keys = [Remind.SETTINGS, "sleepCue", "br"];
+        for (var k = 0; k < 3; k++) {
+            if (row[k] == null) { Store.drop(keys[k]); }
+            else { Store.put(keys[k], row[k]); }
+        }
+        var prefs = Remind.settings();
+        Test.assert(prefs[0] == row[3] && prefs[1] == row[4] && Remind.enabled() == (row[3] != 0));
+        Test.assertEqual(row[3] == 0 ? "Off" : row[3] + " min before bed", Menu.cueLabel());
+    }
     Source.scheduleFeed = [null, null];
     Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
     Source.scheduleFeed = [null, T0 + Clock.DAY];
     Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
-    Source.scheduleFeed = [T0 + 3600, T0 + Clock.DAY];
-    Test.assertEqual("30 min before bed", Menu.cueLabel());
-    Store.put(Remind.SETTINGS, [0, 1275]);
-    Test.assert(!Remind.enabled() && Remind.settings()[1] == 1275);
-    Test.assertEqual(90, Store.get("sleepCue")[0]);
     return true;
 }
 
@@ -3940,11 +3948,13 @@ function reminderSendsOnlyInTheFiveMinuteWindowIncludingBothEdges(logger as Test
     var d = Clock.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var cases = [-1, 0, 240, 300, 301];
-    for (var lead = 30; lead <= 90; lead += 30) {
+    var choices = [null, 30, 60, 90];
+    for (var c = 0; c < choices.size(); c++) {
+        var lead = choices[c] == null ? 60 : choices[c];
         for (var i = 0; i < cases.size(); i++) {
             fresh();
             var sink = reminderSink();
-            Store.put(Remind.SETTINGS, [lead, -1]);
+            if (choices[c] != null) { Store.put(Remind.SETTINGS, [lead, -1]); }
             var wake = seedCue(d, bed);
             var drift = cases[i];
             var now = bed - lead * 60 + drift;
@@ -3984,7 +3994,7 @@ function sentReminder(d, bed) {
 }
 
 (:test)
-function optedInReminderAndAttemptSurviveNativeStorage(logger as Test.Logger) as Boolean {
+function reminderChoiceAndAttemptSurviveNativeStorage(logger as Test.Logger) as Boolean {
     fresh();
     var fake = Store.fake;
     var d = Clock.parse("2026-12-16");
@@ -3997,7 +4007,7 @@ function optedInReminderAndAttemptSurviveNativeStorage(logger as Test.Logger) as
         var bed = local(d, 22, 10);
         var now = bed - 3600;
         var sink = reminderSink();
-        Store.put("br", 1);
+        Store.put("br", 0);
         seedCue(d, bed);
         Remind.check(now);
         Test.assertEqual(0, sink.calls.size());

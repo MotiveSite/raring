@@ -2,15 +2,24 @@ import Toybox.Lang;
 import Toybox.Notifications;
 import Toybox.System;
 
-// Only the temporal service submits a cue. Old default-on settings are not opt-in.
+// Only the temporal service submits a cue.
 // What only the reminder runs in the service is paged, to keep it out of the heap the morning replies need.
 (:background)
 module Remind {
     (:debug) var notifier = null;
     (:debug) var probe = null;
     const MARKER = "bedtime";
-    // A saved lead from the previous trial is not consent to resume notifications.
+    // [lead minutes, Garmin cue minute or -1]
     const SETTINGS = "bedtimeReminder";
+
+    // With no saved choice the reminder is on at 60 minutes. Earlier builds saved a lead under "sleepCue" and
+    // released ones only an on/off switch under "br"; either choice is kept.
+    (:extendedCode)
+    function settings() {
+        var state = Store.get(SETTINGS);
+        if (state == null) { state = Store.get("sleepCue"); }
+        return state != null ? state : [Store.get("br") == 0 ? 0 : 60, -1];
+    }
 
     (:extendedCode)
     function overlaps(sec, fixed, drift) {
@@ -29,8 +38,8 @@ module Remind {
 
     (:extendedCode)
     function tryCue(now) {
-        var prefs = Store.get(SETTINGS);
-        var lead = prefs == null ? 0 : prefs[0];
+        var prefs = settings();
+        var lead = prefs[0];
         if (lead != 30 && lead != 60 && lead != 90) { return "off"; }
         if (!(Remind has :notifier && notifier != null) &&
             (!(Toybox has :Notifications) || !(Notifications has :showNotification))) { return "unavailable"; }
@@ -75,10 +84,5 @@ module Remind {
 }
 
 module Remind {
-    function settings() {
-        var state = Store.get(SETTINGS);
-        return state == null ? [0, -1] : state;
-    }
-
     function enabled() { return settings()[0] != 0; }
 }

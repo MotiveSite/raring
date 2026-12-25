@@ -116,8 +116,11 @@ module SleepFixture {
         Goals.confirm(d, Goals.settings());
         setSchedule(now);
         if (evening) {
-            Store.put("sleepCue", [60, -1]);
-            if (cue) { Store.put(Remind.SETTINGS, [60, -1]); }
+            // The cue run saves nothing, so the default sends it; the silent run has saved Off.
+            if (!cue) {
+                Store.put("sleepCue", [60, -1]);
+                Store.put(Remind.SETTINGS, [0, -1]);
+            }
             Store.put("bm", d - 1);
             Store.put("personalMorning", d);
             Store.put("sc", 2);
@@ -200,7 +203,7 @@ class SleepEveningService extends RaringService {
     function collectTemporal(now) {
         RaringService.collectTemporal(now);
         var prefs = Store.get("sleepCue");
-        if (prefs[0] != 60 || prefs[1] != -1 || Store.get("bm") != PersonalReads.today(now) - 1) {
+        if ((prefs != null && (prefs[0] != 60 || prefs[1] != -1)) || Store.get("bm") != PersonalReads.today(now) - 1) {
             System.println("SLEEP FAIL evening service altered saved bedtime preferences or attempt");
             return;
         }

@@ -30,9 +30,9 @@ PORT = 22346
 CONSUMER_ID = '2bec8b08c7ff4b9fa8e977b9ab09b461'
 PUBLICATION_FILE = 'app-publication.json'
 THEMES = ('dark', 'light')
-STORED_LEADS = {f'closed-faults-{lead}': lead for lead in (30, 60, 90)}
-# The late sync with the reminder at the leads closed-reminder (60) and closed-sleep-trial (Off) leave out.
-REMINDER_LEADS = {f'closed-reminder-{lead}': lead for lead in (30, 90)}
+# closed-faults and closed-reminder save no choice, so the reminder is on at 60; closed-sleep-trial has saved Off.
+STORED_LEADS = {'closed-faults-off': 0, **{f'closed-faults-{lead}': lead for lead in (30, 60, 90)}}
+REMINDER_LEADS = {f'closed-reminder-{lead}': lead for lead in (30, 60, 90)}
 # Whether the SDK delivers a reply depends on where the heap's free blocks fall, which a prober's reading
 # doesn't show: these turns run again with the service holding more, and every size has to deliver.
 LAYOUT_EXTRA = tuple(range(0, 1025, 128))
@@ -336,12 +336,13 @@ def overlay(name, source, case=None):
             if case == 'install-update':
                 registration = '''        if (BUILD_ID.equals("personal-app-changed")) {
             var prefs = Store.get("sleepCue");
-            PersonalAppCases.require(prefs instanceof Array && prefs[0] == 60 && prefs[1] == 21 * 60 &&
-                Store.get("br") == 1 && Store.get("bm") == 20802 && !Remind.enabled(),
-                "update changed saved bedtime state or enabled a previously saved lead");
+            PersonalAppCases.require(prefs instanceof Array && prefs[0] == 90 && prefs[1] == 21 * 60 &&
+                Store.get("br") == 1 && Store.get("bm") == 20802 && Store.get(Remind.SETTINGS) == null &&
+                Remind.settings()[0] == 90 && Remind.settings()[1] == 21 * 60,
+                "update changed saved bedtime state or lost the saved lead");
             System.println("APP kept bedtime preferences");
         } else {
-            Store.put("sleepCue", [60, 21 * 60]);
+            Store.put("sleepCue", [90, 21 * 60]);
             Store.put("br", 1);
             Store.put("bm", 20802);
         }
@@ -523,7 +524,7 @@ class PersonalPassiveTransport {
                                                  + '    var requested = null;\n    var replied = null;\n'
                                                  + f'    function baseUrl() {{ return "http://127.0.0.1:{PORT}"; }}\n'
                                                  + f'    function scenario() {{ return {json.dumps(scenario(case))}; }}\n'
-                                                 + f'    function storedLead() {{ return {(STORED_LEADS | REMINDER_LEADS).get(base_case(case), 0)}; }}\n'
+                                                 + f'    function storedLead() {{ return {(STORED_LEADS | REMINDER_LEADS).get(base_case(case), -1)}; }}\n'
                                                  + ring_functions(case)
                                                  + f'    function previousCollection() {{ return {1797379200 + previous_collection(case) if case in CLOSED else 0}; }}\n'
                                                  + f'    function sunset() {{ return {64800 if theme == "light" else 25200}; }}\n'
