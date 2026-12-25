@@ -7,9 +7,8 @@ module Stress {
 
     function hasDetails(s, c) {
         var at = c[:now];
-        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) ||
-                (s.current != null && s.currentAt != null && s.currentAt <= at) ||
-                (s.result != null && s.result.lastAt != null && s.result.valid(at, c[:tz]))) { return true; }
+        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) || (s.result != null &&
+                (s.result.current != null || s.result.lastAt != null) && s.result.valid(at, c[:tz]))) { return true; }
         var from = Stats.clamp(at - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), at);
         return Stress.workouts(c, from, at).size() > 0;
     }
@@ -18,15 +17,16 @@ module Stress {
         Draw.crumb(dc, "Stress");
         var at = c[:now];
         var result = s.result;
-        if (result != null && (!result.valid(at, c[:tz]) || at - result.at > 2 * Stress.REFRESH)) { result = null; }
+        if (result != null && !result.valid(at, c[:tz])) { result = null; }
         var plot = result == null ? null : result.hour;
-        var value = s.currentAt != null && at >= s.currentAt && at - s.currentAt <= 2 * Stress.REFRESH ? s.current : null;
-        var direction = result == null || result.lastAt == null || at - result.lastAt > Stress.CADENCE_MAX ? null : result.direction;
-        var moving = s.recording || Nav.boot != null || (direction != null &&
+        var value = result == null ? null : result.current;
+        var stale = result != null && at - result.at >= Stress.REFRESH;
+        var direction = result == null || stale || result.lastAt == null || at - result.lastAt > Stress.CADENCE_MAX ? null : result.direction;
+        var moving = (result != null && result.recording) || Nav.boot != null || (direction != null &&
             Stress.workouts(c, at - 2 * Stress.DIRECTION_WINDOW, at).size() > 0);
         var cue = null;
         if (value != null) {
-            var word = direction == null || moving ? "Trend unclear" : direction == :rising ? "Rising" :
+            var word = stale ? "As of " + hhmm(result.at) : direction == null || moving ? "Trend unclear" : direction == :rising ? "Rising" :
                 direction == :easing ? "Easing" : "No clear change";
             var digits = value.toString();
             var size = digits.length() > 2 ? 49 : 62;
@@ -58,7 +58,7 @@ module Stress {
             Draw.centre(dc, 80, "Stress unavailable", 22, Draw.ink);
             Draw.centre(dc, 105, "on this watch", 18, Draw.grey);
         } else {
-            Draw.centre(dc, 80, s.pending && s.currentAt == null ? "Reading stress" : "No current reading", 23, Draw.ink);
+            Draw.centre(dc, 80, s.pending && result == null ? "Reading stress" : "No current reading", 23, Draw.ink);
             if (result != null && result.lastAt != null && result.lastAt >= at - Stress.HOUR && result.lastAt <= at) {
                 Draw.centre(dc, 106, "Last sample " + result.lastValue + " · " + hhmm(result.lastAt), 18, Draw.grey);
             }
@@ -101,9 +101,15 @@ module Stress {
 
     function movement(dc, s, c) {
         Draw.crumb(dc, "Movement");
-        Draw.centre(dc, 69, "Today · last 2 h", 18, Draw.grey);
         var r = s.result;
         var plot = r != null && r.wide && r.valid(c[:now], c[:tz]) ? r.movement : null;
+        var stale = plot != null && c[:now] - r.at >= Stress.REFRESH;
+        Draw.centre(dc, 69, stale ? "As of " + hhmm(r.at) : "Today · last 2 h", 18, Draw.grey);
+        if (plot == null && s.pending) {
+            Draw.centre(dc, 123, "Reading history", 19, Draw.grey);
+            detailDots(dc, 1);
+            return;
+        }
         var until = plot == null ? c[:now] : plot.until;
         var from = plot == null ? Stats.clamp(until - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), until) : plot.from;
         var rows = Stress.workouts(c, from, until);

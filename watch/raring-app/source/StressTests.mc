@@ -4,7 +4,9 @@ import Toybox.Test;
 (:debug)
 function finishStress(r) {
     r.endInput();
-    while (!r.step()) {}
+    var done = r.step();
+    while (done == false) { done = r.step(); }
+    Test.assert(done == true);
     return r;
 }
 
@@ -107,5 +109,98 @@ function stressFollowsTodayAndKeepsWorkoutAndAimSeparate(logger as Test.Logger) 
     Test.assert(rows.size() == 2 && rows[0][1] == now - 60 && rows[1][1] == now - 40);
     var plan = Plan.todayScores(c);
     Test.assert(plan[:lo] == 40 && plan[:hi] == 54 && plan[:e] == Score.exertion(c[:dd]).toNumber());
+    return true;
+}
+
+(:debug)
+function stressSeries(read, last, amend, omit) {
+    for (var t = last; t >= read.at - read.period(); t -= 180) {
+        var i = t / 180;
+        if (i % 37 == 0 || t == omit) { continue; }
+        var v = i % 43 == 0 ? null : i % 17 < 8 ? 65 + i % 13 : 35 + i % 13;
+        read.sample(t, v);
+        if (t == amend) { read.sample(t, v == null ? 50 : null); }
+    }
+    return finishStress(read);
+}
+
+(:debug)
+function assertStressPlot(a, b) {
+    Test.assert(a.from == b.from && a.until == b.until && a.samples == b.samples);
+    for (var i = 0; i <= Stress.PLOT_WIDTH; i++) {
+        Test.assert(a.low[i] == b.low[i] && a.high[i] == b.high[i] && a.connected[i] == b.connected[i]);
+    }
+}
+
+(:debug)
+function assertStressResult(a, b) {
+    Test.assert(a.at == b.at && a.lastAt == b.lastAt && a.lastValue == b.lastValue && a.direction == b.direction);
+    Test.assert(a.dayFrom == b.dayFrom && a.covered == b.covered && a.elevated == b.elevated);
+    assertStressPlot(a.hour, b.hour);
+    assertStressPlot(a.movement, b.movement);
+}
+
+(:test)
+function stressRefreshReusesDayCoverageAndRebuildsTheRollingPlots(logger as Test.Logger) as Boolean {
+    var at = 16 * 3600;
+    var previous = stressSeries(new Stress.Read(at, 0, true), at, null, null);
+    var next = new Stress.Read(at + 370, 0, true);
+    next.reuse(previous);
+    Test.assert(next.period() == 370 + Stress.CADENCE_MAX);
+    stressSeries(next, at + 360, at, null);
+    var fresh = stressSeries(new Stress.Read(at + 370, 0, true), at + 360, at, null);
+    assertStressResult(next, fresh);
+    Test.assert(previous.at == at && previous.lastAt == at);
+    return true;
+}
+
+(:test)
+function stressRefreshRecomputesTheCadenceBoundaryAtSeven(logger as Test.Logger) as Boolean {
+    var at = Stress.DAY_START - 60;
+    var previous = stressSeries(new Stress.Read(at, 0, true), at, null, null);
+    var next = new Stress.Read(at + 400, 0, true);
+    next.reuse(previous);
+    stressSeries(next, at + 360, null, null);
+    var fresh = stressSeries(new Stress.Read(at + 400, 0, true), at + 360, null, null);
+    assertStressResult(next, fresh);
+    Test.assert(previous.covered == 0 && next.covered > 0);
+    return true;
+}
+
+(:test)
+function stressRefreshRejectsADifferentDayOffsetOrBackwardsClock(logger as Test.Logger) as Boolean {
+    var midnight = Clock.DAY;
+    var previous = stressSeries(new Stress.Read(midnight - 180, 0, true), midnight - 180, null, null);
+    var readings = [new Stress.Read(midnight + 180, 0, true), new Stress.Read(midnight - 120, -3600, true),
+        new Stress.Read(midnight - 240, 0, true)];
+    for (var i = 0; i < readings.size(); i++) {
+        var r = readings[i];
+        var fullPeriod = r.period();
+        Test.assert(!previous.valid(r.at, r.tz));
+        r.reuse(previous);
+        Test.assert(r.period() == fullPeriod);
+    }
+    return true;
+}
+
+(:test)
+function stressRefreshRestartsWhenTheOverlapDisappearsOrIsNotOrdered(logger as Test.Logger) as Boolean {
+    var at = 16 * 3600;
+    var previous = new Stress.Read(at, 0, true);
+    previous.sample(at, 66);
+    previous.sample(at - 180, 71);
+    finishStress(previous);
+    var next = new Stress.Read(at + 360, 0, true);
+    next.reuse(previous);
+    next.sample(at + 360, 39);
+    next.sample(at + 180, 40);
+    next.endInput();
+    Test.assert(next.step() == :restart);
+    next = new Stress.Read(at + 360, 0, true);
+    next.reuse(previous);
+    next.sample(at, 66);
+    next.sample(at + 360, 39);
+    next.endInput();
+    Test.assert(next.step() == :restart);
     return true;
 }

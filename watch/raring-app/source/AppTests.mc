@@ -2353,11 +2353,14 @@ function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger)
         var rising = [15, 26, 31, 34, 36, 39, 41, 45, 49, 53, 55, 58];
         for (var i = 0; i < rising.size(); i++) { read.sample(now - (rising.size() - 1 - i) * 180, rising[i]); }
         var s = new Stress.Session();
+        read.current = 58;
         s.result = finishStress(read);
         s.pending = false;
-        s.current = 58;
-        s.currentAt = now;
         Test.assertEqual(:rising, read.direction);
+        var loading = new PageDc();
+        Draw.begin(loading);
+        Stress.movement(loading, new Stress.Session(), c);
+        Test.assert(stressWrote(loading, "Reading history") && !stressWrote(loading, "Run · 23:48"));
         var dc = new PageDc();
         Draw.begin(dc);
         Stress.now(dc, s, c);
@@ -2400,10 +2403,20 @@ function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger)
         for (var i = 0; i <= 10; i++) { read.sample(now - i * 180, 58); }
         var s = new Stress.Session();
         view.stressSession = s;
+        read.current = 58;
         s.result = finishStress(read);
-        s.current = 58;
-        s.currentAt = now;
         Test.assert(wrote(view, "30 min covered"));
+        var stale = Plan.ctx(now + 2 * Stress.REFRESH, c[:tz]);
+        var staleDc = new PageDc();
+        Draw.begin(staleDc);
+        Stress.now(staleDc, s, stale);
+        Test.assert(stressWrote(staleDc, "As of 12:00"));
+        Stress.today(staleDc, s, stale);
+        Test.assert(stressWrote(staleDc, "07:00–12:00") && stressWrote(staleDc, "30 min covered"));
+        var movement = new PageDc();
+        Draw.begin(movement);
+        Stress.movement(movement, s, stale);
+        Test.assert(stressWrote(movement, "As of 12:00") && !stressWrote(movement, "Today · last 2 h"));
         var dc = new PageDc();
         Draw.begin(dc);
         var shifted = Plan.ctx(now, c[:tz] + 3600);
@@ -2415,7 +2428,7 @@ function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger)
         Draw.begin(dc);
         Stress.today(dc, s, Nav.context());
         Test.assert(!stressWrote(dc, "07:00–12:00") && !stressWrote(dc, "30 min covered"));
-        Test.assert(wrote(view, "Reading history") && s.result == null && s.currentAt == null);
+        Test.assert(wrote(view, "Reading history") && s.result == null);
         return true;
     } finally { view.onHide(); fresh(); }
 }
@@ -2427,20 +2440,20 @@ function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) 
     try {
         var now = local(Calendar.civil(2027, 1, 19), 12, 0);
         Nav.clock = now;
-        s.start(true, now, Clock.offset(now));
+        s.start(now, Clock.offset(now), true);
         s.step();
-        Test.assertEqual(now, s.currentAt);
+        Test.assert(s.pending && s.result == null);
         Nav.clock = now + 20;
         s.step();
         // Still after the read's start, but before the last observed time.
         var rewound = now + 10;
         Nav.clock = rewound;
         s.step();
-        Test.assert(s.pending && s.result == null && s.currentAt == rewound);
+        Test.assert(s.pending && s.result == null);
         for (var i = 0; s.pending && i < 60; i++) { s.step(); }
         Test.assert(!s.pending && s.result != null && s.result.at == rewound);
-        s.start(true, rewound, Clock.offset(rewound) + 3600);
-        Test.assert(s.pending && s.result == null && s.currentAt == null);
+        s.start(rewound, Clock.offset(rewound) + 3600, true);
+        Test.assert(s.pending && s.result == null);
         return true;
     } finally { s.stop(); fresh(); }
 }

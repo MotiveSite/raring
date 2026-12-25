@@ -773,9 +773,9 @@ class PageView extends WatchUi.View {
         if (stressSession != null) { stressSession.stop(); }
     }
 
-    private function stress(c) {
+    private function stress(c, visible) {
         if (stressSession == null) { stressSession = new Stress.Session(); }
-        stressSession.start(stressDetails(), c[:now], c[:tz]);
+        stressSession.start(c[:now], c[:tz], visible);
         return stressSession;
     }
 
@@ -860,10 +860,6 @@ class PageView extends WatchUi.View {
             _top = n;
         } else {
             leaveWind();
-            if (id == :stress) {
-                stopStress();
-                stressSession = null;
-            }
             id = loop[(i + d + loop.size()) % loop.size()];
             side = 0;
             _fromToday = false;
@@ -895,7 +891,6 @@ class PageView extends WatchUi.View {
     private function home() {
         leaveWind();
         stopStress();
-        stressSession = null;
         id = :dashboard;
         side = 0;
         _fromToday = false;
@@ -925,7 +920,7 @@ class PageView extends WatchUi.View {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
             else if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); }
         } else if (id == :stress) {
-            var s = stress(c);
+            var s = stress(c, true);
             if (Stress.hasDetails(s, c)) {
                 var v = new PageView(:stressToday);
                 v.pushed = true;
@@ -1003,13 +998,17 @@ class PageView extends WatchUi.View {
         if (wind != null) {
             WindDown.draw(dc, wind);
         } else if (id == :stress) {
-            Stress.now(dc, stress(c), c);
+            Stress.now(dc, stress(c, true), c);
         } else if (id == :stressToday) {
-            Stress.today(dc, stress(c), c);
+            Stress.today(dc, stress(c, true), c);
         } else if (id == :stressMovement) {
-            Stress.movement(dc, stress(c), c);
+            Stress.movement(dc, stress(c, true), c);
         } else {
             _more = Pages.draw(dc, id == :sleep && side == 1 ? :sleepHistory : id, c, _top);
+            // Only prepare Stress once a page has painted. Dashboard leaves
+            // startup catch-up alone; Today also works during catch-up.
+            if (id == :today || (id == :dashboard && Nav.boot == null && DEMO == null)) { stress(c, false); }
+            else { stopStress(); }
         }
         var at = loop.indexOf(id);
         if (at >= 0) { Draw.dots(dc, loop.size(), at); }
