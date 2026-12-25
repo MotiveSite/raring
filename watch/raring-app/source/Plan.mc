@@ -539,6 +539,7 @@ module Plan {
             :scheduled => live && "schedule".equals(s["bf"]), :source => source, :need => live ? s["bn"] : null,
             :garmin => live && s["ng"] == true,
             :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
+            :noSchedule => !live && debt != null && Source.schedule() == null,
             :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};
     }
 

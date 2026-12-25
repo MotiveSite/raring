@@ -41,15 +41,6 @@ module SleepStory {
     }
 
     function time(at) { return SnapText.clockTime(at, System.getDeviceSettings().is24Hour); }
-
-    function window(start, end) {
-        if (start.find(" ") != null && end.find(" ") != null &&
-            start.substring(start.length() - 3, null).equals(end.substring(end.length() - 3, null))) {
-            start = start.substring(0, start.length() - 3);
-        }
-        return start + "–" + end;
-    }
-
     function debt(d) { return SnapText.wholeMinutes(Collect.debt(Store.day(d))); }
 
     function change(d) {
@@ -64,88 +55,167 @@ module SleepStory {
         return SnapText.dur(delta.abs()) + (delta < 0 ? " lower" : " higher");
     }
 
+    function startOf(row, d, tz) {
+        if (!Bed.sameZone(d, tz, row) || row["lt"] == null || row["lt"] <= 0) { return null; }
+        return row["lt"] - 8 * 3600 - 1;
+    }
+
     function history(c) {
-        var latest = debt(c[:d]) != null ? c[:d] : c[:d] - 1;
+        var latest = c[:d];
+        if (debt(latest) == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { latest--; }
         var first = latest - 6;
         var series = new [7];
         var starts = new [7];
+        var prior = new [7];
         var wake = null;
-        var count = 0;
-        // Anchor the comparison to the latest confirmed start/wake in this zone.
-        for (var d = latest; d >= first && wake == null; d--) {
-            var row = Store.day(d);
-            if (Bed.sameZone(d, c[:tz], row) && row["lt"] != null && row["lt"] > 0) { wake = Bed.wakeOf(row); }
-        }
-        for (var i = 0; i < 7; i++) {
+        var pairs = 0;
+        for (var i = 6; i >= 0; i--) {
             var d = first + i;
-            series[i] = debt(d);
-            if (wake == null) { continue; }
             var row = Store.day(d);
-            if (Bed.sameZone(d, c[:tz], row) && row["lt"] != null && row["lt"] > 0 && (Bed.wakeOf(row) - wake).abs() <= 45 * 60) {
-                starts[i] = row["lt"] - 8 * 3600 - 1;
-                count++;
+            series[i] = debt(d);
+            starts[i] = startOf(row, d, c[:tz]);
+            if (starts[i] == null) { continue; }
+            if (wake == null) { wake = Bed.wakeOf(row); }
+            if ((Bed.wakeOf(row) - wake).abs() > 45 * 60) { continue; }
+            var other = Store.day(d - 7);
+            var start = startOf(other, d - 7, c[:tz]);
+            if (start != null && (Bed.wakeOf(other) - Bed.wakeOf(row)).abs() <= 45 * 60) {
+                prior[i] = start;
+                pairs++;
             }
         }
         var from = 6;
         while (from > 0 && series[from] != null && series[from - 1] != null) { from--; }
-        return {:first => first, :debt => series, :starts => count >= 3 ? starts : null,
-            :change => from <= 3 ? series[6] - series[from] : null, :nights => 7 - from};
+        return {:first => first, :debt => series, :starts => starts, :prior => pairs >= 3 ? prior : null,
+            :change => from <= 3 ? series[6] - series[from] : null};
     }
 
-    function week(dc, c) {
+    function clockLabel(seconds) {
+        return Snap.wallTime((seconds + Clock.DAY) % Clock.DAY, System.getDeviceSettings().is24Hour);
+    }
+
+    function timing(dc, c) {
         var p = Pages.plan(:sleepHistory, c);
-        Draw.crumb(dc, "Sleep · 7 nights");
-        Draw.centre(dc, 72, "ESTIMATED SLEEP DEBT", 16, Draw.grey);
-        var trend = direction(p[:change]);
-        Draw.centre(dc, 103, trend == null ? "No comparison yet" : trend, 24,
-            p[:change] != null && p[:change] < 0 ? Draw.good : Draw.ink);
-        var values = p[:debt];
-        for (var i = 0; i < values.size(); i++) {
-            var x = 43 + 29 * i;
-            var v = values[i];
-            dc.setColor(v == null ? Draw.track : Draw.debtColour(SnapText.debtLevel(v)), Graphics.COLOR_TRANSPARENT);
-            if (v == null) { dc.drawLine(x - 3, 144, x + 3, 144); }
-            else { dc.fillRectangle(x - 3, 147 - v * 37 / 120, 7, 3 + v * 37 / 120); }
-            var label = Calendar.weekdayName(p[:first] + i);
-            Draw.text(dc, x, 165, label.substring(0, 1), 14, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-        }
+        Draw.centre(dc, 37, "Sleep", 22, Draw.ink);
+        Draw.centre(dc, 66, "7 nights", 23, Draw.ink);
+        Draw.centre(dc, 86, "Detected sleep starts", 16, Draw.grey);
         var starts = p[:starts];
-        if (starts == null) { Draw.centre(dc, 211, "Not enough comparable starts", 16, Draw.grey); return; }
+        var prior = p[:prior];
         var lo = null;
         var hi = null;
-        for (var i = 0; i < starts.size(); i++) {
-            var s = starts[i];
-            if (s == null) { continue; }
-            if (lo == null || s < lo) { lo = s; }
-            if (hi == null || s > hi) { hi = s; }
+        for (var i = 0; i < 7; i++) {
+            var a = starts[i];
+            var b = prior == null ? null : prior[i];
+            if (a != null) {
+                if (lo == null || a < lo) { lo = a; }
+                if (hi == null || a > hi) { hi = a; }
+            }
+            if (b != null) {
+                if (b < lo) { lo = b; }
+                if (b > hi) { hi = b; }
+            }
         }
-        Draw.centre(dc, 189, "DETECTED SLEEP STARTS", 14, Draw.grey);
-        for (var i = 0; i < starts.size(); i++) {
-            var x = 43 + 29 * i;
-            dc.setColor(starts[i] == null ? Draw.track : Draw.ex, Graphics.COLOR_TRANSPARENT);
-            if (starts[i] == null) { dc.drawLine(x - 3, 207, x + 3, 207); }
-            else { dc.fillCircle(x, hi == lo ? 207 : 195 + (starts[i] - lo) * 20 / (hi - lo), 3); }
+        if (lo != null) {
+            lo = (lo + Clock.DAY) / 1800 * 1800 - Clock.DAY;
+            hi = (hi + Clock.DAY + 1799) / 1800 * 1800 - Clock.DAY;
+            if (hi <= lo) { hi = lo + 1800; }
+            Draw.text(dc, 83, 110, clockLabel(lo), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 83, 149, clockLabel(hi), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+            for (var y = 105; y <= 145; y += 20) { dc.drawLine(91, y, 218, y); }
+        } else {
+            Draw.centre(dc, 127, "No recorded starts", 19, Draw.grey);
         }
-        var minutes = (hi - lo + 150) / 300 * 5;
-        Draw.centre(dc, 238, minutes == 0 ? "Within 5 min" : "About " + SnapText.dur(minutes) + " apart", 15, Draw.grey);
+        var violet = Draw.light ? 0x5500AA : 0xAA55FF;
+        for (var i = 0; i < 7; i++) {
+            var x = 96 + 19 * i;
+            var a = starts[i];
+            if (a == null) {
+                dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+                dc.drawLine(x - 2, 153, x + 2, 153);
+            } else {
+                dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(x, 105 + (a - lo) * 40 / (hi - lo), 3);
+                if (prior != null && prior[i] != null) {
+                    dc.setColor(violet, Graphics.COLOR_TRANSPARENT);
+                    dc.drawRectangle(x - 3, 102 + (prior[i] - lo) * 40 / (hi - lo), 6, 6);
+                }
+            }
+            Draw.text(dc, x, 171, Calendar.weekdayName(p[:first] + i).substring(0, 1), 14, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        if (prior == null) {
+            if (lo != null) { Draw.centre(dc, 189, "No prior comparison", 16, Draw.grey); }
+        } else {
+            dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(68, 184, 3);
+            Draw.text(dc, 78, 189, "Last 7", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.setColor(violet, Graphics.COLOR_TRANSPARENT);
+            dc.drawRectangle(141, 181, 6, 6);
+            Draw.text(dc, 153, 189, "Prior 7", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+        var trend = direction(p[:change]);
+        if (trend != null) { Draw.centre(dc, 207, "Est. debt: " + trend, 15, Draw.grey); }
+    }
+
+    function debtBars(dc, values) {
+        var scale = 90;
+        for (var i = 0; i < 7; i++) {
+            var v = values[i];
+            if (v != null && v > scale) { scale = v; }
+        }
+        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(158, 190, 216, 190);
+        for (var i = 0; i < 7; i++) {
+            var v = values[i];
+            var x = 161 + 8 * i;
+            dc.setColor(v == null ? Draw.grey : v == 0 ? Draw.good : Draw.caution, Graphics.COLOR_TRANSPARENT);
+            if (v == null) { dc.drawLine(x - 2, 185, x + 2, 185); }
+            else if (v == 0) { dc.drawCircle(x, 190, 2); }
+            else {
+                var h = 2 + v * 22 / scale;
+                dc.fillRectangle(x - 2, 190 - h, 4, h);
+            }
+        }
     }
 
     function tonight(dc, c) {
         var p = Pages.plan(:sleep, c);
-        Draw.crumb(dc, "Tonight");
+        Draw.centre(dc, 37, "Sleep", 22, Draw.ink);
         if (p[:bed] == null) {
-            Draw.centre(dc, 106, p[:limited] ? "No feasible bedtime" : "No bedtime plan yet", 25, Draw.ink);
-            if (p[:limited]) { Draw.centre(dc, 134, "Too far before usual bedtime", 17, Draw.grey); }
+            Draw.centre(dc, 100, p[:limited] ? "No feasible bedtime" : p[:noSchedule] ? "No planned wake" : "No bedtime yet", 25, Draw.ink);
+            var why = p[:limited] ? "Too far before scheduled bedtime" : p[:noSchedule] ? "Set your Garmin sleep schedule" : p[:status];
+            Draw.centre(dc, 126, why == null ? "Waiting for enough nights" : why, 16, Draw.grey);
         } else {
-            Draw.centre(dc, 90, "Bed by " + p[:bed], 29, Draw.ink);
-            Draw.centre(dc, 117, p[:source], 18, Draw.grey);
-            var label = p[:garmin] ? "Garmin need " : "Estimated need ";
-            Draw.centre(dc, 143, label + SnapText.dur(p[:need]), 18, Draw.grey);
+            Draw.centre(dc, 60, "Tonight · bed by", 16, Draw.grey);
+            Draw.centre(dc, 108, p[:bed], 42, Draw.ink);
+            if (p[:wake] != null) {
+                dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(50, 123, 6);
+                dc.fillCircle(67, 123, 3);
+                dc.drawCircle(194, 123, 3);
+                dc.drawCircle(210, 123, 4);
+                dc.drawLine(210, 115, 210, 117);
+                dc.drawLine(210, 129, 210, 131);
+                dc.drawLine(202, 123, 204, 123);
+                dc.drawLine(216, 123, 218, 123);
+                dc.setPenWidth(3);
+                dc.drawLine(67, 123, 191, 123);
+                dc.setPenWidth(1);
+                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(53, 120, 5);
+                Draw.centre(dc, 146, (p[:scheduled] ? "Wake " : "Usual wake ") + p[:wake] + (p[:scheduled] ? " · scheduled" : ""), 16, Draw.grey);
+            }
         }
-        if (p[:debt] != null) {
-            Draw.centre(dc, 176, "Est. debt " + SnapText.dur(p[:debt]), 21, Draw.debtColour(SnapText.debtLevel(p[:debt])));
-            Draw.centre(dc, 198, "Not extra time owed tonight", 16, Draw.grey);
+        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(46, 154, 214, 154);
+        if (p[:debt] == null) {
+            Draw.centre(dc, 185, "Debt not estimated", 20, Draw.grey);
+        } else {
+            Draw.text(dc, 51, 169, "Est. debt", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+            var amount = SnapText.dur(p[:debt]);
+            Draw.text(dc, 51, 191, amount, 24, p[:debt] == 0 ? Draw.good : Draw.debtColour(SnapText.debtLevel(p[:debt])), Graphics.TEXT_JUSTIFY_LEFT);
+            debtBars(dc, Pages.plan(:sleepHistory, c)[:debt]);
+            Draw.centre(dc, 207, p[:debt] == 0 ? "No estimated debt" : p[:change], 15, Draw.grey);
         }
-        Draw.centre(dc, 228, "Sleep history ›", 17, Draw.ink);
     }
 }

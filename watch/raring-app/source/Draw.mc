@@ -325,6 +325,20 @@ module Draw {
         }
     }
 
+    function pageTabs(dc, names, at) {
+        var last = names.size() - 1;
+        if (at > 0) {
+            text(dc, at < last ? 79 : 130, 223, "‹ " + names[at - 1], 16, ink, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        if (at < last) {
+            text(dc, at > 0 ? 161 : 130, 223, names[at + 1] + " ›", 16, ink, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        for (var i = 0; i <= last; i++) {
+            dc.setColor(i == at ? ink : track, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(130 + 14 * i - 7 * last, 240, i == at ? 3 : 2);
+        }
+    }
+
     // A list's position: a short arc on the right.
     function scroll(dc, i, n) {
         var span = 40.0;

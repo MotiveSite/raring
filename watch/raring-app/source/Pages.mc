@@ -9,16 +9,11 @@ import Toybox.WatchUi;
 // is the first page and the app's home.
 module Pages {
     const LOOP = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger];
-    const BED_LOOP = [:dashboard, :sleep, :today, :stress, :week, :trends, :bigger];
-
-    // Up and Down step through the same pages the dots show.
+    // Up and Down step through the kinds the dots show. This evening is the
+    // only conditional stop and never changes the order of the others.
     function loop(c) {
-        var s = SnapText.sleep();
-        var bed = s == null ? null : s["bt"];
-        var now = c[:now];
-        var order = SnapText.liveBed(s, now, c[:tz]) && now >= bed - 3600 ? BED_LOOP : LOOP;
-        if (!Nav.eveningAvailable(c)) { return order; }
-        var eveningOrder = order.slice(0, null);
+        if (!Nav.eveningAvailable(c)) { return LOOP; }
+        var eveningOrder = LOOP.slice(0, null);
         eveningOrder.add(:evening);
         return eveningOrder;
     }
@@ -79,9 +74,8 @@ module Pages {
     function draw(dc, id, c, top) {
         if (id == :dashboard) { dashboard(dc, c); }
         else if (id == :today) { today(dc, c); }
-        else if (id == :sleep) { sleep(dc, c); }
-        else if (id == :sleepTonight) { SleepStory.tonight(dc, c); }
-        else if (id == :sleepHistory) { SleepStory.week(dc, c); }
+        else if (id == :sleep) { SleepStory.tonight(dc, c); }
+        else if (id == :sleepHistory) { SleepStory.timing(dc, c); }
         else if (id == :evening) { evening(dc, c); }
         else if (id == :week) { week(dc, c); }
         else if (id == :trends) { trends(dc, c); }
@@ -163,27 +157,6 @@ module Pages {
         return rows.size() - top - shown;
     }
 
-    function sleep(dc, c) {
-        var s = plan(:sleep, c);
-        Draw.crumb(dc, "Sleep");
-        if (s[:bed] == null) {
-            Draw.centre(dc, 106, s[:limited] ? "No feasible bedtime" : "No bedtime plan yet", 26, Draw.ink);
-            Draw.centre(dc, 133, s[:limited] ? "Too far before scheduled bedtime" : s[:status], 16, Draw.grey);
-        } else {
-            Draw.centre(dc, 70, s[:start] == null ? "BED BY" : "BEDTIME WINDOW", 16, Draw.grey);
-            var range = s[:start] == null ? s[:bed] : SleepStory.window(s[:start], s[:bed]);
-            Draw.centre(dc, 112, range, s[:start] == null ? 46 : 32, Draw.ink);
-            if (s[:wake] != null) {
-                Draw.centre(dc, 138, (s[:scheduled] ? "Scheduled wake " : "Usual wake ") + s[:wake], 17, Draw.grey);
-            }
-        }
-        if (s[:debt] != null) {
-            Draw.centre(dc, 177, "Est. debt " + SnapText.dur(s[:debt]), 23, Draw.debtColour(SnapText.debtLevel(s[:debt])));
-            Draw.centre(dc, 199, s[:change], 16, Draw.grey);
-        }
-        Draw.centre(dc, 223, "Tonight & history ›", 17, Draw.ink);
-    }
-
     // The evening update: effort against the aim, beside Recovery when
     // there is one, then the bedtime and the day's Zone 2 credit.
     function evening(dc, c) {
@@ -238,7 +211,6 @@ module Pages {
         // Each goal counts unread workouts its own way, so one workout can
         // be unread for two goals: no number.
         if (unread) { Draw.centre(dc, 226, "Workouts not read", 18, Draw.grey); }
-        else { Draw.centre(dc, 230, "Sleep timing ›", 16, Draw.grey); }
     }
 
     // Each closed day's Exertion, with next morning's Recovery on the same scale.
@@ -697,12 +669,50 @@ class PageView extends WatchUi.View {
     var windTimer = null;
     private var _windAt = null;
     var stressSession = null;
+    const SLEEP_PAGES = ["Tonight", "7 nights"];
+    var side = 0;
+    private var _fromToday = false;
 
     function initialize(page) {
         View.initialize();
         id = page;
-        // Demo shots of a list scrolled down.
+        // Demo shots of a list scrolled down or a particular sibling.
         if (DEMO != null && DEMO["top"] instanceof Number) { _top = DEMO["top"]; }
+        if (DEMO != null && id == :sleep && DEMO["side"] == 1) { side = 1; }
+    }
+
+    function pageNames() { return id == :sleep ? SLEEP_PAGES : null; }
+
+    function openPages(names) {
+        var menu = new WatchUi.Menu2({:title => id == :sleep ? "Sleep" : "Stress"});
+        for (var i = 0; i < names.size(); i++) {
+            menu.addItem(new WatchUi.MenuItem(names[i], null, i, null));
+        }
+        menu.setFocus((side + 1) % names.size());
+        Nav.open(menu, new SiblingPicker(self));
+    }
+
+    function selectSide(next) {
+        var c = Nav.pageContext();
+        if (inputBlocked(c, Pages.loop(c))) { return true; }
+        var names = pageNames();
+        if (names == null || next < 0 || next >= names.size()) { return names != null; }
+        leaveWind();
+        side = next;
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    function nextSide() {
+        if (_windEvening != null) { return false; }
+        return selectSide(side + 1);
+    }
+
+    private function openSleepFromToday() {
+        id = :sleep;
+        side = 0;
+        _fromToday = true;
+        WatchUi.requestUpdate();
     }
 
     // Opening the app catches up on what the watch kept and, once, shows a
@@ -734,6 +744,8 @@ class PageView extends WatchUi.View {
 
     function openReminder(data) {
         id = :sleep;
+        side = 0;
+        _fromToday = false;
         _windEvening = data[1];
         _windBed = data[2];
         _windWake = data[3];
@@ -853,6 +865,8 @@ class PageView extends WatchUi.View {
                 stressSession = null;
             }
             id = loop[(i + d + loop.size()) % loop.size()];
+            side = 0;
+            _fromToday = false;
         }
         WatchUi.requestUpdate();
         return true;
@@ -865,6 +879,14 @@ class PageView extends WatchUi.View {
         var c = Nav.pageContext();
         var loop = Pages.loop(c);
         if ((id == :evening || _windEvening != null) && inputBlocked(c, loop)) { return true; }
+        if (side > 0) { return selectSide(side - 1); }
+        if (_fromToday) {
+            leaveWind();
+            _fromToday = false;
+            id = :today;
+            WatchUi.requestUpdate();
+            return true;
+        }
         if (!pushed && loop.indexOf(id) >= 0) { return home(); }
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
@@ -875,6 +897,8 @@ class PageView extends WatchUi.View {
         stopStress();
         stressSession = null;
         id = :dashboard;
+        side = 0;
+        _fromToday = false;
         WatchUi.requestUpdate();
         return true;
     }
@@ -893,13 +917,13 @@ class PageView extends WatchUi.View {
             var v = new ReviewView(false);
             Nav.open(v, new ReviewDelegate(v));
         } else if (id == :sleep) {
-            leaveWind();
-            push(:sleepTonight);
-        } else if (id == :sleepTonight) {
-            push(:sleepHistory);
+            if (_windEvening != null) {
+                leaveWind();
+                WatchUi.requestUpdate();
+            } else { openPages(SLEEP_PAGES); }
         } else if (id == :today) {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
-            else if (Pages.plan(:sleep, c)[:bed] != null) { push(:sleep); }
+            else if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); }
         } else if (id == :stress) {
             var s = stress(c);
             if (Stress.hasDetails(s, c)) {
@@ -921,10 +945,13 @@ class PageView extends WatchUi.View {
     // open); the goals open Week.
     function tap(x, y) {
         if (id == :stress && (x < 81 || x > 179 || y < 222 || y > 250)) { return false; }
-        if (id == :week && x >= 71 && x <= 189 && y >= 216 && y <= 239) { push(:sleepHistory); return true; }
+        if (id == :sleep && _windEvening == null) {
+            return x >= 65 && x <= 195 && y >= 208 && y <= 232 && selectSide(1 - side);
+        }
         if (id == :today && x >= 63 && x <= 197 && y >= 212 && y <= 237) {
-            var today = Nav.context();
-            if (Pages.plan(:sleep, today)[:bed] != null) { push(:sleep); return true; }
+            var c = Nav.pageContext();
+            if (inputBlocked(c, Pages.loop(c))) { return true; }
+            if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); return true; }
         }
         if (id != :dashboard) { return start(); }
         var c = Nav.context();
@@ -956,7 +983,7 @@ class PageView extends WatchUi.View {
     // Puts what made Exertion, the Last night page, the menu or the Garmin
     // account's page over this one.
     function push(which) {
-        if (which == :morning || which == :made || which == :sleep || which == :sleepTonight || which == :sleepHistory) {
+        if (which == :morning || which == :made) {
             Pages.open(which);
         } else if (which == :menu) {
             Menu.open();
@@ -982,11 +1009,15 @@ class PageView extends WatchUi.View {
         } else if (id == :stressMovement) {
             Stress.movement(dc, stress(c), c);
         } else {
-            _more = Pages.draw(dc, id, c, _top);
+            _more = Pages.draw(dc, id == :sleep && side == 1 ? :sleepHistory : id, c, _top);
         }
         var at = loop.indexOf(id);
         if (at >= 0) { Draw.dots(dc, loop.size(), at); }
-        if (id == :week || id == :dashboard) { Draw.startHint(dc); }
+        var tabs = wind == null ? pageNames() : null;
+        if (tabs != null) {
+            Draw.pageTabs(dc, tabs, side);
+            Draw.startHint(dc);
+        } else if (id == :week || id == :dashboard) { Draw.startHint(dc); }
         else if (id != :stress && !stressDetails() && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         // The first dashboard frame and the collector do not load Weight's cache.
         _weightAction = id == :dashboard && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
@@ -999,9 +1030,8 @@ class PageView extends WatchUi.View {
             var stats = System.getSystemStats();
             var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",
                 :morning => "morning", :evening => "evening", :made => "made", :stress => "stress",
-                :stressToday => "stress-today", :stressMovement => "stress-movement",
-                :sleepTonight => "sleep-tonight", :sleepHistory => "sleep-history"};
-            var pageName = wind == null ? names[id] : "winddown";
+                :stressToday => "stress-today", :stressMovement => "stress-movement"};
+            var pageName = wind != null ? "winddown" : id == :sleep && side == 1 ? "sleep-history" : names[id];
             System.println("Raring demo draw light=" + Draw.light + " page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
         }
     }
@@ -1019,6 +1049,8 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         var direction = evt.getDirection();
         if (direction == WatchUi.SWIPE_UP) { return onNextPage(); }
         if (direction == WatchUi.SWIPE_DOWN) { return onPreviousPage(); }
+        if (direction == WatchUi.SWIPE_LEFT) { return _view.nextSide(); }
+        if (direction == WatchUi.SWIPE_RIGHT) { return _view.back(); }
         return false;
     }
     // A tap reaches onSelect too; only the Start button acts.
@@ -1029,6 +1061,15 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
     }
     function onBack() { return _view.back(); }
+}
+
+class SiblingPicker extends WatchUi.Menu2InputDelegate {
+    private var _view;
+    function initialize(view) { Menu2InputDelegate.initialize(); _view = view; }
+    function onSelect(item) as Void {
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        _view.selectSide(item.getId());
+    }
 }
 
 // The weekly review (design, "Required weekly review"): last week's results

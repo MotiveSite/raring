@@ -597,6 +597,7 @@ class PageInputView extends PageView {
     function initialize(page) { PageView.initialize(page); }
 
     function push(which) { pushedTo = which; }
+    function openPages(names) { pushedTo = names; }
 }
 
 // A night's HRV and resting heart rate on each of the eight days before today's.
@@ -636,34 +637,52 @@ function appDashboardButtonsLoopThroughAllPages(logger as Test.Logger) as Boolea
 }
 
 (:test)
-function appSleepPageMovesAfterDashboardOnlyInTheHourBeforeBed(logger as Test.Logger) as Boolean {
+function appSleepSiblingsKeepTheVerticalOrderAndResetOnReentry(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
+    Nav.clock = bed - 60;
     Goals.confirm(d, Goals.settings());
     Store.put("sleepPlan", reminderSnap(d, bed));
-    var cases = [[bed - 3660, :today], [bed - 3600, :sleep], [bed - 60, :sleep], [bed, :today]];
-    for (var i = 0; i < cases.size(); i++) {
-        Nav.clock = cases[i][0];
-        var v = new PageInputView(:dashboard);
-        var input = new PageDelegate(v);
-        input.onNextPage();
-        Test.assert(v.id == cases[i][1]);
-        input.onNextPage();
-        Test.assert(v.id == (cases[i][1] == :today ? :stress : :today));
-        if (v.id == :today) {
-            input.onNextPage();
-            Test.assert(v.id == :stress);
-            input.onPreviousPage();
-        }
-        input.onPreviousPage();
-        Test.assert(v.id == cases[i][1]);
-    }
-    var sleepPage = new PageInputView(:sleep);
-    sleepPage.start();
-    sleepPage.tap(130, 130);
-    Test.assert(sleepPage.id == :sleep && sleepPage.pushedTo == :sleepTonight);
-    Test.assert(sleepPage.back() && sleepPage.id == :dashboard);
+    var v = new PageInputView(:dashboard);
+    var input = new PageDelegate(v);
+    input.onNextPage();
+    Test.assert(v.id == :today);
+    input.onNextPage();
+    Test.assert(v.id == :stress);
+    input.onNextPage();
+    Test.assert(v.id == :sleep && v.side == 0);
+    v.start();
+    Test.assertEqual("7 nights", v.pushedTo[1]);
+    Test.assert(!v.tap(130, 130) && v.side == 0);
+    Test.assert(v.tap(130, 222) && v.side == 1);
+    Test.assert(v.nextSide() && v.side == 1);
+    Test.assert(input.onBack() && v.id == :sleep && v.side == 0);
+    v.selectSide(1);
+    input.onNextPage();
+    Test.assert(v.id == :week && v.side == 0 && v.pageNames() == null);
+    input.onPreviousPage();
+    Test.assert(v.id == :sleep && v.side == 0);
+    Test.assert(input.onBack() && v.id == :dashboard);
+    Test.assert(!input.onBack());
+    Nav.clock = null;
+    return true;
+}
+
+(:test)
+function sleepTimingPreservesSparseStartsAndDoesNotTreatGapsAsZero(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.parse("2026-12-13");
+    Nav.clock = local(d, 20, 30);
+    Store.putDay(d, sleepNight(d, 440, 495, 0));
+    Store.putDay(d - 2, sleepNight(d - 2, 440, 495, 60));
+    var p = SleepStory.history(Nav.context());
+    Test.assert(p[:starts][6] != null && p[:starts][5] == null && p[:starts][4] != null);
+    Test.assert(p[:debt][6] == 0 && p[:debt][5] == null && p[:prior] == null && p[:change] == null);
+    Store.putDay(d - 1, sleepNight(d - 1, 440, 495, 30));
+    for (var i = 7; i <= 9; i++) { Store.putDay(d - i, sleepNight(d - i, 440, 495, 60)); }
+    p = SleepStory.history(Nav.context());
+    Test.assert(p[:prior][6] != null && p[:prior][5] != null && p[:prior][4] != null && p[:prior][3] == null);
     Nav.clock = null;
     return true;
 }
@@ -5470,8 +5489,8 @@ function sleepHistoryRequiresAdjacentDebtAndComparableDetectedStarts(logger as T
     }
     var p = SleepStory.history(c);
     Test.assertEqual(-40, p[:change]);
-    Test.assertEqual(5, p[:nights]);
-    Test.assert(p[:debt][1] == null && p[:starts][1] == null && p[:starts][2] == null);
+    Test.assert(p[:debt][1] == null && p[:starts][1] == null && p[:starts][2] != null);
+    Test.assert(p[:prior] == null);
     Store.drop(Store.dayKey(d - 1));
     Store.flush();
     p = SleepStory.history(c);

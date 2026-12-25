@@ -415,8 +415,7 @@ shot 'sleep' 21:25 sleep bedtime
 shot sleepRecovery 07:30 morning bedtime
 shot sleepToday 13:10 today bedtime
 shot sleepLimited 21:25 sleep bedtime '"limited" => true'
-shot sleepTonight 20:45 sleepTonight bedtime
-shot sleepHistory 21:25 sleepHistory bedtime
+shot sleepHistory 21:25 sleep bedtime '"side" => 1'
 shot windDown 22:00 "" bedtime '"menu" => true, "windDown" => true'
 shot windLate 22:54 "" bedtime '"menu" => true, "windDown" => true'
 shot sleepNoBed 21:25 sleep trained
