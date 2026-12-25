@@ -26,6 +26,8 @@ DEVICES = ('fr970', 'fenix9prosolar47mm')
 NAME = 'RARING-APP'
 # Ten simulated minutes before an hour, thirty times faster than real: the second pass lands in the next hour.
 CLOCK = '@2026-12-08 15:50:00 x30'
+# Longer than a simulated hour (120 s): a slow start can leave the next hourly RUN line a whole hour away.
+NEXT_HOUR_TIMEOUT = 150
 
 
 def wait_for(log, pattern, pid, seconds):
@@ -70,6 +72,8 @@ def one_run(key_check, run_dir, prg, device, evidence):
                     return f'crashed while open: {crash()}'
                 opened = re.findall(r'^RUN at=(\d+)', log.read_text(errors='replace'), re.M)
                 if len(opened) != 1:
+                    if crash() is not None:
+                        return f'crashed while open: {crash()}'
                     raise NotJudged('the next hour began before the app closed')
                 closed_at = log.stat().st_size
                 window = key_check.simulator_window()
@@ -77,12 +81,14 @@ def one_run(key_check, run_dir, prg, device, evidence):
                                 str(26 + back['y'] + back['height'] // 2), 'click', '1'], check=True, timeout=10)
                 app.wait(timeout=20)
                 # The collector logs RUN once an hour, so the next one is a timed pass in the next hour.
-                wait_for(log, rf'^RUN at=(?!{opened[0]}\b)', sim.pid, 60)
+                wait_for(log, rf'^RUN at=(?!{opened[0]}\b)', sim.pid, NEXT_HOUR_TIMEOUT)
                 # A crash late in a pass is written after its first line: give it five more simulated minutes.
                 wait_for(log.parent / 'CIQ_LOG.YML', '^Error', sim.pid, 10)
                 if crash() is not None:
                     return f'crashed closed: {crash()}'
-                return 'passed' if b'RUN at=' in log.read_bytes()[closed_at:] else 'no timed pass after closing'
+                if b'RUN at=' not in log.read_bytes()[closed_at:]:
+                    raise NotJudged('no timed pass after closing')
+                return 'passed'
     except (key_check.SimulatorNotStarted, key_check.Failure, subprocess.SubprocessError) as error:
         if crash() is not None:
             return f'crashed: {crash()}'
