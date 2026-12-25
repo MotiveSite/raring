@@ -52,7 +52,7 @@ module Clock {
 
 // Not in the service.
 (:glance)
-module Clock {
+module Calendar {
     // The day number of a calendar date (days since 1970-01-01).
     function civil(y, m, d) {
         var yy = m <= 2 ? y - 1 : y;
@@ -71,7 +71,7 @@ module Clock {
     function firstOf(m) { return civil(m / 12, m % 12 + 1, 1); }
 
     // "Mon 8", "Tue 9": the day's weekday and date for a day number.
-    function weekdayName(d) { return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(d)]; }
+    function weekdayName(d) { return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Clock.weekday(d)]; }
 
     function monthName(m) {
         return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m % 12];
@@ -79,7 +79,7 @@ module Clock {
 }
 
 // Foreground only.
-module Clock {
+module Calendar {
     // The day number of a "2026-12-10" date, or null for anything else.
     function parse(s) {
         if (!(s instanceof String) || s.length() != 10 || !s.substring(4, 5).equals("-") || !s.substring(7, 8).equals("-")) { return null; }

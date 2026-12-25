@@ -118,6 +118,10 @@ watch_step watch-companion env WATCH_TEST_APP=raring-face \
 if [[ -z $quick ]]; then
   watch_step watch-sim scripts/test-watch-sim.sh "$out/sim"
   watch_step watch-app-shots scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots" 'glance|overview'
+  for device in fr970 fenix9prosolar47mm; do
+    watch_step "watch-closed-pass-$device" scripts/heavy --memory-gb 5 \
+      python3 scripts/watch-closed-pass.py --device "$device" "$out/closed-pass-$device"
+  done
 fi
 
 check_runs_end pass

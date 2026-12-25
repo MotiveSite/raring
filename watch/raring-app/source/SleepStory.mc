@@ -9,9 +9,9 @@ module SleepStory {
     // Cache the display plan, including passive options the service never uses.
     function refresh(now, tz) {
         var minute = now / 60;
-        if (_minute == minute && _version == Store.version && _zone == tz) { return Snap.sleep(); }
-        var input = Bed.inputs(now, tz);
-        var bed = Bed.choose(input);
+        if (_minute == minute && _version == Store.version && _zone == tz) { return SnapText.sleep(); }
+        var input = BedPlan.inputs(now, tz);
+        var bed = BedPlan.choose(input);
         var s = {"bv" => input["evening"], "bz" => tz, "sc" => input["sc"]};
         if (bed != null && bed[:limited] == true) {
             s["limited"] = true;
@@ -20,12 +20,12 @@ module SleepStory {
             s["bs"] = bed[:start];
             s["bn"] = bed[:need];
             s["ng"] = input["next"] != null;
-            s["bd"] = Snap.wholeMinutes(bed[:debt]);
+            s["bd"] = SnapText.wholeMinutes(bed[:debt]);
             s["bw"] = bed[:wake];
             s["bf"] = bed[:wakeFrom] == :usual ? "usual" : "schedule";
             s["bc"] = bed[:cue];
         }
-        var old = Snap.sleep();
+        var old = SnapText.sleep();
         var changed = old == null || old.size() != s.size();
         if (!changed) {
             var keys = s.keys();
@@ -40,7 +40,7 @@ module SleepStory {
         return s;
     }
 
-    function time(at) { return Snap.clockTime(at, System.getDeviceSettings().is24Hour); }
+    function time(at) { return SnapText.clockTime(at, System.getDeviceSettings().is24Hour); }
 
     function window(start, end) {
         if (start.find(" ") != null && end.find(" ") != null &&
@@ -50,7 +50,7 @@ module SleepStory {
         return start + "–" + end;
     }
 
-    function debt(d) { return Snap.wholeMinutes(Collect.debt(Store.day(d))); }
+    function debt(d) { return SnapText.wholeMinutes(Collect.debt(Store.day(d))); }
 
     function change(d) {
         var now = debt(d);
@@ -61,7 +61,7 @@ module SleepStory {
     function direction(delta) {
         if (delta == null) { return null; }
         if (delta == 0) { return "Steady"; }
-        return Snap.dur(delta.abs()) + (delta < 0 ? " lower" : " higher");
+        return SnapText.dur(delta.abs()) + (delta < 0 ? " lower" : " higher");
     }
 
     function history(c) {
@@ -103,10 +103,10 @@ module SleepStory {
         for (var i = 0; i < values.size(); i++) {
             var x = 43 + 29 * i;
             var v = values[i];
-            dc.setColor(v == null ? Draw.track : Draw.debtColour(Snap.debtLevel(v)), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(v == null ? Draw.track : Draw.debtColour(SnapText.debtLevel(v)), Graphics.COLOR_TRANSPARENT);
             if (v == null) { dc.drawLine(x - 3, 144, x + 3, 144); }
             else { dc.fillRectangle(x - 3, 147 - v * 37 / 120, 7, 3 + v * 37 / 120); }
-            var label = Clock.weekdayName(p[:first] + i);
+            var label = Calendar.weekdayName(p[:first] + i);
             Draw.text(dc, x, 165, label.substring(0, 1), 14, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
         }
         var starts = p[:starts];
@@ -127,7 +127,7 @@ module SleepStory {
             else { dc.fillCircle(x, hi == lo ? 207 : 195 + (starts[i] - lo) * 20 / (hi - lo), 3); }
         }
         var minutes = (hi - lo + 150) / 300 * 5;
-        Draw.centre(dc, 238, minutes == 0 ? "Within 5 min" : "About " + Snap.dur(minutes) + " apart", 15, Draw.grey);
+        Draw.centre(dc, 238, minutes == 0 ? "Within 5 min" : "About " + SnapText.dur(minutes) + " apart", 15, Draw.grey);
     }
 
     function tonight(dc, c) {
@@ -140,10 +140,10 @@ module SleepStory {
             Draw.centre(dc, 90, "Bed by " + p[:bed], 29, Draw.ink);
             Draw.centre(dc, 117, p[:source], 18, Draw.grey);
             var label = p[:garmin] ? "Garmin need " : "Estimated need ";
-            Draw.centre(dc, 143, label + Snap.dur(p[:need]), 18, Draw.grey);
+            Draw.centre(dc, 143, label + SnapText.dur(p[:need]), 18, Draw.grey);
         }
         if (p[:debt] != null) {
-            Draw.centre(dc, 176, "Est. debt " + Snap.dur(p[:debt]), 21, Draw.debtColour(Snap.debtLevel(p[:debt])));
+            Draw.centre(dc, 176, "Est. debt " + SnapText.dur(p[:debt]), 21, Draw.debtColour(SnapText.debtLevel(p[:debt])));
             Draw.centre(dc, 198, "Not extra time owed tonight", 16, Draw.grey);
         }
         Draw.centre(dc, 228, "Sleep history ›", 17, Draw.ink);

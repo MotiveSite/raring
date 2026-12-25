@@ -7,14 +7,16 @@ module PersonalReadings {
     // A plain-text reply keeps only the members mapped here, as the SDK would decode them.
     function sleepValues(body) {
         if (body instanceof String) {
-            var need = {"baseline" => true, "actual" => true, "calendarDate" => true};
-            var next = {"actual" => true, "calendarDate" => true,
-                "recommendedBedtimeStartMins" => true, "recommendedBedtimeEndMins" => true};
-            body = PersonalJson.read(body, {"calendarDate" => true, "sleepTimeSeconds" => true,
-                "sleepWindowConfirmed" => true, "napTimeSeconds" => true,
-                "awakeSleepSeconds" => true, "sleepEndTimestampLocal" => true, "sleepStartTimestampLocal" => true,
-                "sleepStartTimestampGMT" => true, "sleepEndTimestampGMT" => true, "sleepNeed" => need, "nextSleepNeed" => next,
-                "sleepScores" => {"overall" => {"value" => true, "qualifierKey" => true}}});
+            // A variable, not `true`: a constant dictionary keeps a second copy of every key in the service image.
+            var yes = true;
+            var need = {"baseline" => yes, "actual" => yes, "calendarDate" => yes};
+            var next = {"actual" => yes, "calendarDate" => yes,
+                "recommendedBedtimeStartMins" => yes, "recommendedBedtimeEndMins" => yes};
+            body = PersonalJson.read(body, {"calendarDate" => yes, "sleepTimeSeconds" => yes,
+                "sleepWindowConfirmed" => yes, "napTimeSeconds" => yes,
+                "awakeSleepSeconds" => yes, "sleepEndTimestampLocal" => yes, "sleepStartTimestampLocal" => yes,
+                "sleepStartTimestampGMT" => yes, "sleepEndTimestampGMT" => yes, "sleepNeed" => need, "nextSleepNeed" => next,
+                "sleepScores" => {"overall" => {"value" => yes, "qualifierKey" => yes}}});
         }
         return body;
     }
@@ -180,7 +182,7 @@ module PersonalReadings {
 
 }
 
-module PersonalReadings {
+module PersonalRanges {
     function dates(first, last) {
         var days = [];
         for (var d = first; d <= last; d++) { days.add(Clock.iso(d)); }
@@ -188,11 +190,11 @@ module PersonalReadings {
     }
 
     function sleepRows(body, first, last) {
-        return first > last ? null : batch(sleepValues(body), first, dates(first, last), true);
+        return first > last ? null : PersonalReadings.batch(PersonalReadings.sleepValues(body), first, dates(first, last), true);
     }
 
     function hrv(body, first, last) {
-        return first > last ? null : batch(field(body, "hrvSummaries"), first, dates(first, last), false);
+        return first > last ? null : PersonalReadings.batch(PersonalReadings.field(body, "hrvSummaries"), first, dates(first, last), false);
     }
 
     function decimal(c, first, last) {
@@ -214,7 +216,7 @@ module PersonalReadings {
         if (y < 1 || m < 1 || m > 12 || d < 1) { return null; }
         var leap = m == 2 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
         // Thirty days, plus one for the odd months up to July and the even ones after; February has 28.
-        return d <= (m == 2 ? 28 : 30 + ((m + m / 8) & 1)) + (leap ? 1 : 0) ? Clock.civil(y, m, d) : null;
+        return d <= (m == 2 ? 28 : 30 + ((m + m / 8) & 1)) + (leap ? 1 : 0) ? Calendar.civil(y, m, d) : null;
     }
 
 }
@@ -237,14 +239,14 @@ module PersonalFitness {
     // A date, or a local timestamp as Garmin sends it ("2026-12-21T08:14:31.0"):
     // a valid time with an optional fraction and no zone. Its date is that day.
     function updated(s) {
-        if (!(s instanceof String) || s.length() <= 10) { return PersonalReadings.exactDate(s); }
+        if (!(s instanceof String) || s.length() <= 10) { return PersonalRanges.exactDate(s); }
         var n = s.length();
         var c = s.toCharArray();
-        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || PersonalReadings.decimal(c, 11, 13) < 0 ||
-                PersonalReadings.decimal(c, 14, 16) < 0 || PersonalReadings.decimal(c, 17, 19) < 0 ||
+        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || PersonalRanges.decimal(c, 11, 13) < 0 ||
+                PersonalRanges.decimal(c, 14, 16) < 0 || PersonalRanges.decimal(c, 17, 19) < 0 ||
                 s.substring(11, 13).toNumber() > 23 || s.substring(14, 16).toNumber() > 59 || s.substring(17, 19).toNumber() > 59 ||
-                (n > 19 && (c[19] != '.' || n == 20 || PersonalReadings.decimal(c, 20, n) < 0))) { return null; }
-        return PersonalReadings.exactDate(s.substring(0, 10));
+                (n > 19 && (c[19] != '.' || n == 20 || PersonalRanges.decimal(c, 20, n) < 0))) { return null; }
+        return PersonalRanges.exactDate(s.substring(0, 10));
     }
 
     // In the sport=RUNNING reply, only the dated generic reading is eligible.
@@ -257,9 +259,9 @@ module PersonalFitness {
             var row = body[i];
             var generic = PersonalReadings.field(row, "generic");
             if (!(generic instanceof Dictionary)) { continue; }
-            var d = PersonalReadings.exactDate(generic["calendarDate"]);
+            var d = PersonalRanges.exactDate(generic["calendarDate"]);
             if (d == null || d < first || d > last ||
-                    (row.hasKey("calendarDate") && PersonalReadings.exactDate(row["calendarDate"]) != d)) { continue; }
+                    (row.hasKey("calendarDate") && PersonalRanges.exactDate(row["calendarDate"]) != d)) { continue; }
             var raw = generic["vo2MaxValue"];
             var point = PersonalReadings.whole(raw);
             if (point == null) { continue; }

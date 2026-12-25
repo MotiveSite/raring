@@ -75,7 +75,7 @@ function openingTheRealDashboardAndPagelessCollectPublishBothSummaries(logger as
         Store.put("rv", {"wk" => Clock.weekStart(d)});
         Store.put("cs", {"at" => now - 300});
         Store.putDay(d, {"rc" => 72, "t" => 22, "c" => 3600, "tg" => [40, 64, true], "mu" => 1, "eu" => 1});
-        Test.assert(PersonalReads.record() == null && Goals.owed(d) == null && Nav.dueUpdate(Nav.context()) == null);
+        Test.assert(PersonalReads.record() == null && Snap.reviewOwed(d) == null && Nav.dueUpdate(Nav.context()) == null);
 
         CompanionFixture.wire = {};
         PersonalAppHost.enter();

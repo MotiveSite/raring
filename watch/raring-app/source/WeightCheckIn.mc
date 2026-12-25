@@ -97,7 +97,7 @@ module Weight {
         function window(first, today) { return Weight.date(first) + " – " + Weight.date(today); }
 
         function checkedAt(at) {
-            return "Checked " + Weight.date(PersonalReads.today(at)) + " · " + Clock.hhmm(Clock.secondOf(at, Clock.offset(at)));
+            return "Checked " + Weight.date(PersonalReads.today(at)) + " · " + Calendar.hhmm(Clock.secondOf(at, Clock.offset(at)));
         }
 
         function onUpdate(screenDc) as Void {

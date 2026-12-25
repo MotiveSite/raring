@@ -3,7 +3,6 @@ import Toybox.Notifications;
 import Toybox.System;
 
 // Only the temporal service submits a cue.
-// What only the reminder runs in the service is paged, to keep it out of the heap the morning replies need.
 (:background)
 module Remind {
     (:debug) var notifier = null;
@@ -14,21 +13,18 @@ module Remind {
 
     // With no saved choice the reminder is on at 60 minutes. Earlier builds saved a lead under "sleepCue" and
     // released ones only an on/off switch under "br"; either choice is kept.
-    (:extendedCode)
     function settings() {
         var state = Store.get(SETTINGS);
         if (state == null) { state = Store.get("sleepCue"); }
         return state != null ? state : [Store.get("br") == 0 ? 0 : 60, -1];
     }
 
-    (:extendedCode)
     function overlaps(sec, fixed, drift) {
         if (fixed < 0) { return false; }
         var delta = (sec - fixed * 60 + Clock.DAY) % Clock.DAY;
         return delta <= 1800 || delta + drift >= Clock.DAY - 1800;
     }
 
-    (:extendedCode)
     function check(now) {
         var result = tryCue(now);
         if (result.equals("sent") || result.equals("threw") || Log.changed("remind", result)) {
@@ -36,7 +32,6 @@ module Remind {
         }
     }
 
-    (:extendedCode)
     function tryCue(now) {
         var prefs = settings();
         var lead = prefs[0];
@@ -75,14 +70,9 @@ module Remind {
         return "sent";
     }
 
-    (:extendedCode)
     function words(bed, wake, range, tz, h24) {
         return "Bed by " + Snap.wallTime(Clock.secondOf(bed, tz), h24) +
             (range ? "\nIn your window\nWake at " : "\nEarlier bedtime\nWake at ") +
             Snap.wallTime(Clock.secondOf(wake, tz), h24);
     }
-}
-
-module Remind {
-    function enabled() { return settings()[0] != 0; }
 }

@@ -53,9 +53,9 @@ module PersonalReadingsCheck {
     // Each dictionary case also runs as the plain text the service reads,
     // and must map to the same rows.
     function sleepRows(body, first, last) {
-        var rows = PersonalReadings.sleepRows(body, first, last);
+        var rows = PersonalRanges.sleepRows(body, first, last);
         if (body instanceof Array || body instanceof Dictionary) {
-            expect(same(rows, PersonalReadings.sleepRows(json(body), first, last)));
+            expect(same(rows, PersonalRanges.sleepRows(json(body), first, last)));
         }
         return rows;
     }
@@ -109,7 +109,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepKeepsTheWindow() {
-        var d = Clock.civil(2024, 3, 1);
+        var d = Calendar.civil(2024, 3, 1);
         var row = {"calendarDate" => "2024-03-01", "sleepTimeSeconds" => 25200,
             "sleepStartTimestampGMT" => 1709244000123l, "sleepEndTimestampGMT" => 1709272800456l};
         var day = sleepRows([row], d, d)[Store.dayKey(d)];
@@ -123,7 +123,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepRetiresAReversedOrMissingWindow() {
-        var d = Clock.civil(2024, 3, 1);
+        var d = Calendar.civil(2024, 3, 1);
         var start = 1709244000000l;
         var row = {"calendarDate" => "2024-03-01", "sleepTimeSeconds" => 25200};
         var key = Store.dayKey(d);
@@ -152,7 +152,7 @@ module PersonalReadingsCheck {
 
     // A dated row with only sleep-need fields has no sleep reading to replace the stored window with.
     function personalSleepNeedsAloneLeaveTheWindow() {
-        var d = Clock.civil(2024, 3, 1);
+        var d = Calendar.civil(2024, 3, 1);
         var key = Store.dayKey(d);
         var need = {"baseline" => 431, "actual" => 462, "calendarDate" => "2024-03-01"};
         var day = sleepRows([{"calendarDate" => "2024-03-01", "sleepNeed" => need,
@@ -171,7 +171,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepJoinsShuffledDatesAndReusesStoreFields() {
-        var first = Clock.civil(2024, 2, 28);
+        var first = Calendar.civil(2024, 2, 28);
         var rows = sleepRows([
             {"calendarDate" => "2024-03-01", "sleepTimeSeconds" => 25290, "awakeSleepSeconds" => 0,
              "sleepScores" => {"overall" => {"value" => 83}, "duration" => {"value" => 88}},
@@ -201,7 +201,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepFallbackDoesNotTurnRecommendationsIntoMeasurements() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var need = {"calendarDate" => "2024-02-29", "baseline" => 430.5};
         var next = {"calendarDate" => "2024-03-01", "actual" => 480};
         var row = {"calendarDate" => "2024-02-29", "sleepNeed" => need, "nextSleepNeed" => next,
@@ -233,7 +233,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepKeepsSignedEpochWakeAndLeavesOtherFormsUnread() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var row = {"calendarDate" => "2024-02-29"};
         var key = Store.dayKey(d);
         var midnight = 1709164800000l;
@@ -267,7 +267,7 @@ module PersonalReadingsCheck {
         for (var k = 0; k < raw.size(); k++) {
             row["sleepEndTimestampLocal"] = raw[k];
             Log.capture = [];
-            var rows = PersonalReadings.sleepRows([row], d, d);
+            var rows = PersonalRanges.sleepRows([row], d, d);
             var lines = Log.capture;
             Log.capture = null;
             expect(rows != null && rows.size() == 0 && lines.size() == 1 && lines[0].equals("SLEEP end unreadable 2024-02-29"));
@@ -279,7 +279,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepDoesNotUseInvalidScoreOrOverflowMinutes() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var key = Store.dayKey(d);
         var row = {"calendarDate" => "2024-02-29", "sleepTimeSeconds" => 2147483617,
             "sleepScores" => {"overall" => {"value" => 83, "qualifierKey" => "INVALID"}},
@@ -297,7 +297,7 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepRejectsBadJoinDatesAndConflictingDuplicates() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var one = {"calendarDate" => "2024-02-29", "awakeSleepSeconds" => 0};
         var same = {"calendarDate" => "2024-02-29", "awakeSleepSeconds" => 0, "ignored" => 42};
         equal(1, sleepRows([one, same], d, d).size());
@@ -321,18 +321,18 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepTextKeepsSdkValuesWithinTheReplyLimit() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var key = Store.dayKey(d);
         var row = "{\"calendarDate\":\"2024-02-29\",\"awakeSleepSeconds\":60";
         // A repeated member keeps its last value, as the SDK's decoder does.
-        equal(2, PersonalReadings.sleepRows("[" + row + ",\"awakeSleepSeconds\":120}]", d, d)[key]["ab"]);
-        equal(1, PersonalReadings.sleepRows("[" + row + ",\"x\":\"2024\\u002d\\\"\"}]", d, d)[key]["ab"]);
+        equal(2, PersonalRanges.sleepRows("[" + row + ",\"awakeSleepSeconds\":120}]", d, d)[key]["ab"]);
+        equal(1, PersonalRanges.sleepRows("[" + row + ",\"x\":\"2024\\u002d\\\"\"}]", d, d)[key]["ab"]);
         // The whole reply, padding and skipped members included, fits in the
         // reply limit, counted in UTF-8 bytes.
         var text = "[" + row + ",\"x\":\"" + (233).toChar().toString() + "\"}]";
         var pad = repeat(" ", PersonalJson.MAX_BYTES - text.length() - 1);
-        equal(1, PersonalReadings.sleepRows(text + pad, d, d)[key]["ab"]);
-        expect(PersonalReadings.sleepRows(text + pad + " ", d, d) == null);
+        equal(1, PersonalRanges.sleepRows(text + pad, d, d)[key]["ab"]);
+        expect(PersonalRanges.sleepRows(text + pad + " ", d, d) == null);
         return true;
     }
 
@@ -342,30 +342,30 @@ module PersonalReadingsCheck {
     const DATED = "[{\"calendarDate\":\"2024-02-29\",";
 
     function personalSleepTextBoundsDepthAndStrings() {
-        var d = Clock.civil(2024, 2, 29);
-        equal(0, PersonalReadings.sleepRows(DATED + "\"x\":" + repeat("[", 6) + "0" + repeat("]", 6) + "}]", d, d).size());
-        expect(PersonalReadings.sleepRows(DATED + "\"x\":" + repeat("[", 7) + "0" + repeat("]", 7) + "}]", d, d) == null);
-        equal(0, PersonalReadings.sleepRows(DATED + "\"x\":\"" + repeat("a", 512) + "\"}]", d, d).size());
-        expect(PersonalReadings.sleepRows(DATED + "\"x\":\"" + repeat("a", 513) + "\"}]", d, d) == null);
+        var d = Calendar.civil(2024, 2, 29);
+        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 6) + "0" + repeat("]", 6) + "}]", d, d).size());
+        expect(PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 7) + "0" + repeat("]", 7) + "}]", d, d) == null);
+        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 512) + "\"}]", d, d).size());
+        expect(PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 513) + "\"}]", d, d) == null);
         // The string limit counts encoded bytes, so escapes cannot stretch it.
         var escaped = DATED + "\"x\":\"" + repeat("\\u0061", 85) + "aa";
-        equal(0, PersonalReadings.sleepRows(escaped + "\"}]", d, d).size());
-        expect(PersonalReadings.sleepRows(escaped + "a\"}]", d, d) == null);
-        equal(0, PersonalReadings.sleepRows(DATED + "\"x\":1}]", d, d).size());
+        equal(0, PersonalRanges.sleepRows(escaped + "\"}]", d, d).size());
+        expect(PersonalRanges.sleepRows(escaped + "a\"}]", d, d) == null);
+        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":1}]", d, d).size());
         var invalid = ["", DATED, DATED + "\"x\":1}]]", DATED + "\"x\":1}] x", DATED + "}]", DATED + "\"x\":01}]",
                        DATED + "\"x\":\"\t\"}]", DATED + "\"x\":\"\\ud800\"}]", DATED + "\"x\":tru}]", DATED + "\"x\":1.}]"];
-        for (var i = 0; i < invalid.size(); i++) { expect(PersonalReadings.sleepRows(invalid[i], d, d) == null); }
+        for (var i = 0; i < invalid.size(); i++) { expect(PersonalRanges.sleepRows(invalid[i], d, d) == null); }
         return true;
     }
 
     function textRows(text) {
-        var d = Clock.civil(2024, 2, 29);
-        return PersonalReadings.sleepRows(text, d, d);
+        var d = Calendar.civil(2024, 2, 29);
+        return PersonalRanges.sleepRows(text, d, d);
     }
 
     function checkTextReading(text) {
         var rows = textRows(text);
-        var key = Store.dayKey(Clock.civil(2024, 2, 29));
+        var key = Store.dayKey(Calendar.civil(2024, 2, 29));
         expect(rows != null && rows.size() == 1 && rows[key] != null && rows[key].size() == 3 && rows[key]["ws"] == 0);
         equal(1, rows[key]["ab"]);
         return true;
@@ -451,14 +451,14 @@ module PersonalReadingsCheck {
     function values(n) { return DATED + "\"x\":[" + repeat("0,", n - 1) + "0]}]"; }
 
     function personalSleepTextAcceptsTheValueLimit() {
-        var d = Clock.civil(2024, 2, 29);
-        equal(0, PersonalReadings.sleepRows(values(252), d, d).size());
+        var d = Calendar.civil(2024, 2, 29);
+        equal(0, PersonalRanges.sleepRows(values(252), d, d).size());
         return true;
     }
 
     function personalSleepTextRejectsOneValueMore() {
-        var d = Clock.civil(2024, 2, 29);
-        expect(PersonalReadings.sleepRows(values(253), d, d) == null);
+        var d = Calendar.civil(2024, 2, 29);
+        expect(PersonalRanges.sleepRows(values(253), d, d) == null);
         return true;
     }
 
@@ -467,45 +467,45 @@ module PersonalReadingsCheck {
     }
 
     function personalSleepTextAcceptsTheEscapeLimit() {
-        var d = Clock.civil(2024, 2, 29);
-        equal(0, PersonalReadings.sleepRows(escapes(false), d, d).size());
+        var d = Calendar.civil(2024, 2, 29);
+        equal(0, PersonalRanges.sleepRows(escapes(false), d, d).size());
         return true;
     }
 
     function personalSleepTextRejectsOneEscapeMore() {
-        var d = Clock.civil(2024, 2, 29);
-        expect(PersonalReadings.sleepRows(escapes(true), d, d) == null);
+        var d = Calendar.civil(2024, 2, 29);
+        expect(PersonalRanges.sleepRows(escapes(true), d, d) == null);
         return true;
     }
 
     function personalHrvOnlyMapsDatedLastNightValues() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var one = {"calendarDate" => "2024-02-29", "lastNightAvg" => 57.5, "weeklyAvg" => 99};
         var same = {"calendarDate" => "2024-02-29", "lastNightAvg" => 57.5, "weeklyAvg" => 98};
         var other = {"calendarDate" => "2024-02-28", "weeklyAvg" => 77};
         var batch = {"hrvSummaries" => [one, other, same]};
-        var rows = PersonalReadings.hrv(batch, d - 1, d);
+        var rows = PersonalRanges.hrv(batch, d - 1, d);
         equal(1, rows.size());
         var day = rows[Store.dayKey(d)];
         equal(1, day.size());
         equal(58, day["hv"]);
         same["lastNightAvg"] = 57.6;
-        expect(PersonalReadings.hrv(batch, d - 1, d) == null);
+        expect(PersonalRanges.hrv(batch, d - 1, d) == null);
         same["lastNightAvg"] = 57.5;
         var badDates = ["2024-03-01", "2024-02-30", "2024-02-29T00:00:00Z", "2024-2-29", "2024-02-+9", null];
         for (var i = 0; i < badDates.size(); i++) {
             other["calendarDate"] = badDates[i];
-            expect(PersonalReadings.hrv(batch, d - 1, d) == null);
+            expect(PersonalRanges.hrv(batch, d - 1, d) == null);
         }
-        expect(PersonalReadings.hrv({"hrvSummaries" => [one, null]}, d, d) == null);
-        expect(PersonalReadings.hrv({"hrvSummaries" => {}}, d, d) == null);
-        expect(PersonalReadings.hrv({}, d, d) == null);
-        equal(0, PersonalReadings.hrv({"hrvSummaries" => []}, d, d).size());
+        expect(PersonalRanges.hrv({"hrvSummaries" => [one, null]}, d, d) == null);
+        expect(PersonalRanges.hrv({"hrvSummaries" => {}}, d, d) == null);
+        expect(PersonalRanges.hrv({}, d, d) == null);
+        equal(0, PersonalRanges.hrv({"hrvSummaries" => []}, d, d).size());
         return true;
     }
 
     function personalAgeOnlyStoresSameDayVerifiedTenths() {
-        var d = Clock.civil(2024, 2, 29);
+        var d = Calendar.civil(2024, 2, 29);
         var row = {"fitnessAge" => 41.45, "lastUpdated" => "2024-02-29"};
         equal(415, PersonalFitness.age(row, d));
         equal(415, PersonalFitness.age([row], d));
@@ -544,8 +544,8 @@ module PersonalReadingsCheck {
     }
 
     function personalRunningTakesLatestEligiblePointInEachCalendarWindow() {
-        var feb = Clock.civil(2024, 2, 1);
-        var jan = Clock.civil(2024, 1, 1);
+        var feb = Calendar.civil(2024, 2, 1);
+        var jan = Calendar.civil(2024, 1, 1);
         var points = [
             {"calendarDate" => "2024-02-29", "generic" => {"calendarDate" => "2024-02-29", "vo2MaxValue" => 48.5}},
             {"generic" => {"calendarDate" => "2024-02-01", "vo2MaxValue" => 60}},

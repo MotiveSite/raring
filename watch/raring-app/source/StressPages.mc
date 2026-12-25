@@ -69,7 +69,7 @@ module Stress {
             Draw.centre(dc, 156, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
         }
         var wind = WindDown.plan(Clock.day(at - Bed.CUTOFF, c[:tz]), c);
-        if (wind != null) { cue = "Bed by " + Snap.hm(wind[:bed]); }
+        if (wind != null) { cue = "Bed by " + SnapText.hm(wind[:bed]); }
         if (cue == null && plot != null && plot.samples > 0 && plot.samples < 6) {
             cue = plot.samples == 1 ? "Only 1 sample" : "Only " + plot.samples + " samples";
         }
@@ -153,7 +153,7 @@ module Stress {
         detailDots(dc, 1);
     }
 
-    function hhmm(t) { return Clock.hhmm(Clock.secondOf(t, Clock.offset(t))); }
+    function hhmm(t) { return Calendar.hhmm(Clock.secondOf(t, Clock.offset(t))); }
 
     function duration(seconds) {
         var minutes = seconds / 60;

@@ -690,7 +690,7 @@ def monkey_fixture(mode, base_url, controls=False):
              f'    function key() {{ return {monkey_literal(API_KEY)}; }}',
              f'    function token() {{ return {monkey_literal(WATCH_TOKEN)}; }}',
              '    function age(body, day) { return PersonalFitness.age(body, day); }',
-             '    function mapSleep(body, first, last) { return PersonalReadings.sleepRows(body, first, last); }',
+             '    function mapSleep(body, first, last) { return PersonalRanges.sleepRows(body, first, last); }',
              '    function seed() {',
              *(['        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => key()});']
                if mode in ('history', 'oversize', 'weekly', 'mismatch', 'opening', *MORNING_MODES) else []),

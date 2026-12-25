@@ -13,10 +13,10 @@ module Pages {
 
     // Up and Down step through the same pages the dots show.
     function loop(c) {
-        var s = Snap.sleep();
+        var s = SnapText.sleep();
         var bed = s == null ? null : s["bt"];
         var now = c[:now];
-        var order = Snap.liveBed(s, now, c[:tz]) && now >= bed - 3600 ? BED_LOOP : LOOP;
+        var order = SnapText.liveBed(s, now, c[:tz]) && now >= bed - 3600 ? BED_LOOP : LOOP;
         if (!Nav.eveningAvailable(c)) { return order; }
         var eveningOrder = order.slice(0, null);
         eveningOrder.add(:evening);
@@ -178,7 +178,7 @@ module Pages {
             }
         }
         if (s[:debt] != null) {
-            Draw.centre(dc, 177, "Est. debt " + Snap.dur(s[:debt]), 23, Draw.debtColour(Snap.debtLevel(s[:debt])));
+            Draw.centre(dc, 177, "Est. debt " + SnapText.dur(s[:debt]), 23, Draw.debtColour(SnapText.debtLevel(s[:debt])));
             Draw.centre(dc, 199, s[:change], 16, Draw.grey);
         }
         Draw.centre(dc, 223, "Tonight & history ›", 17, Draw.ink);
@@ -806,7 +806,7 @@ class PageView extends WatchUi.View {
     // A week that closed while the app stayed open still gates the stats.
     // Replace the root page with the review, or pop back to the root for it.
     private function reviewDue(c) {
-        if (DEMO != null || Goals.owed(c[:d]) == null) { return false; }
+        if (DEMO != null || Snap.reviewOwed(c[:d]) == null) { return false; }
         leaveWind();
         if (pushed) {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
@@ -1122,7 +1122,7 @@ class ReviewView extends WatchUi.View {
         // editor, was open is reviewed first. The review starts over on it;
         // the editor goes back to the Week page, which returns to the
         // dashboard, which opens the review.
-        if (Clock.weekStart(d) != _week || (!_review && Goals.owed(d) != null)) {
+        if (Clock.weekStart(d) != _week || (!_review && Snap.reviewOwed(d) != null)) {
             if (!_review) {
                 WatchUi.popView(WatchUi.SLIDE_RIGHT);
                 return true;

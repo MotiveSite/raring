@@ -376,7 +376,7 @@ module KeyWalkData {
             history.add([dd["rh"], dd["hv"], dd["sl"], dd["nd"], dd["nb"], Score.exertion(dd), dd["rc"]]);
         }
         var current = Store.day(today);
-        if (Score.exertion(current) == null || current["rc"] == null || Goals.owed(today) != null) { return null; }
+        if (Score.exertion(current) == null || current["rc"] == null || Snap.reviewOwed(today) != null) { return null; }
         var baseline = Score.baseline(Score.nights(today, new Lang.Method(Store, :day)));
         if (!baseline[:hrv] || !baseline[:rhr]) { return null; }
         return [Store.days(), history, Goals.settings(), baseline[:base]].toString();

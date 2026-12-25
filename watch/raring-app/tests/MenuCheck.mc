@@ -100,7 +100,7 @@ class MenuCheckView extends PageView {
     function onUpdate(screen) {
         PageView.onUpdate(screen);
         var now = Nav.now();
-        var s = Snap.get();
+        var s = SnapText.get();
         var dd = Store.day(Clock.day(now, Clock.offset(now)));
         System.println("MENUCHECK dash lo=" + show(s["lo"]) + " hi=" + show(s["hi"]) + " sk=" + show(s["sk"]) +
             " rh=" + show(dd["rh"]) + " hv=" + show(dd["hv"]));

@@ -112,7 +112,7 @@ function appLocalDaysAndWeeks(logger as Test.Logger) as Boolean {
     Test.assert(Clock.start(d, TZ) <= T0 && Clock.start(d + 1, TZ) > T0);
     Test.assert(Clock.weekday(d) >= 0 && Clock.weekday(d) < 7);
     Test.assert(Clock.weekday(Clock.weekStart(d)) == 0 && d - Clock.weekStart(d) < 7);
-    Test.assert(Clock.hhmm(21 * 3600 + 45 * 60).equals("21:45"));
+    Test.assert(Calendar.hhmm(21 * 3600 + 45 * 60).equals("21:45"));
     return true;
 }
 
@@ -343,9 +343,9 @@ function appGoalsKeepAnHonestCount(logger as Test.Logger) as Boolean {
     res = Goals.result(ws, set);
     Test.assert(res[0][0][3] == Goals.MET && res[1] == 1);
     // A review is owed until the week's goals are kept; keeping them closes it.
-    Test.assert(Goals.owed(d) == ws);
+    Test.assert(Snap.reviewOwed(d) == ws);
     Goals.confirm(d, set);
-    Test.assert(Goals.owed(d) == null && Goals.owed(d + 7) == ws + 7);
+    Test.assert(Snap.reviewOwed(d) == null && Snap.reviewOwed(d + 7) == ws + 7);
     // Off sits between the highest and lowest targets in both directions.
     var next = Goals.step(Goals.STRENGTH, set, 1);
     Test.assert(next[Goals.STRENGTH][1] == 3 && set[Goals.STRENGTH][1] == 2);
@@ -552,40 +552,40 @@ function appCollectCreditsReceiptsOnceAndKeepsTheLast(logger as Test.Logger) as 
 function appGlanceShowsRecoveryAndExertionAgainstTheAim(logger as Test.Logger) as Boolean {
     var d = Clock.day(T0, Clock.offset(T0));
     var today = {"d" => d, "e" => 45, "lo" => 50, "hi" => 64, "pv" => false, "rv" => false, "r" => 49};
-    var g = Snap.glance(today, T0);
+    var g = SnapText.glance(today, T0);
     Test.assert(g[:words] == null && g[:rec] == 49 && g[:word].equals("STEADY") && g[:e] == 45);
     Test.assert(g[:left].equals("5 to aim") && g[:lo] == 50 && g[:hi] == 64 && !g[:prov]);
     today["e"] = 50;
-    Test.assert(Snap.glance(today, T0)[:left].equals("In aim"));
+    Test.assert(SnapText.glance(today, T0)[:left].equals("In aim"));
     today["e"] = 70;
-    Test.assert(Snap.glance(today, T0)[:left].equals("6 past"));
+    Test.assert(SnapText.glance(today, T0)[:left].equals("6 past"));
     // Recovery's three bands have their words.
     today["r"] = 80;
-    Test.assert(Snap.glance(today, T0)[:word].equals("READY"));
+    Test.assert(SnapText.glance(today, T0)[:word].equals("READY"));
     today["r"] = 20;
-    Test.assert(Snap.glance(today, T0)[:word].equals("LOW"));
+    Test.assert(SnapText.glance(today, T0)[:word].equals("LOW"));
     // No Recovery is dashes, not a number and not a word.
     today["r"] = null;
-    g = Snap.glance(today, T0);
+    g = SnapText.glance(today, T0);
     Test.assert(g[:words] == null && g[:rec] == null && g[:word] == null && g[:e] == 70);
     // An aim still being learned says so and keeps its box; none yet has no box.
     today["pv"] = true;
-    g = Snap.glance(today, T0);
+    g = SnapText.glance(today, T0);
     Test.assert(g[:left].equals("Learning") && g[:prov] && g[:lo] == 50);
     today["lo"] = null;
     today["hi"] = null;
-    g = Snap.glance(today, T0);
+    g = SnapText.glance(today, T0);
     Test.assert(g[:left].equals("Learning") && g[:lo] == null);
     // Another day's summary says nothing about today; nothing read says so.
-    Test.assert(Snap.glance(today, T0 + 3 * 86400)[:words][0].equals("Raring"));
-    Test.assert(Snap.glance(null, T0)[:words][1].equals("Open for today"));
+    Test.assert(SnapText.glance(today, T0 + 3 * 86400)[:words][0].equals("Raring"));
+    Test.assert(SnapText.glance(null, T0)[:words][1].equals("Open for today"));
     today["e"] = null;
-    Test.assert(Snap.glance(today, T0)[:words][0].equals("Raring"));
+    Test.assert(SnapText.glance(today, T0)[:words][0].equals("Raring"));
     // A weekly review owed comes before any of it.
     today["rv"] = true;
-    Test.assert(Snap.glance(today, T0)[:words][0].equals("Weekly review"));
+    Test.assert(SnapText.glance(today, T0)[:words][0].equals("Weekly review"));
     today["e"] = 45;
-    Test.assert(Snap.glance(today, T0)[:words][0].equals("Weekly review"));
+    Test.assert(SnapText.glance(today, T0)[:words][0].equals("Weekly review"));
     return true;
 }
 
@@ -638,7 +638,7 @@ function appDashboardButtonsLoopThroughAllPages(logger as Test.Logger) as Boolea
 (:test)
 function appSleepPageMovesAfterDashboardOnlyInTheHourBeforeBed(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     Store.put("sleepPlan", reminderSnap(d, bed));
@@ -671,7 +671,7 @@ function appSleepPageMovesAfterDashboardOnlyInTheHourBeforeBed(logger as Test.Lo
 (:test)
 function sleepPageShowsTheBedtimeAndOnlyTheReadingsItHas(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     Nav.clock = local(d, 21, 25);
     var snap = reminderSnap(d, local(d, 22, 55));
     snap["bs"] = local(d, 22, 35);
@@ -695,7 +695,7 @@ function sleepPageShowsTheBedtimeAndOnlyTheReadingsItHas(logger as Test.Logger) 
 (:test)
 function sleepPageExplainsWhatsMissingInOrder(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     Nav.clock = local(d + 1, 0, 2);
     var p = Pages.plan(:sleep, Nav.context());
     Test.assert(p[:bed] == null && p[:debt] == null && p[:status].equals("Connect Garmin"));
@@ -710,20 +710,20 @@ function sleepPageExplainsWhatsMissingInOrder(logger as Test.Logger) as Boolean 
 (:test)
 function glanceIgnoresLegacyBedtimeAndStillShowsReview(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var s = {"t" => bed - 3600, "d" => d, "e" => 20, "r" => 72, "bt" => bed, "bn" => 480, "bd" => 60};
-    var g = Snap.glance(s, bed - 3600);
+    var g = SnapText.glance(s, bed - 3600);
     Test.assert(g[:words] == null && g[:rec] == 72 && g[:e] == 20);
     s["rv"] = true;
-    Test.assertEqual("Weekly review", Snap.glance(s, bed)[:words][0]);
+    Test.assertEqual("Weekly review", SnapText.glance(s, bed)[:words][0]);
     return true;
 }
 
 (:test)
 function bedtimeIsNotDuplicatedInTheEveningUpdate(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     Nav.clock = local(d, 19, 20);
     Store.putDay(d, {"c" => 30000, "t" => 40.0});
@@ -854,7 +854,7 @@ function samePlan(a, b) {
 function repeatColdDashboard(logger, aim) {
     fresh();
     // Sunday afternoon: all week's days count, with no update due.
-    var d = Clock.civil(2027, 1, 17);
+    var d = Calendar.civil(2027, 1, 17);
     Nav.clock = local(d, 14, 0);
     for (var k = 59; k > 0; k--) { Store.putDay(d - k, {"hv" => 44, "rh" => 54, "est" => 20.0}); }
     Store.putDay(d, {"hv" => 48, "rh" => 52, "rc" => 72, "t" => 18.0, "c" => 30000,
@@ -895,7 +895,7 @@ function appColdDashboardReadsAtMostTwentyWithoutAim(logger as Test.Logger) as B
 (:test)
 function dashboardUsualSurvivesTodayWritesButRebuildsAfterLateNights(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 17);
+    var d = Calendar.civil(2027, 1, 17);
     Nav.clock = local(d, 14, 0);
     for (var k = 6; k > 0; k--) { Store.putDay(d - k, {"hv" => 40 + k, "rh" => 52}); }
     Store.putDay(d, {"hv" => 48, "rh" => 53, "rc" => 72});
@@ -946,7 +946,7 @@ function dashboardUsualSurvivesTodayWritesButRebuildsAfterLateNights(logger as T
 (:test)
 function dashboardUsualExpiresAndKeepsMissingMetricsIndependent(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 17);
+    var d = Calendar.civil(2027, 1, 17);
     var now = local(d, 14, 0);
     for (var k = 60; k > 0; k--) {
         if (k == 60 || k <= 4) { Store.putDay(d - k, {"hv" => 50, "rh" => k == 60 ? null : 60}); }
@@ -972,7 +972,7 @@ function dashboardUsualExpiresAndKeepsMissingMetricsIndependent(logger as Test.L
 (:test)
 function dashboardUsualRebuildsAfterAnInterruptedWriteOrMalformedEntry(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 17);
+    var d = Calendar.civil(2027, 1, 17);
     Nav.clock = local(d, 14, 0);
     for (var k = 5; k > 0; k--) { Store.putDay(d - k, {"hv" => 44, "rh" => 54}); }
     Store.putDay(d, {"hv" => 48, "rh" => 52});
@@ -1069,9 +1069,9 @@ function appDashboardSaysWhatIsLeftToTheAim(logger as Test.Logger) as Boolean {
     t = Plan.dashboard(Plan.ctx(T0, TZ));
     Test.assert(t[:e] == 76 && t[:left][0].equals("7") && t[:left][1].equals("past"));
     // The edges are in the aim; one under is 1 to go and one over is 1 past.
-    Test.assert(Snap.toAim(55, 55, 69)[0].equals("In aim") && Snap.toAim(69, 55, 69)[0].equals("In aim"));
-    Test.assert(Snap.toAim(54, 55, 69)[0].equals("1") && Snap.toAim(54, 55, 69)[1].equals("to aim"));
-    Test.assert(Snap.toAim(70, 55, 69)[0].equals("1") && Snap.toAim(77, 55, 69)[1].equals("past"));
+    Test.assert(SnapText.toAim(55, 55, 69)[0].equals("In aim") && SnapText.toAim(69, 55, 69)[0].equals("In aim"));
+    Test.assert(SnapText.toAim(54, 55, 69)[0].equals("1") && SnapText.toAim(54, 55, 69)[1].equals("to aim"));
+    Test.assert(SnapText.toAim(70, 55, 69)[0].equals("1") && SnapText.toAim(77, 55, 69)[1].equals("past"));
     return true;
 }
 
@@ -1101,9 +1101,9 @@ function appDashboardSaysSoWhileTheAimIsLearningOrExertionUnread(logger as Test.
 
 (:test)
 function appDashboardNamesRecoveryAsTheFaceDoes(logger as Test.Logger) as Boolean {
-    Test.assert(Snap.recWord(100).equals("READY") && Snap.recWord(67).equals("READY"));
-    Test.assert(Snap.recWord(66).equals("STEADY") && Snap.recWord(34).equals("STEADY"));
-    Test.assert(Snap.recWord(33).equals("LOW") && Snap.recWord(0).equals("LOW"));
+    Test.assert(SnapText.recWord(100).equals("READY") && SnapText.recWord(67).equals("READY"));
+    Test.assert(SnapText.recWord(66).equals("STEADY") && SnapText.recWord(34).equals("STEADY"));
+    Test.assert(SnapText.recWord(33).equals("LOW") && SnapText.recWord(0).equals("LOW"));
     fresh();
     Store.putDay(Clock.day(T0, TZ), {"rc" => 72});
     var t = Plan.dashboard(Plan.ctx(T0, TZ));
@@ -1321,7 +1321,7 @@ function appPictureReadsSixMonthsOfVo2(logger as Test.Logger) as Boolean {
     // The six months to this one; a month between is empty and the older one is out.
     Test.assert(vo[:points].size() == 6 && vo[:points][0] == 50 && vo[:points][2] == null && vo[:points][5] == 53);
     Test.assert(vo[:v] == 53 && vo[:at] == 5 && vo[:change][0].equals("+3") && vo[:change][1] == 1 && vo[:line]);
-    Test.assert(vo[:months][5].equals(Clock.monthName(m).substring(0, 1)) && vo[:months][0].equals(Clock.monthName(m - 5).substring(0, 1)));
+    Test.assert(vo[:months][5].equals(Calendar.monthName(m).substring(0, 1)) && vo[:months][0].equals(Calendar.monthName(m - 5).substring(0, 1)));
     // VO2 max that fell is amber.
     Store.put("vo", [[m - 5, 53], [m, 51]]);
     vo = Plan.bigger(Plan.ctx(T0, TZ))[:vo];
@@ -1517,14 +1517,14 @@ function appCollectorAdvancesPastAnEmptyHeartRateWindow(logger as Test.Logger) a
         Test.assert(Collect.run(now));
         Test.assertEqual(now, Store.get("cs")["at"]);
         Test.assert(Store.day(d)["c"] == 0 && Store.day(d)["t"] == 0.0);
-        Test.assert(Snap.get()["t"] == now && Snap.get()["e"] == null);
+        Test.assert(SnapText.get()["t"] == now && SnapText.get()["e"] == null);
 
         Source.feed = new Lang.Method(Feed, :steady);
         var later = now + 300;
         Test.assert(Collect.run(later));
         Test.assertEqual(later, Store.get("cs")["at"]);
         Test.assertEqual(300, Store.day(d)["c"]);
-        Test.assertEqual(later, Snap.get()["t"]);
+        Test.assertEqual(later, SnapText.get()["t"]);
         return true;
     } finally {
         Source.feed = null;
@@ -1609,7 +1609,7 @@ function showInitialPage() {
 (:test)
 function appOpeningEveningRespondsToBothDirectionsAndCanBeReentered(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 19);
+    var d = Calendar.civil(2027, 1, 19);
     Nav.clock = local(d, 19, 0);
     Goals.confirm(d, Goals.settings());
     var up = false;
@@ -1646,7 +1646,7 @@ function appOpeningEveningRespondsToBothDirectionsAndCanBeReentered(logger as Te
 function appEveningIsLastOnRepeatOpenAndAfterEachDismissal(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 19, 0);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 20.0});
@@ -1697,7 +1697,7 @@ class PageSwipe {
 function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 17, 59);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 0.0});
@@ -1758,7 +1758,7 @@ function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.
 function appEveningMarksTheLatestPersistedDay(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 17, 59);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 20.0});
@@ -1785,7 +1785,7 @@ function appEveningMarksTheLatestPersistedDay(logger as Test.Logger) as Boolean 
 function appEveningUsesTheLatestAvailabilityOnInputAndDraw(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 17, 59);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 20.0});
@@ -1812,7 +1812,7 @@ function appEveningUsesTheLatestAvailabilityOnInputAndDraw(logger as Test.Logger
 function appEveningYieldsToReviewAtTheWeekBoundary(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 17); // Sunday.
+        var d = Calendar.civil(2027, 1, 17); // Sunday.
         Nav.clock = local(d, 23, 59);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 20.0});
@@ -1836,7 +1836,7 @@ function appEveningYieldsToReviewAtTheWeekBoundary(logger as Test.Logger) as Boo
 (:test)
 function appColdOpenReviewsBeforeShowingEachUpdateOnce(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 18); // Monday.
+    var d = Calendar.civil(2027, 1, 18); // Monday.
     Nav.clock = local(d, 8, 0);
     Store.putDay(d, {"hv" => 45, "c" => 30000, "t" => 20.0});
     var app = new RaringApp();
@@ -1870,14 +1870,14 @@ function appReviewWaitsAcrossWeekBoundaries(logger as Test.Logger) as Boolean {
     var set = Goals.settings();
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 45, Act.STRENGTH, -1, -1, 80]]});
     Goals.confirm(d, set);
-    Test.assert(Goals.owed(ws + 6) == null);
+    Test.assert(Snap.reviewOwed(ws + 6) == null);
     // The first open in a later week owes a review, however many weeks passed;
     // one Keep settles all of them and measurement of the days went on meanwhile.
-    Test.assert(Goals.owed(d + 7) == ws + 7);
-    Test.assert(Goals.owed(d + 24) == Clock.weekStart(d + 24));
+    Test.assert(Snap.reviewOwed(d + 7) == ws + 7);
+    Test.assert(Snap.reviewOwed(d + 24) == Clock.weekStart(d + 24));
     var later = d + 24;
     Goals.confirm(later, set);
-    Test.assert(Goals.owed(later) == null && Goals.owed(later + 3) == null);
+    Test.assert(Snap.reviewOwed(later) == null && Snap.reviewOwed(later + 3) == null);
     // The review after a one-week gap reports the week just closed.
     Goals.confirm(d, set);
     Store.put("rv", {"wk" => ws, "set" => set});
@@ -1922,7 +1922,7 @@ function appReviewEditsTheSelectedGoalAndSavesIt(logger as Test.Logger) as Boole
     buttons.onPreviousPage();
     buttons.onNextPage();
     pressStart(buttons);
-    Test.assert(Goals.settings()[Goals.ZONE2][1] == 150 && Goals.owed(day) != null);
+    Test.assert(Goals.settings()[Goals.ZONE2][1] == 150 && Snap.reviewOwed(day) != null);
     buttons.onNextPage();
     buttons.onNextPage();
     Test.assert(view.at == Goals.COUNT);
@@ -1930,7 +1930,7 @@ function appReviewEditsTheSelectedGoalAndSavesIt(logger as Test.Logger) as Boole
     var saved = Goals.settings();
     Test.assert(saved[Goals.ZONE2][1] == 165);
     Test.assert(saved[Goals.STRENGTH][1] == 2 && saved[Goals.ZONE45][1] == 20);
-    Test.assert(Goals.owed(day) == null);
+    Test.assert(Snap.reviewOwed(day) == null);
     return true;
 }
 
@@ -1943,7 +1943,7 @@ function appReviewStartWithoutAnAdjustmentKeepsTheTarget(logger as Test.Logger) 
     buttons.onPreviousPage();
     pressStart(buttons);
     Test.assert(Goals.settings()[Goals.STRENGTH][1] == 2);
-    Test.assert(Goals.owed(Nav.context()[:d]) == null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) == null);
     return true;
 }
 
@@ -2037,15 +2037,15 @@ function appReviewTapEditsTheGoalItLandsOn(logger as Test.Logger) as Boolean {
     input.onPreviousPage();
     // While editing, the pill is gone: a tap where it was saves nothing.
     view.tap(130, 212);
-    Test.assert(Goals.owed(Nav.context()[:d]) != null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
     // A second tap on the row confirms; a tap beside the pill does nothing.
     view.tap(130, 176);
     paint(view);
     view.tap(20, 212);
-    Test.assert(Goals.owed(Nav.context()[:d]) != null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
     view.tap(130, 212);
     Test.assert(Goals.settings()[Goals.ZONE45][1] == 25 && Goals.settings()[Goals.STRENGTH][1] == 2);
-    Test.assert(Goals.owed(Nav.context()[:d]) == null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) == null);
     return true;
 }
 
@@ -2068,7 +2068,7 @@ function appReviewBackUndoesOnlyTheEditInProgress(logger as Test.Logger) as Bool
     pressStart(input);
     var saved = Goals.settings();
     Test.assert(saved[Goals.STRENGTH][1] == 3 && saved[Goals.ZONE2][1] == 150);
-    Test.assert(Goals.owed(Nav.context()[:d]) == null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) == null);
     return true;
 }
 
@@ -2091,7 +2091,7 @@ function appSaveIsForTheWeekTheScreenOpenedFor(logger as Test.Logger) as Boolean
     // closed instead of keeping anything.
     Nav.clock = T0 + 7 * 86400;
     pressStart(input);
-    Test.assert(view.results && Goals.owed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
+    Test.assert(view.results && Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
     // The editor opened in a confirmed week saves nothing after it closes.
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var editor = new ReviewView(false);
@@ -2102,13 +2102,13 @@ function appSaveIsForTheWeekTheScreenOpenedFor(logger as Test.Logger) as Boolean
     input.onPreviousPage();
     Nav.clock = T0 + 14 * 86400;
     pressStart(input);
-    Test.assert(Goals.owed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
     // Nor does one opened after the week closed, from a Week page left open.
     editor = new ReviewView(false);
     input = new ReviewDelegate(editor);
     input.onPreviousPage();
     pressStart(input);
-    Test.assert(Goals.owed(Nav.context()[:d]) != null);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
     Nav.clock = null;
     return true;
 }
@@ -2322,7 +2322,7 @@ class PageDc extends ChartsDc {
 function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         var midnight = local(d, 0, 0);
         var now = midnight + 600;
         Nav.clock = now;
@@ -2372,7 +2372,7 @@ function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger)
     fresh();
     var view = new PageView(:stressToday);
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         var now = local(d, 12, 0);
         Nav.clock = now;
         Goals.confirm(d, Goals.settings());
@@ -2406,7 +2406,7 @@ function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) 
     fresh();
     var s = new Stress.Session();
     try {
-        var now = local(Clock.civil(2027, 1, 19), 12, 0);
+        var now = local(Calendar.civil(2027, 1, 19), 12, 0);
         Nav.clock = now;
         s.start(true, now, Clock.offset(now));
         s.step();
@@ -2438,7 +2438,7 @@ function stressWrote(dc, text) {
 function appLastNightStillScrollsWhenEveningIsAvailable(logger as Test.Logger) as Boolean {
     fresh();
     try {
-        var d = Clock.civil(2027, 1, 19);
+        var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 19, 0);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d, {"c" => 30000, "t" => 20.0, "rc" => 72, "rh" => 52, "hv" => 48,
@@ -2733,12 +2733,12 @@ function local(d, h, m) {
 
 (:test)
 function connectDatesRoundTrip(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-10");
+    var d = Calendar.parse("2026-12-10");
     Test.assert(Clock.iso(d).equals("2026-12-10"));
-    Test.assert(Clock.parse("2024-02-29") + 1 == Clock.parse("2024-03-01"));
-    Test.assert(Clock.parse("1970-01-01") == 0 && Clock.parse("2000-03-01") == 11017);
-    Test.assert(Clock.parse("12/10/2026") == null && Clock.parse(null) == null && Clock.parse("2026-13-01") == null);
-    for (var k = 0; k < 800; k += 37) { Test.assert(Clock.parse(Clock.iso(d - k)) == d - k); }
+    Test.assert(Calendar.parse("2024-02-29") + 1 == Calendar.parse("2024-03-01"));
+    Test.assert(Calendar.parse("1970-01-01") == 0 && Calendar.parse("2000-03-01") == 11017);
+    Test.assert(Calendar.parse("12/10/2026") == null && Calendar.parse(null) == null && Calendar.parse("2026-13-01") == null);
+    for (var k = 0; k < 800; k += 37) { Test.assert(Calendar.parse(Clock.iso(d - k)) == d - k); }
     return true;
 }
 
@@ -3067,7 +3067,7 @@ function readsTakeFitnessAgeTenthsAndTheLatestVo2MaxOnly(logger as Test.Logger) 
 (:test)
 function appOldMonthlyAgeIsAValueWithoutAnInventedComparison(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-08");
+    var d = Calendar.parse("2026-12-08");
     var m = Clock.month(d);
     var now = local(d, 12, 0);
     var c = Plan.ctx(now, Clock.offset(now));
@@ -3168,8 +3168,8 @@ class PersonalTestReads {
     private function nightsIn(url) {
         var a = url.find("startDate=");
         var b = url.find("&endDate=");
-        var first = Clock.parse(url.substring(a + 10, a + 20));
-        var last = Clock.parse(url.substring(b + 9, b + 19));
+        var first = Calendar.parse(url.substring(a + 10, a + 20));
+        var last = Calendar.parse(url.substring(b + 9, b + 19));
         var rows = [];
         for (var d = first; d <= last; d++) {
             var date = Clock.iso(d);
@@ -3202,7 +3202,7 @@ class PersonalTestReads {
             if (everyNight) { return [200, nightsIn(url)]; }
             if (!Clock.iso(changedDay == null ? day : changedDay).equals(date)) { return [200, []]; }
             if (badWindow != null) {
-                var bad = {"calendarDate" => date, "sleepEndTimestampLocal" => (Clock.parse(date).toLong() * 86400 + 24447) * 1000l};
+                var bad = {"calendarDate" => date, "sleepEndTimestampLocal" => (Calendar.parse(date).toLong() * 86400 + 24447) * 1000l};
                 if (badWindow == :reversed) {
                     bad["sleepStartTimestampGMT"] = NIGHT * 1000l + 36000000;
                     bad["sleepEndTimestampGMT"] = NIGHT * 1000l;
@@ -3210,7 +3210,7 @@ class PersonalTestReads {
                 return [200, [bad]];
             }
             if (window != null) {
-                var row = {"calendarDate" => date, "sleepEndTimestampLocal" => (Clock.parse(date).toLong() * 86400 + 24447) * 1000l,
+                var row = {"calendarDate" => date, "sleepEndTimestampLocal" => (Calendar.parse(date).toLong() * 86400 + 24447) * 1000l,
                     "sleepStartTimestampGMT" => window[0] * 1000l, "sleepEndTimestampGMT" => window[1] * 1000l};
                 if (slept != null) { row["sleepTimeSeconds"] = slept; }
                 if (sleepNeed != null) { row["sleepNeed"] = {"actual" => sleepNeed}; }
@@ -3323,7 +3323,7 @@ module CatchUpFeed {
         var totals = ["t", "aw", "am", "hm"];
         for (var i = 0; i < totals.size(); i++) { Test.assertEqual(expected[totals[i]], dd[totals[i]]); }
         Test.assertEqual(now, Store.get("cs")["at"]);
-        Test.assertEqual(now, Snap.saved()["t"]);
+        Test.assertEqual(now, SnapText.saved()["t"]);
     }
 
     function clear() {
@@ -3351,7 +3351,7 @@ function appReopenFinishesCatchUpAfterMeasureScanOrIngest(logger as Test.Logger)
                 Nav.catchUp();
                 for (var i = 0; i < cuts[c]; i++) { Nav.step(); }
                 var partial = Store.day(day)["as"];
-                Test.assert(Snap.saved() == null && Nav.boot != null);
+                Test.assert(SnapText.saved() == null && Nav.boot != null);
                 Test.assertEqual(c == 0 ? now - 7200 : now, Store.get("cs")["at"]);
                 Test.assertEqual(c == 2 ? 1 : 0, partial == null ? 0 : partial.size());
                 PersonalAppHost.exit();
@@ -3475,8 +3475,8 @@ module RolloverFeed {
         }
         Test.assertEqual(midnight + 120, Store.get("cs")["at"]);
         Test.assert(Store.get(Collect.OWED_NIGHT) == null);
-        Test.assertEqual(day + 1, Snap.saved()["d"]);
-        Test.assertEqual(midnight + 120, Snap.saved()["t"]);
+        Test.assertEqual(day + 1, SnapText.saved()["d"]);
+        Test.assertEqual(midnight + 120, SnapText.saved()["t"]);
     }
 }
 
@@ -3491,7 +3491,7 @@ function appCatchUpSettlesYesterdayWhenMidnightPrecedesRecords(logger as Test.Lo
         Nav.step(); // yesterday's records, not today's measurement or publication
         Test.assertEqual(60.0, Store.day(RolloverFeed.day)["sdb"]);
         Test.assertEqual(RolloverFeed.midnight - 1, Store.get("cs")["at"]);
-        Test.assert(Snap.saved() == null && Nav.boot != null);
+        Test.assert(SnapText.saved() == null && Nav.boot != null);
         catchUpTicks();
         RolloverFeed.check(60, 5600, false);
         return true;
@@ -3511,7 +3511,7 @@ function appCatchUpCarriesSettlementAcrossRolloverAndServiceDelivery(logger as T
                 var shown = Store.day(day);
                 Test.assert(shown["sdb"] == (cut < 5 ? null : 60.0));
                 Test.assert(Store.get(Collect.OWED_NIGHT) == (cut < 5 ? day : null));
-                var snap = Snap.saved();
+                var snap = SnapText.saved();
                 Test.assert(cut < 6 ? snap == null : snap["d"] == day);
                 var reopen = (mode & 1) != 0;
                 var service = (mode & 2) != 0;
@@ -3593,7 +3593,7 @@ function appCatchUpMeasuresAndSettlesTheNewDayBeforePublishing(logger as Test.Lo
         Test.assert(Store.day(day)["ns"] != null);
         Nav.clock = midnight + 120;
         Nav.step(); // publication would have crossed midnight
-        Test.assert(Snap.saved() == null && Nav.boot != null);
+        Test.assert(SnapText.saved() == null && Nav.boot != null);
         Test.assertEqual(midnight - 1, Store.get("cs")["at"]);
         catchUpTicks();
         var now = Nav.clock;
@@ -3602,8 +3602,8 @@ function appCatchUpMeasuresAndSettlesTheNewDayBeforePublishing(logger as Test.Lo
         Test.assertEqual(600, dd["s"]);
         Test.assert(dd["ns"] != null && dd["sdb"] != null);
         Test.assertEqual(now, Store.get("cs")["at"]);
-        Test.assertEqual(now, Snap.saved()["t"]);
-        Test.assertEqual(day + 1, Snap.saved()["d"]);
+        Test.assertEqual(now, SnapText.saved()["t"]);
+        Test.assertEqual(day + 1, SnapText.saved()["d"]);
         return true;
     } finally { CatchUpFeed.clear(); }
 }
@@ -3616,15 +3616,15 @@ function appCatchUpDoesNotRewindANewerServicePublication(logger as Test.Logger) 
         Source.activityFeed = new Lang.Method(Feed, :noHistory);
         Nav.catchUp();
         for (var i = 0; i < 5; i++) { Nav.step(); }
-        Test.assert(Snap.saved() == null);
+        Test.assert(SnapText.saved() == null);
         Nav.clock += 300;
         Source.stepsFeed = 5500;
         CatchUpFeed.service(Nav.clock);
         Nav.step();
-        Test.assertEqual(Nav.clock, Snap.saved()["t"]);
+        Test.assertEqual(Nav.clock, SnapText.saved()["t"]);
         catchUpTicks();
         Test.assert(Nav.boot == null);
-        Test.assertEqual(Nav.clock, Snap.saved()["t"]);
+        Test.assertEqual(Nav.clock, SnapText.saved()["t"]);
         Test.assertEqual(Nav.clock, Store.get("cs")["at"]);
         var d = Store.day(PersonalReads.today(now));
         Test.assertEqual(11100, d["c"]);
@@ -3645,7 +3645,7 @@ function appFailedCatchUpDoesNotPublishOrStartGarminReads(logger as Test.Logger)
         Test.assertEqual(:syncing, Menu.sync(now, null));
         catchUpTicks();
         Test.assert(Nav.boot == null && Nav.after == null && !Menu.syncing);
-        Test.assert(Store.get("gh") == null && Snap.saved() == null && net.calls == 0);
+        Test.assert(Store.get("gh") == null && SnapText.saved() == null && net.calls == 0);
         Test.assertEqual("Couldn't sync", Menu.line(now));
         Source.activityFeed = new Lang.Method(Feed, :activityHistory);
         Nav.catchUp();
@@ -3684,9 +3684,9 @@ function appFreshInstallShowsConnectGarminAndAsksNothing(logger as Test.Logger) 
     gateAt(T0);
     var net = new Stalled();
     Connect.transport = net;
-    Test.assertEqual("Open for today", Snap.glance(Snap.get(), T0)[:words][1]);
+    Test.assertEqual("Open for today", SnapText.glance(SnapText.get(), T0)[:words][1]);
     var snap = Snap.refresh(T0, false);
-    var glance = Snap.glance(Snap.get(), T0);
+    var glance = SnapText.glance(SnapText.get(), T0);
     Test.assert(glance[:words] instanceof Array && glance[:rec] == null && glance[:e] == null);
     Test.assert(Snap.recoveryValue(snap).find("1|" + T0 + "|—|—|") == 0);
     Test.assert(Snap.exertionValue(snap).find("|R:—|") != null);
@@ -3702,7 +3702,7 @@ function appFreshInstallShowsConnectGarminAndAsksNothing(logger as Test.Logger) 
     Nav.catchUp();
     catchUpTicks();
     Source.feed = null;
-    Test.assert(Snap.glance(Snap.get(), T0)[:rec] == null);
+    Test.assert(SnapText.glance(SnapText.get(), T0)[:rec] == null);
     Test.assertEqual("Connect Garmin", Plan.dashboard(Nav.context())[:status]);
     Test.assertEqual("Not connected", Menu.account(T0));
     Test.assert(PersonalReads.record() == null && net.calls == 0 && Store.get("gr") == null && Store.get("gh") == null);
@@ -3732,7 +3732,7 @@ function syncNowWithoutAKeyAsksForOne(logger as Test.Logger) as Boolean {
 
 (:test)
 function savedBedtimeLeadsFromEarlierBuildsAreKept(logger as Test.Logger) as Boolean {
-    var d = Clock.civil(2026, 12, 16);
+    var d = Calendar.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     for (var lead = 30; lead <= 90; lead += 30) {
         fresh();
@@ -3776,7 +3776,7 @@ function seedWind(d, bed) {
 (:test)
 function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2026, 12, 16);
+    var d = Calendar.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     seedWind(d, bed);
@@ -3819,7 +3819,7 @@ function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Lo
 (:test)
 function manualWindDownReturnsToSleepWhenThePlanChanges(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2026, 12, 16);
+    var d = Calendar.civil(2026, 12, 16);
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     seedWind(d, bed);
@@ -3842,7 +3842,7 @@ function manualWindDownReturnsToSleepWhenThePlanChanges(logger as Test.Logger) a
 (:test)
 function manualWindDownFollowsTheEveningThroughMidnightButNotPastFour(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2026, 12, 16);
+    var d = Calendar.civil(2026, 12, 16);
     var midnight = local(d + 1, 0, 0);
     var bed = midnight + 1800;
     seedWind(d, bed);
@@ -3856,7 +3856,7 @@ function manualWindDownFollowsTheEveningThroughMidnightButNotPastFour(logger as 
 (:test)
 function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.civil(2027, 1, 17);
+    var d = Calendar.civil(2027, 1, 17);
     var bed = local(d + 1, 0, 30);
     Goals.confirm(d, Goals.settings());
     seedWind(d, bed);
@@ -3897,7 +3897,7 @@ function bedtimeReminderDefaultsToSixtyAndKeepsSavedChoices(logger as Test.Logge
             else { Store.put(keys[k], row[k]); }
         }
         var prefs = Remind.settings();
-        Test.assert(prefs[0] == row[3] && prefs[1] == row[4] && Remind.enabled() == (row[3] != 0));
+        Test.assert(prefs[0] == row[3] && prefs[1] == row[4] && (Remind.settings()[0] != 0) == (row[3] != 0));
         Test.assertEqual(row[3] == 0 ? "Off" : row[3] + " min before bed", Menu.cueLabel());
     }
     Source.scheduleFeed = [null, null];
@@ -3945,7 +3945,7 @@ function seedCue(d, bed) {
 
 (:test)
 function reminderSendsOnlyInTheFiveMinuteWindowIncludingBothEdges(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var cases = [-1, 0, 240, 300, 301];
     var choices = [null, 30, 60, 90];
@@ -3966,7 +3966,7 @@ function reminderSendsOnlyInTheFiveMinuteWindowIncludingBothEdges(logger as Test
                 Test.assertEqual(now, sink.sent[0][0]);
                 Test.assertEqual(bed, sink.sent[0][1]);
                 var h24 = System.getDeviceSettings().is24Hour;
-                Test.assertEqual("Bed by " + Snap.clockTime(bed, h24) + "\nEarlier bedtime\nWake at " + Snap.clockTime(wake, h24), sink.calls[0][0]);
+                Test.assertEqual("Bed by " + SnapText.clockTime(bed, h24) + "\nEarlier bedtime\nWake at " + SnapText.clockTime(wake, h24), sink.calls[0][0]);
                 Test.assertEqual("Raring", sink.calls[0][1]);
                 Test.assertEqual("Make room tonight.\nScheduled wake.", sink.calls[0][2]);
                 var options = sink.calls[0][3];
@@ -3997,7 +3997,7 @@ function sentReminder(d, bed) {
 function reminderChoiceAndAttemptSurviveNativeStorage(logger as Test.Logger) as Boolean {
     fresh();
     var fake = Store.fake;
-    var d = Clock.parse("2026-12-16");
+    var d = Calendar.parse("2026-12-16");
     var keys = [Remind.SETTINGS, "sleepPlan", "bm", "br", "sc", "sk", Store.dayKey(d), "idx", Store.USUAL];
     var previous = new [keys.size()];
     Store.fake = null;
@@ -4038,7 +4038,7 @@ function reminderChoiceAndAttemptSurviveNativeStorage(logger as Test.Logger) as 
 (:test)
 function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Calendar.parse("2026-12-16");
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     Store.putDay(d, {"c" => 30000, "t" => 150.0, "as" => []});
@@ -4084,7 +4084,7 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
 (:test)
 function aReminderCanResumeAnExistingPageButCannotReopenOnReshow(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Calendar.parse("2026-12-16");
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     var launch = sentReminder(d, bed);
@@ -4113,7 +4113,7 @@ function aReminderCanResumeAnExistingPageButCannotReopenOnReshow(logger as Test.
 (:test)
 function notificationOpenRejectsUnrelatedMalformedOldOrInvalidPlans(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Calendar.parse("2026-12-16");
     var bed = local(d, 22, 10);
     Goals.confirm(d, Goals.settings());
     var launch = sentReminder(d, bed);
@@ -4135,7 +4135,7 @@ function notificationOpenRejectsUnrelatedMalformedOldOrInvalidPlans(logger as Te
 
 (:test)
 function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as Test.Logger) as Boolean {
-    var d = Clock.civil(2027, 1, 18);
+    var d = Calendar.civil(2027, 1, 18);
     var bed = local(d, 22, 10);
     for (var i = 0; i < 4; i++) {
         fresh();
@@ -4151,7 +4151,7 @@ function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as T
         var page = Nav.entry(Nav.context())[0] as PageView;
         Test.assertEqual(:sleep, page.id);
         Test.assert(wrote(page, "WIND DOWN") == (i == 0));
-        Test.assert(Goals.owed(d) == null);
+        Test.assert(Snap.reviewOwed(d) == null);
     }
     return true;
 }
@@ -4159,7 +4159,7 @@ function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as T
 (:test)
 function reminderSendsOnceForTheEveningEvenWhenBedtimeChangesAcrossMidnight(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d + 1, 0, 30);
     var sink = reminderSink();
     Store.put(Remind.SETTINGS, [60, -1]);
@@ -4185,7 +4185,7 @@ function reminderSendsOnceForTheEveningEvenWhenBedtimeChangesAcrossMidnight(logg
 (:test)
 function reminderNeedsBothAnEnabledSwitchAndABedtime(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var sink = reminderSink();
     var now = bed - 3600;
@@ -4213,7 +4213,7 @@ function reminderNeedsBothAnEnabledSwitchAndABedtime(logger as Test.Logger) as B
 
 (:test)
 function reminderWordsKeepTheBedtimeReasonAndWakeInBothClockFormats(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 23, 10);
     var wake = local(d + 1, 7, 30);
     var tz = Clock.offset(bed);
@@ -4226,7 +4226,7 @@ function reminderWordsKeepTheBedtimeReasonAndWakeInBothClockFormats(logger as Te
 (:test)
 function throwingNotifierConsumesTheOpportunityWithoutClaimingDelivery(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var sink = reminderSink();
     sink.broken = true;
@@ -4253,11 +4253,11 @@ function menuSickSwitchSetsSkMarksTodayAndRefreshesTheSummary(logger as Test.Log
     var item = Menu.build(T0).getItem(1);
     item.setEnabled(true);
     Menu.choose(item);
-    Test.assert(Store.get("sk") == 1 && Store.day(d)["sk"] == 1 && Snap.get()["sk"] == true);
+    Test.assert(Store.get("sk") == 1 && Store.day(d)["sk"] == 1 && SnapText.get()["sk"] == true);
     // Off: the switch is gone but today was a sick day, and the summary follows.
     item.setEnabled(false);
     Menu.choose(item);
-    Test.assert(Store.get("sk") == null && Store.day(d)["sk"] == 1 && Snap.get()["sk"] == false);
+    Test.assert(Store.get("sk") == null && Store.day(d)["sk"] == 1 && SnapText.get()["sk"] == false);
     Test.assert(probe.seen.size() == 2 && probe.seen[0] == :sick && probe.seen[1] == :sick);
     return true;
 }
@@ -4442,7 +4442,7 @@ function anEarlyOpenCanReadHrvWithoutSleepOrAWalk(logger as Test.Logger) as Bool
     Test.assert(PersonalReads.morning(now, null, true, true));
     var dd = Store.day(d);
     Test.assert(dd["hv"] == 46 && dd["sl"] == null && dd["rc"] == null);
-    Test.assert(Snap.get()["w"] == true && Snap.get()["r"] == null);
+    Test.assert(SnapText.get()["w"] == true && SnapText.get()["r"] == null);
     Test.assert(!PersonalReads.due(now + 299, true) && PersonalReads.due(now + 300, true));
     Source.stepsFeed = null;
     Source.feed = null;
@@ -4574,10 +4574,10 @@ function liveSleepRow(date, d) {
 (:test)
 function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-22");
+    var d = Calendar.parse("2026-12-22");
     var date = Clock.iso(d);
     var key = Store.dayKey(d);
-    var night = PersonalReadings.sleepRows([liveSleepRow(date, d)], d, d)[key];
+    var night = PersonalRanges.sleepRows([liveSleepRow(date, d)], d, d)[key];
     Test.assert(night["sl"] == 420 && night["ss"] == 64 && night["nd"] == 500 && night["nb"] == 480 && night["nx"] == 510);
     Test.assert(night["be"] == 21600 && night["ab"] == 10 && night["we"] - night["ws"] == 39600);
     Test.assert(night["lt"] == 3 * 3600 + 1 && night["pn"] == 510 && night["pr"] == Bed.packRange(1320, 1380));
@@ -4587,12 +4587,12 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     for (var i = 0; i < fields.size(); i++) { duplicate[fields[i]] = original[fields[i]]; }
     duplicate["nextSleepNeed"] = {"calendarDate" => original["nextSleepNeed"]["calendarDate"], "actual" => 510,
         "recommendedBedtimeStartMins" => 1320, "recommendedBedtimeEndMins" => 0};
-    var paired = PersonalReadings.sleepRows([original, duplicate], d, d);
+    var paired = PersonalRanges.sleepRows([original, duplicate], d, d);
     Test.assert(paired != null);
     paired = paired[key];
     Test.assert(paired["sl"] == 420 && paired["nd"] == 500 && paired["nx"] == 510);
     Test.assert(paired["lt"] == 0 && paired["pn"] == 0 && paired["pr"] == 0);
-    var hrv = PersonalReadings.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
+    var hrv = PersonalRanges.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
         "lastNight5MinHigh" => 60, "baseline" => {"lowUpper" => 35, "balancedLow" => 39, "balancedUpper" => 52, "markerValue" => 0.55},
         "status" => "BALANCED", "feedbackPhrase" => "HRV_BALANCED_1", "createTimeStamp" => date + "T11:10:00.000"}],
         "userProfilePk" => 1234567}, d, d);
@@ -4603,7 +4603,7 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     for (var i = 0; i < keys.size(); i++) {
         if (!keys[i].equals("deviceRemCapable") && !keys[i].equals("retro") && !keys[i].equals("sleepNeed")) { empty[keys[i]] = null; }
     }
-    var before = PersonalReadings.sleepRows([empty], d, d);
+    var before = PersonalRanges.sleepRows([empty], d, d);
     Test.assert(before[key].size() == 1 && before[key]["nb"] == 480);
     Test.assert(!Connect.hasNight(before[key]) && !Connect.hasHrv(before[key]));
     return true;
@@ -4953,7 +4953,7 @@ function sickToggleReplacesTheKeptAimAtOnceEvenAfterExertionPassedIt(logger as T
     var normal = Snap.refresh(T0, false);
     Test.assert(normal["e"] == 99 && normal["lo"] < 99 && Store.day(d)["tg"].size() == 4 && Store.day(d)["tg"][3] == false);
     Menu.setSick(true);
-    var sick = Snap.get();
+    var sick = SnapText.get();
     var band = Score.aim(d, null, new Lang.Method(Store, :day), true);
     Test.assert(sick["lo"] == band[0] && sick["hi"] == band[1] && sick["lo"] != normal["lo"] && sick["sk"] == true);
     Test.assert(Store.day(d)["tg"][3] == true);
@@ -4965,7 +4965,7 @@ function sickToggleReplacesTheKeptAimAtOnceEvenAfterExertionPassedIt(logger as T
         (sick["pv"] ? "1" : "0") + "|—", Snap.recoveryValue(sick));
     // Off puts the normal aim back at once.
     Menu.setSick(false);
-    Test.assert(Snap.get()["lo"] == normal["lo"] && Snap.get()["hi"] == normal["hi"] && Snap.get()["sk"] == false);
+    Test.assert(SnapText.get()["lo"] == normal["lo"] && SnapText.get()["hi"] == normal["hi"] && SnapText.get()["sk"] == false);
     Nav.clock = null;
     return true;
 }
@@ -4988,7 +4988,7 @@ function aKeptAimStoredBeforeSickExistedIsReadAsNotSick(logger as Test.Logger) a
     var s = Snap.refresh(T0, false);
     Test.assert(s["lo"] == 10 && s["hi"] == 20 && s["sk"] == false && Store.day(d)["tg"].size() == 3);
     Menu.setSick(true);
-    Test.assert(Snap.get()["lo"] != 10 && Store.day(d)["tg"].size() == 4 && Store.day(d)["tg"][3] == true);
+    Test.assert(SnapText.get()["lo"] != 10 && Store.day(d)["tg"].size() == 4 && Store.day(d)["tg"][3] == true);
     Nav.clock = null;
     return true;
 }
@@ -5021,7 +5021,7 @@ function sickDaysAreMarkedAcrossMidnightAndWhenSwitchedOffJustAfterIt(logger as 
 (:test)
 function sickDashboardSaysSickAndTheUsualBandAndPausesTheGoals(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2027-01-15"); // Friday: the Monday workout fixture is outside the taught days.
+    var d = Calendar.parse("2027-01-15"); // Friday: the Monday workout fixture is outside the taught days.
     var now = local(d, 8, 0);
     var tz = Clock.offset(now);
     var ws = Clock.weekStart(d);
@@ -5056,7 +5056,7 @@ function sickDashboardSaysSickAndTheUsualBandAndPausesTheGoals(logger as Test.Lo
 (:test)
 function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2027-01-15"); // Friday: the Monday workout fixture is outside the taught days.
+    var d = Calendar.parse("2027-01-15"); // Friday: the Monday workout fixture is outside the taught days.
     var now = local(d, 8, 0);
     Nav.clock = now;
     teachDays(d, 1, 3, 2.0);
@@ -5142,23 +5142,23 @@ function sickEveningHeadsAreAgainstTheUsualBand(logger as Test.Logger) as Boolea
 function sickGlanceSaysSickWhereTheDistanceWas(logger as Test.Logger) as Boolean {
     var d = Clock.day(T0, Clock.offset(T0));
     var s = {"d" => d, "e" => 18, "lo" => 14, "hi" => 22, "pv" => false, "rv" => false, "r" => 41, "sk" => true};
-    var g = Snap.glance(s, T0);
+    var g = SnapText.glance(s, T0);
     Test.assert(g[:words] == null && g[:rec] == 41 && g[:e] == 18 && g[:left].equals("Sick") && g[:lo] == 14 && g[:hi] == 22 && !g[:prov]);
     // The same while the aim is still being learned, box and all.
     s["pv"] = true;
-    g = Snap.glance(s, T0);
+    g = SnapText.glance(s, T0);
     Test.assert(g[:left].equals("Sick") && g[:lo] == 14 && g[:prov]);
     // No band: "Sick" with no box.
     s["lo"] = null;
     s["hi"] = null;
-    g = Snap.glance(s, T0);
+    g = SnapText.glance(s, T0);
     Test.assert(g[:left].equals("Sick") && g[:lo] == null);
     // Not sick says what is left to the aim again.
     s["lo"] = 50;
     s["hi"] = 64;
     s["pv"] = false;
     s["sk"] = false;
-    Test.assert(Snap.glance(s, T0)[:left].equals("32 to aim"));
+    Test.assert(SnapText.glance(s, T0)[:left].equals("32 to aim"));
     return true;
 }
 
@@ -5166,25 +5166,25 @@ function sickGlanceSaysSickWhereTheDistanceWas(logger as Test.Logger) as Boolean
 function sickGlanceBeforeAnyExertionSaysSickOverTheBand(logger as Test.Logger) as Boolean {
     var d = Clock.day(T0, Clock.offset(T0));
     var s = {"d" => d, "e" => null, "lo" => 14, "hi" => 22, "pv" => false, "rv" => false, "sk" => true};
-    var g = Snap.glance(s, T0);
+    var g = SnapText.glance(s, T0);
     Test.assert(g[:words][0].equals("Sick") && g[:words][1].equals("Usual 14–22"));
     // Without a band, and when the summary is from another day, "Open for today".
     s["lo"] = null;
     s["hi"] = null;
-    Test.assert(Snap.glance(s, T0)[:words][1].equals("Open for today"));
+    Test.assert(SnapText.glance(s, T0)[:words][1].equals("Open for today"));
     s["lo"] = 14;
     s["hi"] = 22;
     s["e"] = 18;
-    var other = Snap.glance(s, T0 + 3 * 86400);
+    var other = SnapText.glance(s, T0 + 3 * 86400);
     Test.assert(other[:words][0].equals("Sick") && other[:words][1].equals("Open for today"));
     // The weekly review still comes first.
     s["rv"] = true;
-    Test.assert(Snap.glance(s, T0)[:words][0].equals("Weekly review"));
+    Test.assert(SnapText.glance(s, T0)[:words][0].equals("Weekly review"));
     // Not sick it asks to open the app.
     s["rv"] = false;
     s["sk"] = false;
     s["e"] = null;
-    Test.assert(Snap.glance(s, T0)[:words][0].equals("Raring"));
+    Test.assert(SnapText.glance(s, T0)[:words][0].equals("Raring"));
     return true;
 }
 
@@ -5309,7 +5309,7 @@ function theSuggestionIsDrawnInAmberAtTheEndOfLastNight(logger as Test.Logger) a
 (:test)
 function summariesKeepDebtMeasuredAgainstTheBaselineAndSettleItAgainFromTheChangedDay(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-10");
+    var d = Calendar.parse("2026-12-10");
     for (var k = 3; k >= 0; k--) {
         var dd = {"sl" => 420, "nd" => 540, "nb" => 480};
         Collect.settle(d - k, dd, true);
@@ -5337,7 +5337,7 @@ function summariesKeepDebtMeasuredAgainstTheBaselineAndSettleItAgainFromTheChang
 (:test)
 function bedtimeUsesOneNeedEstimateAndIntersectsGarminsWindow(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var now = local(d, 20, 0);
     Source.scheduleFeed = [local(d, 23, 20), local(d + 1, 7, 20)];
     var dd = sleepNight(d, 440, 505, 55);
@@ -5374,7 +5374,7 @@ function sleepNight(d, wakeMinutes, need, debt) {
 (:test)
 function scheduledWakeBeatsHistoryAndUsualWakeRemainsPassive(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var now = local(d, 21, 0);
     Store.putDay(d, sleepNight(d, 420, 480, 35));
     for (var k = 3; k <= 5; k++) { Store.putDay(d - k, sleepNight(d - k, 420, 480, 35)); }
@@ -5389,31 +5389,31 @@ function scheduledWakeBeatsHistoryAndUsualWakeRemainsPassive(logger as Test.Logg
     Source.scheduleFeed = [null, null];
     s = SleepStory.refresh(now + 120, Clock.offset(now));
     Test.assert(s["bt"] != null && s["bc"] == null);
-    var passive = Bed.tonight(now);
+    var passive = BedPlan.tonight(now);
     Test.assert(passive != null && passive[:wake] == local(d + 1, 7, 0) && passive[:wakeFrom] == :usual && passive[:cue] == null);
     Store.putDay(d - 3, sleepNight(d - 3, 530, 480, 35));
-    Test.assert(Bed.tonight(now) == null);
+    Test.assert(BedPlan.tonight(now) == null);
     return true;
 }
 
 (:test)
 function passiveUsualWakeRequiresEnoughComparableWeekendNights(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-11");
+    var d = Calendar.parse("2026-12-11");
     var now = local(d, 20, 0);
     Source.scheduleFeed = [null, null];
     Store.putDay(d, sleepNight(d, 420, 480, 32));
     for (var i = 5; i <= 6; i++) { Store.putDay(d - i, sleepNight(d - i, 540, 480, 32)); }
-    Test.assert(Bed.tonight(now) == null);
+    Test.assert(BedPlan.tonight(now) == null);
     Store.putDay(d - 12, sleepNight(d - 12, 510, 480, 32));
-    Test.assertEqual(local(d + 1, 9, 0), Bed.tonight(now)[:wake]);
+    Test.assertEqual(local(d + 1, 9, 0), BedPlan.tonight(now)[:wake]);
     return true;
 }
 
 (:test)
 function bedtimeBelongsToTheEveningUntilFourEvenIfItFallsAfterMidnight(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     Source.scheduleFeed = [local(d, 23, 20), local(d + 1, 8, 30)];
     var dd = sleepNight(d, 440, 480, 35);
     dd["pr"] = Bed.packRange(1420, 0);
@@ -5436,10 +5436,10 @@ module SpringClock {
 (:test)
 function springOffsetChangeUsesElapsedTimeAndOmitsTheWallClockRange(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-03-07");
+    var d = Calendar.parse("2026-03-07");
     var input = {"evening" => d, "tz" => -18000, "schedule" => 1772966700, "fresh" => true,
         "next" => 480, "range" => Bed.packRange(1305, 1380)};
-    var p = Bed.fromInputs(input, new Lang.Method(SpringClock, :offset));
+    var p = BedPlan.fromInputs(input, new Lang.Method(SpringClock, :offset));
     Test.assertEqual(1772966700, p[:wake]);
     Test.assertEqual(480 * 60, p[:wake] - p[:bed]);
     Test.assert(p[:start] == null && p[:wakeFrom] == :schedule);
@@ -5459,7 +5459,7 @@ function sameBedFields(a, b) {
 (:test)
 function sleepHistoryRequiresAdjacentDebtAndComparableDetectedStarts(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-16");
+    var d = Calendar.parse("2026-12-16");
     var now = local(d, 20, 0);
     var c = Plan.ctx(now, Clock.offset(now));
     for (var i = 0; i < 7; i++) {
@@ -5482,7 +5482,7 @@ function sleepHistoryRequiresAdjacentDebtAndComparableDetectedStarts(logger as T
 (:test)
 function bedtimeSurvivesAnExertionRefreshAndWithholdsTravelInputs(logger as Test.Logger) as Boolean {
     fresh();
-    var d = Clock.parse("2026-12-13");
+    var d = Calendar.parse("2026-12-13");
     var now = local(d, 20, 0);
     var night = sleepNight(d, 440, 500, 35.6);
     night["t"] = 10.0;
@@ -5495,7 +5495,7 @@ function bedtimeSurvivesAnExertionRefreshAndWithholdsTravelInputs(logger as Test
     night["t"] = 30.0;
     Store.putDay(d, night);
     Snap.refresh(now, false);
-    Test.assert(sameBedFields(Snap.sleep(), before));
+    Test.assert(sameBedFields(SnapText.sleep(), before));
     var after = SleepStory.refresh(now, Clock.offset(now));
     for (var k = 0; k < 4; k++) {
         var fields = ["bt", "bw", "bn", "bd"];
@@ -5522,8 +5522,8 @@ function backgroundMorningLeavesBedtimeToTheCollector(logger as Test.Logger) as 
     Test.assertEqual(440, old["bn"]);
     server.baseline = 500;
     Test.assert(PersonalReads.morning(now, null, false, true));
-    var snap = Snap.get();
-    Test.assert(snap["t"] == now && sameBedFields(Snap.sleep(), old));
+    var snap = SnapText.get();
+    Test.assert(snap["t"] == now && sameBedFields(SnapText.sleep(), old));
     Test.assertEqual(500, Store.day(d)["nb"]);
     Source.scheduleFeed = [null, local(d + 1, 7, 30)];
     Collect.run(now);
@@ -5569,11 +5569,11 @@ function morningDrawsTheDebtColourForItsRoundedMinutes(logger as Test.Logger) as
 
 (:test)
 function bedtimeWordsUseRoundedDebtBandsAndLocalClockTime(logger as Test.Logger) as Boolean {
-    Test.assert(Snap.debtLevel(29) == 0 && Snap.debtLevel(30) == 1 && Snap.debtLevel(59) == 1 && Snap.debtLevel(60) == 2);
-    Test.assert(Snap.dur(20).equals("20 min") && Snap.dur(60).equals("1 h 00"));
-    Test.assert(Snap.dur(75).equals("1 h 15") && Snap.dur(500).equals("8 h 20"));
-    var d = Clock.parse("2026-12-13");
-    Test.assert(Snap.hm(local(d, 6, 45)).equals("6:45") && Snap.hm(local(d, 22, 10)).equals("22:10"));
+    Test.assert(SnapText.debtLevel(29) == 0 && SnapText.debtLevel(30) == 1 && SnapText.debtLevel(59) == 1 && SnapText.debtLevel(60) == 2);
+    Test.assert(SnapText.dur(20).equals("20 min") && SnapText.dur(60).equals("1 h 00"));
+    Test.assert(SnapText.dur(75).equals("1 h 15") && SnapText.dur(500).equals("8 h 20"));
+    var d = Calendar.parse("2026-12-13");
+    Test.assert(SnapText.hm(local(d, 6, 45)).equals("6:45") && SnapText.hm(local(d, 22, 10)).equals("22:10"));
     return true;
 }
 
@@ -6263,7 +6263,7 @@ function aFillCutOffBeforeItsSettlementIsSettledAtTheNextOpenWithoutARequest(log
     var net = openQuietly(d, run[1]);
     Test.assert(Store.get("fillSettle") == null && net.calls == 0);
     for (var i = 0; i <= 2; i++) { Test.assert(Store.day(d - i)["rc"] != null && Store.day(d - i)["rc"] != 1); }
-    Test.assertEqual(Store.day(d)["rc"], Snap.get()["r"]);
+    Test.assertEqual(Store.day(d)["rc"], SnapText.get()["r"]);
     return true;
 }
 
@@ -6276,7 +6276,7 @@ function aFillCutOffPartwayThroughItsSettlementFinishesItAtTheNextOpen(logger as
     var net = openQuietly(d, run[1]);
     Test.assert(Store.get("fillSettle") == null && net.calls == 0);
     for (var i = 0; i <= 2; i++) { Test.assert(Store.day(d - i)["rc"] != 1); }
-    Test.assertEqual(Store.day(d)["rc"], Snap.get()["r"]);
+    Test.assertEqual(Store.day(d)["rc"], SnapText.get()["r"]);
     return true;
 }
 

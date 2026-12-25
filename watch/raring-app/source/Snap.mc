@@ -29,7 +29,7 @@ module Snap {
         if (!(rec instanceof Number)) { rec = null; }
         var ill = sick();
         var tg = aim(d, dd, e, rec, ill);
-        var owed = Goals.owed(d) != null;
+        var owed = reviewOwed(d) != null;
         var s = {"t" => now, "d" => d,
             "e" => e == null ? null : e.toNumber(),
             "lo" => tg == null ? null : tg[0], "hi" => tg == null ? null : tg[1], "pv" => tg == null ? null : tg[2],
@@ -49,6 +49,16 @@ module Snap {
 
     // Whether I'm sick is on.
     function sick() { return Store.get("sk") == 1; }
+
+    // The week a review is owed for: the setting confirmed for week `wk`
+    // goes stale on the first open in a later week. Null when nothing is
+    // owed. With no confirmed week yet this is the first setup.
+    function reviewOwed(today) {
+        var rv = Store.get("rv");
+        var ws = Clock.weekStart(today);
+        if (!(rv instanceof Dictionary)) { return ws; }
+        return rv["wk"] < ws ? ws : null;
+    }
 
     // The day's aim: kept once the day's Exertion reaches its low edge, so
     // choosing rest never lowers the aim under effort already spent. A kept
@@ -117,7 +127,7 @@ module Snap {
 
 // The glance and pages; not in the service.
 (:glance)
-module Snap {
+module SnapText {
     // The stored summary, or null before one was made.
     function saved() {
         var s = Store.get("sn");
@@ -134,7 +144,7 @@ module Snap {
     }
 
     function clockTime(t, h24) {
-        return wallTime(Clock.secondOf(t, Clock.offset(t)), h24);
+        return Snap.wallTime(Clock.secondOf(t, Clock.offset(t)), h24);
     }
 
     function debtLevel(min) { return min >= 60 ? 2 : min >= 30 ? 1 : 0; }
@@ -179,7 +189,7 @@ module Snap {
     }
 }
 
-module Snap {
+module SnapText {
     function sleep() { return Store.get("sleepPlan"); }
 
     function wholeMinutes(min) { return min == null ? null : (min + 0.5).toNumber(); }

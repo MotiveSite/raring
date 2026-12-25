@@ -35,7 +35,7 @@ module Reads {
             var n = Connect.number(raw);
             if (n == null || n <= 0) { continue; }
             var v = (n + 0.5).toNumber();
-            var d = Clock.parse(row["calendarDate"]);
+            var d = Calendar.parse(row["calendarDate"]);
             if (out == null || d == null || at == null || d >= at) {
                 out = v;
                 at = d;

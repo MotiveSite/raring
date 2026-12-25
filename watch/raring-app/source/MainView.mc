@@ -73,7 +73,7 @@ module Nav {
             if (open != null) { return page(open); }
         }
         var c = context();
-        if (Goals.owed(c[:d]) != null) { return reviewScreen(); }
+        if (Snap.reviewOwed(c[:d]) != null) { return reviewScreen(); }
         return entry(c);
     }
 
@@ -252,7 +252,7 @@ module Nav {
                     if (Store.get("sk") == 1) { Collect.markSick(_day); }
                     _phase = :publish;
                 } else if (_phase == :publish) {
-                    var saved = Snap.saved();
+                    var saved = SnapText.saved();
                     if (saved != null && saved["t"] instanceof Number && saved["t"] > _measuredAt && saved["t"] <= now) {
                         _phase = :measure;
                         return false;

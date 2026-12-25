@@ -168,7 +168,7 @@ class SleepCheckView extends PageView {
 
     function observe() as Void {
         if (Nav.boot != null) { return; }
-        var s = Snap.get();
+        var s = SnapText.get();
         {
             if (s == null) { return; }
             var d = s["d"];

@@ -822,8 +822,8 @@ class PersonalHistory extends PersonalReadJob {
             while (_from <= currentMonth && Reads.kept("vo", _from)) { _from++; }
             if (_from > currentMonth) { ended(200); return; }
             if (_q["next"] != _from) { _q["next"] = _from; saveCursor(); }
-            _to = _from == currentMonth ? end : Clock.firstOf(_from + 1) - 1;
-            PersonalForegroundReads.running(self, Clock.firstOf(_from), _to);
+            _to = _from == currentMonth ? end : Calendar.firstOf(_from + 1) - 1;
+            PersonalForegroundReads.running(self, Calendar.firstOf(_from), _to);
         }
     }
 
@@ -845,13 +845,13 @@ class PersonalHistory extends PersonalReadJob {
         if (kind == :age) {
             _q["fitness"] = PersonalFitness.age(body, _from);
         } else if (kind == :vo2) {
-            _q["fitness"] = PersonalFitness.running(body, Clock.firstOf(_from), _to);
+            _q["fitness"] = PersonalFitness.running(body, Calendar.firstOf(_from), _to);
         } else if (kind == :hr) {
             _heart.take(_from, body, _q["next"], method(:heartTaken));
             return;
         } else {
-            var batch = kind == :sleep ? PersonalReadings.sleepRows(body, _from, _to) :
-                PersonalReadings.hrv(body, _from, _to);
+            var batch = kind == :sleep ? PersonalRanges.sleepRows(body, _from, _to) :
+                PersonalRanges.hrv(body, _from, _to);
             if (batch == null) { ended(PersonalReads.INVALID); return; }
             _q["batch"] = batch;
             _q["last"] = _to;

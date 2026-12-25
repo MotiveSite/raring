@@ -31,7 +31,7 @@ module WeightTestData {
 (:test)
 function weightReadsDailyLatestAndOptionalFat(logger as Test.Logger) as Boolean {
     fresh();
-    var day = Clock.civil(2028, 2, 29);
+    var day = Calendar.civil(2028, 2, 29);
     var early = WeightTestData.summary(day, 78300, 21.1, 360);
     var late = WeightTestData.summary(day, 78500, null, 721);
     var later = WeightTestData.summary(day + 2, 78000, 21.42, 360);

@@ -27,17 +27,14 @@ module Bed {
         return a != null && b != null && a < b && b - a <= 180 ? a * 2048 + b : 0;
     }
 
-    (:extendedCode)
     function sameZone(d, tz, row) {
         return row != null && row["be"] != null && row["we"] == Clock.start(d, tz) + row["be"];
     }
 
-    (:extendedCode)
     function fresh(now, d, tz, row) {
         return sameZone(d, tz, row) && row["sl"] != null && row["we"] <= now && Clock.day(row["we"], tz) == d;
     }
 
-    (:extendedCode)
     function baseline(d, tz, need) {
         var floor = d - 3;
         while (need == null && d > floor) {
@@ -48,7 +45,6 @@ module Bed {
         return need;
     }
 
-    (:extendedCode)
     function fallbackNeed(d, tz, baseline, debt) {
         if (baseline == null || debt == null) { return baseline; }
         var prior = Store.day(d - 1);
@@ -56,7 +52,6 @@ module Bed {
     }
 
     // [latest bedtime, start of feasible range if any, scheduled wake].
-    (:extendedCode)
     function window(wake, need, range, midnight, tz, offsetAt) {
         var bed = (wake - (need * 60 + 0.5).toNumber()) / STEP * STEP;
         var start = null;
@@ -73,7 +68,6 @@ module Bed {
     }
 
     // A cue only uses the current confirmed night and a same-zone, dated schedule.
-    (:extendedCode)
     function cue(now, d, tz) {
         var schedule = Source.schedule();
         if (schedule == null) { return null; }
@@ -99,13 +93,13 @@ module Bed {
     }
 }
 
-module Bed {
+module BedPlan {
     function inputs(now, tz) {
-        var d = evening(now, tz);
+        var d = Bed.evening(now, tz);
         var dd = Store.day(d);
-        var current = fresh(now, d, tz, dd);
+        var current = Bed.fresh(now, d, tz, dd);
         var schedule = Source.schedule();
-        return {"evening" => d, "tz" => tz, "baseline" => baseline(d, tz, current ? dd["nb"] : null), "fresh" => current,
+        return {"evening" => d, "tz" => tz, "baseline" => Bed.baseline(d, tz, current ? dd["nb"] : null), "fresh" => current,
             "next" => current && dd["pn"] instanceof Number && dd["pn"] > 0 ? dd["pn"] : null,
             "range" => current ? dd["pr"] : null, "debt" => current ? Collect.debt(dd) : null,
             "sc" => Store.get("sc"), "schedule" => schedule == null ? null : schedule[1],
@@ -123,22 +117,22 @@ module Bed {
         var debt = input["debt"];
         var baseline = input["baseline"];
         var next = input["next"];
-        var minutes = next != null && next > 0 ? next : fallbackNeed(d, tz, baseline, debt);
+        var minutes = next != null && next > 0 ? next : Bed.fallbackNeed(d, tz, baseline, debt);
         if (minutes == null || minutes < 240 || minutes > 720) { return null; }
         // On an offset transition use elapsed time from the dated wake only.
-        var times = window(wake, minutes, tz == wz ? input["range"] : null, Clock.start(d, tz), tz, offsetAt);
+        var times = Bed.window(wake, minutes, tz == wz ? input["range"] : null, Clock.start(d, tz), tz, offsetAt);
         var latest = times[0];
         var start = times[1];
         var wall = latest + offsetAt.invoke(latest) - d * Clock.DAY;
-        if (wall < 16 * 3600 || wall >= Clock.DAY + CUTOFF) { return null; }
+        if (wall < 16 * 3600 || wall >= Clock.DAY + Bed.CUTOFF) { return null; }
         var planned = input["scheduledBed"];
         var reference = planned == null ? null : planned + offsetAt.invoke(planned) - d * Clock.DAY;
-        if (reference != null && (reference < 16 * 3600 || reference >= Clock.DAY + CUTOFF)) { reference = null; }
+        if (reference != null && (reference < 16 * 3600 || reference >= Clock.DAY + Bed.CUTOFF)) { reference = null; }
         // Don't prescribe a large jump just to satisfy estimated need.
-        if (reference != null && reference - wall > MAX_MOVE) { return {:limited => true}; }
+        if (reference != null && reference - wall > Bed.MAX_MOVE) { return {:limited => true}; }
         var cue = null;
         if (scheduled && input["fresh"] && tz == wz && offsetAt.invoke(latest) == tz &&
-            reference != null && reference - wall >= EARLIER) {
+            reference != null && reference - wall >= Bed.EARLIER) {
             if (debt != null && debt >= 30 && baseline != null && minutes >= baseline + 15) { cue = "room"; }
             else { cue = start == null ? "earlier" : "window"; }
         }
@@ -161,8 +155,8 @@ module Bed {
         for (var i = 1; i <= 14; i++) {
             if ((Clock.weekday(d - i) >= 5) != (Clock.weekday(d) >= 5)) { continue; }
             var night = Store.day(d - i);
-            if (!sameZone(d - i, tz, night) || night["lt"] == null || night["lt"] <= 0) { continue; }
-            var w = wakeOf(night);
+            if (!Bed.sameZone(d - i, tz, night) || night["lt"] == null || night["lt"] <= 0) { continue; }
+            var w = Bed.wakeOf(night);
             wakes.add(w);
             if (w < lo) { lo = w; }
             if (w > hi) { hi = w; }

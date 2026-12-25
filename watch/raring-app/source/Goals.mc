@@ -56,17 +56,6 @@ module Goals {
 
     function save(s) { Store.put("gl", s); }
 
-    // The week a review is owed for: the setting confirmed for week `wk`
-    // goes stale on the first open in a later week. Null when nothing is
-    // owed. With no confirmed week yet this is the first setup.
-    (:background)
-    function owed(today) {
-        var rv = Store.get("rv");
-        var ws = Clock.weekStart(today);
-        if (!(rv instanceof Dictionary)) { return ws; }
-        return rv["wk"] < ws ? ws : null;
-    }
-
     // How a week went: [[goal, done, target, status], ...] for the goals
     // that were on, and how many of the scored ones were met. A goal below
     // target in a week with a sick day is paused, whether or not the watch

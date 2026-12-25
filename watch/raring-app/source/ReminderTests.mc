@@ -13,7 +13,7 @@ class ReminderReadings extends PersonalTestReads {
         var d = PersonalReads.today(Nav.now());
         var date = url.substring(url.length() - 10, null);
         if (url.find("dailySleepSummariesByDate") != null) {
-            var day = Clock.parse(date);
+            var day = Calendar.parse(date);
             if (day == d && !available) { return [200, []]; }
             var end = (day.toLong() * Clock.DAY + 24300) * 1000l;
             var off = Clock.offset(Nav.now()) * 1000l;
@@ -27,7 +27,7 @@ class ReminderReadings extends PersonalTestReads {
                 "sleepScores" => {"overall" => {"value" => day == d ? score : 78, "qualifierKey" => "GOOD"}}}]];
         }
         if (url.find("hrv-service") != null) {
-            return [200, {"hrvSummaries" => [{"calendarDate" => date, "lastNightAvg" => Clock.parse(date) == d ? 46 : previousHrv}]}];
+            return [200, {"hrvSummaries" => [{"calendarDate" => date, "lastNightAvg" => Calendar.parse(date) == d ? 46 : previousHrv}]}];
         }
         return PersonalTestReads.answer(url, params, options);
     }
@@ -107,7 +107,7 @@ module ReminderTest {
 
 (:test)
 function defaultReminderRunsForFourteenNightsWithoutADailyOpen(logger as Test.Logger) as Boolean {
-    var first = Clock.parse("2026-12-14");
+    var first = Calendar.parse("2026-12-14");
     for (var mode = 0; mode < 3; mode++) {
         ReminderTest.begin(first);
         for (var k = 0; k < 14; k++) {
@@ -121,7 +121,7 @@ function defaultReminderRunsForFourteenNightsWithoutADailyOpen(logger as Test.Lo
             ReminderTest.passes(local(d, 20, 0), local(d, 23, 0));
             ReminderTest.expect(k, d, local(d, 22, 15), local(d + 1, 6, 45));
             Test.assertEqual(requests, ReminderTest.net.calls.size());
-            if (mode == 0) { Test.assert(Snap.sleep() == null); }
+            if (mode == 0) { Test.assert(SnapText.sleep() == null); }
         }
         logger.debug("Reminder fortnight, " + ["no launch", "morning launch", "evening launch"][mode] + ": 14/14");
     }
@@ -131,7 +131,7 @@ function defaultReminderRunsForFourteenNightsWithoutADailyOpen(logger as Test.Lo
 
 (:test)
 function closedReminderReevaluatesLateAndChangedReadingsWithoutExtraRequests(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-15");
+    var d = Calendar.parse("2026-12-15");
     for (var i = 0; i < 7; i++) {
         ReminderTest.begin(d);
         if (i == 0) { Store.put("sleepPlan", {"bv" => d - 1}); }
@@ -163,7 +163,7 @@ function closedReminderReevaluatesLateAndChangedReadingsWithoutExtraRequests(log
 
 (:test)
 function closedReminderStaysQuietWithoutAnActionableCurrentNight(logger as Test.Logger) as Boolean {
-    var d = Clock.parse("2026-12-15");
+    var d = Calendar.parse("2026-12-15");
     for (var i = 0; i < 10; i++) {
         ReminderTest.begin(d);
         if (i == 0) { ReminderTest.readings.available = false; }

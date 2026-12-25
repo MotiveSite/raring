@@ -78,7 +78,7 @@ module StartupCheck {
     }
 
     function caughtUp() {
-        var snap = Snap.saved();
+        var snap = SnapText.saved();
         if (Store.get("cs")["at"] != NOW || savedWorkout() != 1 || snap["t"] != NOW) {
             System.println("PERSONAL FAIL collection did not publish or duplicated the activity");
         }
@@ -89,7 +89,7 @@ module StartupCheck {
         var d = PersonalReads.today(NOW);
         if (STARTUP_OFFLINE ? code != Communications.UNKNOWN_ERROR || _requests != 1 :
             code != 200 || _requests != 5 || Store.get("personalMorning") != d || Store.get("personalSettle") != null ||
-                Snap.saved()["r"] != Store.day(d)["rc"]) {
+                SnapText.saved()["r"] != Store.day(d)["rc"]) {
             System.println("PERSONAL FAIL opening refresh did not settle");
         }
         trace("opening-done " + code);

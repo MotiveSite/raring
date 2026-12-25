@@ -11,7 +11,7 @@ module Plan {
         return {:now => now, :tz => tz, :d => d, :dd => Store.day(d)};
     }
 
-    function dur(m) { return Snap.dur(m); }
+    function dur(m) { return SnapText.dur(m); }
 
     // ------------------------------------------------------------ dashboard
 
@@ -50,10 +50,10 @@ module Plan {
             out[:left] = ["Aim", "learning"];
             out[:quiet] = true;
         } else {
-            out[:left] = Snap.toAim(t[:e], t[:lo], t[:hi]);
+            out[:left] = SnapText.toAim(t[:e], t[:lo], t[:hi]);
             out[:quiet] = false;
         }
-        out[:word] = t[:rec] == null ? null : Snap.recWord(t[:rec]);
+        out[:word] = t[:rec] == null ? null : SnapText.recWord(t[:rec]);
         var dd = c[:dd];
         var hv = dd == null ? null : dd["hv"];
         var rh = dd == null ? null : dd["rh"];
@@ -186,7 +186,7 @@ module Plan {
         var month = Clock.month(c[:d]);
         var vo = trend(monthly("vo", month), true);
         vo[:months] = [];
-        for (var m = month - PICTURE_MONTHS + 1; m <= month; m++) { vo[:months].add(Clock.monthName(m).substring(0, 1)); }
+        for (var m = month - PICTURE_MONTHS + 1; m <= month; m++) { vo[:months].add(Calendar.monthName(m).substring(0, 1)); }
         var rhr = trend(weekly("rh", c[:d]), false);
         rhr[:name] = "RHR";
         rhr[:span] = PICTURE_WEEKS.toString() + " wk";
@@ -372,7 +372,7 @@ module Plan {
             var unread = r[5] <= 0 && lift[i] == 0;
             var split = r.size() > 6 || open.size() == 1;
             out.add({:name => KIND_NAMES[kind], :kind => kind, :start => r[0],
-                :when => Clock.hhmm(Clock.secondOf(r[0], c[:tz])) + " · " + brief(r[1]),
+                :when => Calendar.hhmm(Clock.secondOf(r[0], c[:tz])) + " · " + brief(r[1]),
                 :share => share[i], :pts => total == null || unread || !split ? null : share[i], :every => false});
         }
         if (share[n] > 0) { out.add({:name => "Everyday", :when => "outside workouts", :share => share[n], :pts => share[n], :every => true}); }
@@ -394,7 +394,7 @@ module Plan {
         } else if (tg == null || out[:prov]) {
             out[:aim] = "AIM LEARNING";
         } else {
-            var a = Snap.toAim(out[:e], tg[0], tg[1]);
+            var a = SnapText.toAim(out[:e], tg[0], tg[1]);
             out[:aim] = (a[1] == null ? a[0] : a[0] + " " + a[1] + (a[1].equals("past") ? " aim" : "")).toUpper();
         }
         var rows = parts[:rows];
@@ -439,7 +439,7 @@ module Plan {
             var estimated = e == null && dd != null && dd["est"] != null;
             if (estimated) { e = Score.effortScore(dd["est"], 0); }
             var next = Store.day(d + 1);
-            out.add({:day => d, :name => Clock.weekdayName(d).substring(0, 1), :e => e == null ? null : e.toNumber(),
+            out.add({:day => d, :name => Calendar.weekdayName(d).substring(0, 1), :e => e == null ? null : e.toNumber(),
                 :est => estimated, :rec => next == null ? null : next["rc"]});
         }
         return out;
@@ -460,7 +460,7 @@ module Plan {
 
     function nightChecked(c) {
         var last = PersonalReads.lastAttempt(c[:now]);
-        return last == null || PersonalReads.today(last) != c[:d] ? "Not checked today" : "Checked " + Snap.hm(last);
+        return last == null || PersonalReads.today(last) != c[:d] ? "Not checked today" : "Checked " + SnapText.hm(last);
     }
 
     function usualMedian(values) {
@@ -502,9 +502,9 @@ module Plan {
             if (dd["rh"] != null) { rows.add(["Resting HR", dd["rh"].toString() + " bpm", usualText(u[3], " bpm"), :plain]); }
             if (dd["hv"] != null) { rows.add(["HRV", dd["hv"].toString() + " ms", usualText(u[2], " ms"), :plain]); }
         }
-        var debt = Snap.wholeMinutes(Collect.debt(dd));
+        var debt = SnapText.wholeMinutes(Collect.debt(dd));
         if (debt != null) {
-            rows.add(["Est. sleep debt", dur(debt), SleepStory.direction(SleepStory.change(c[:d])), :debt, Snap.debtLevel(debt)]);
+            rows.add(["Est. sleep debt", dur(debt), SleepStory.direction(SleepStory.change(c[:d])), :debt, SnapText.debtLevel(debt)]);
         }
         // Both readings well out from the usual: offer the switch, never turn it on.
         if (rows.size() > 0 && !Snap.sick() && Score.unwell(dd["hv"], dd["rh"], Score.nights(c[:d], new Lang.Method(Store, :day)))) {
@@ -520,11 +520,11 @@ module Plan {
     // ------------------------------------------------------------ sleep
 
     function sleep(c) {
-        var s = Snap.sleep();
+        var s = SnapText.sleep();
         if (s == null || s["sc"] != Store.get("sc") || s["bv"] != Bed.evening(c[:now], c[:tz]) || s["bz"] != c[:tz]) {
             s = SleepStory.refresh(c[:now], c[:tz]);
         }
-        var live = Snap.liveBed(s, c[:now], c[:tz]);
+        var live = SnapText.liveBed(s, c[:now], c[:tz]);
         var d = c[:d];
         var debt = SleepStory.debt(d);
         if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = SleepStory.debt(d); }

@@ -269,7 +269,7 @@ class PersonalAccountActions {
         if (empty > 0) { out.add(empty + " without sleep"); }
         var z = Store.get("gz");
         var t = Nav.now();
-        if (z instanceof Array && z[0] == Clock.day(t, Clock.offset(t))) { out.add("Last " + Clock.hhmm(z[1])); }
+        if (z instanceof Array && z[0] == Clock.day(t, Clock.offset(t))) { out.add("Last " + Calendar.hhmm(z[1])); }
         return out;
     }
 

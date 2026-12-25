@@ -326,7 +326,7 @@ class PersonalReadsControlRun {
             "revision" => 3, "phase" => 4, "width" => 1, "dirty" => null, "fitness" => 54});
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "journaled month not resumed")) { return; }
         _net.deliver(200, PersonalFixture.token());
-        var first = Clock.firstOf(month);
+        var first = Calendar.firstOf(month);
         if (!check(_net.url.equals(PersonalReads.HOST + "/metrics-service/metrics/maxmet/daily/" + Clock.iso(first) +
                 "/" + Clock.iso(end) + "?sport=RUNNING"), "replayed a completed month or used non-calendar bounds")) { return; }
         _net.deliver(200, [{"generic" => {"calendarDate" => Clock.iso(first), "vo2MaxValue" => 48}}]);

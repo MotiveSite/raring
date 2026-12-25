@@ -146,7 +146,7 @@ module PersonalAppCases {
         Source.scheduleFeed = [null, null];
         var day = PersonalReads.today(NOW);
         // A fresh install keeps the goals unconfirmed, as a new watch has them.
-        if (Goals.owed(day) != null && !freshInstall()) { Goals.confirm(day, [[1, 3], [1, 135], [0, 25]]); }
+        if (Snap.reviewOwed(day) != null && !freshInstall()) { Goals.confirm(day, [[1, 3], [1, 135], [0, 25]]); }
         if (!closed()) { Store.put("cs", {"at" => NOW}); }
         Store.put("sun", [6 * 3600, PersonalFixture.sunset()]);
         if (history(1)) {
@@ -315,7 +315,7 @@ module PersonalAppCases {
             Source.scheduleFeed = [NOW + 15 * 3600, NOW + 22 * 3600];
             var prefs = Store.get("sleepCue");
             var lead = turn <= 2 ? 90 : turn == 3 ? 60 : 30;
-            require(prefs[0] == lead && prefs[1] == -1 && Store.get("br") == 1 && !Remind.enabled(),
+            require(prefs[0] == lead && prefs[1] == -1 && Store.get("br") == 1 && !(Remind.settings()[0] != 0),
                 "trial changed bedtime preferences");
             require(Store.get("bm") == day - 1 && Store.get("sleepPlan")["bv"] == day - 1,
                 "trial attempted a bedtime notification or changed the foreground plan");
@@ -335,7 +335,7 @@ module PersonalAppCases {
         } else if (scenario.equals("closed-faults") && turn <= 5) {
             var lead = PersonalFixture.storedLead();
             var want = lead < 0 ? 60 : lead;
-            require(Remind.settings()[0] == want && Remind.enabled() == (want != 0) &&
+            require(Remind.settings()[0] == want && (Remind.settings()[0] != 0) == (want != 0) &&
                 (Store.get(Remind.SETTINGS) == null) == (lead < 0), "sleep reminder lead did not persist");
             var row = Store.day(day);
             var prior = Store.day(day - 1);
@@ -364,7 +364,7 @@ module PersonalAppCases {
                 "service did not estimate this morning's night from the ring it binned, or an uncovered night replaced a stored one");
         } else if (scenario.equals("closed-recommendation")) {
             // Sleep need and an empty HRV reply don't complete today's night or trigger a read of yesterday.
-            var snap = Snap.get();
+            var snap = SnapText.get();
             var row = Store.day(day);
             var wanted = PersonalExpected.day(59);
             var prior = Store.day(day - 1);
@@ -377,7 +377,7 @@ module PersonalAppCases {
                 "a night without sleep completed the morning or the face was not told to wait");
         } else if (scenario.equals("closed-structured")) {
             // The service snapshot is still current here, before foreground startup.
-            var snap = Snap.get();
+            var snap = SnapText.get();
             for (var i = 58; i <= 59; i++) {
                 var d = day + i - 59;
                 var row = Store.day(d);
@@ -473,7 +473,7 @@ module PersonalAppCases {
             // An empty store opens the initial goals, and keeping them leads to the dashboard.
             if (view instanceof ReviewView && Nav.boot == null) {
                 _goalsSeen = true;
-                require(posts == 0 && gets == 0 && Goals.owed(PersonalReads.today(NOW)) != null && PersonalReads.record() == null,
+                require(posts == 0 && gets == 0 && Snap.reviewOwed(PersonalReads.today(NOW)) != null && PersonalReads.record() == null,
                     "fresh install did not open the initial goals");
                 mark("goals");
             }
@@ -483,14 +483,14 @@ module PersonalAppCases {
             _stage = 1;
             require(posts == 0 && gets == 0, "request before save");
             if (freshInstall()) {
-                require(Goals.owed(PersonalReads.today(NOW)) == null, "initial goals were not kept before the dashboard");
+                require(Snap.reviewOwed(PersonalReads.today(NOW)) == null, "initial goals were not kept before the dashboard");
                 require(PersonalReads.record() == null && "Connect Garmin".equals(Plan.dashboard(Nav.context())[:status]),
                     "fresh dashboard did not show Connect Garmin");
             }
             if (isolation()) {
                 var day = Store.day(PersonalReads.today(NOW));
                 require(day["s"] == 1000 && day["t"] > 6.39 && Score.exertion(day) != null &&
-                    Goals.owed(PersonalReads.today(NOW)) == null && PersonalReads.record() == null,
+                    Snap.reviewOwed(PersonalReads.today(NOW)) == null && PersonalReads.record() == null,
                     "watch-only goals and Exertion unavailable");
             }
             mark("dashboard");
@@ -839,7 +839,7 @@ module PersonalAppCases {
         require(dashboard[:reads].size() > 0 && dashboard[:status] == null, "stopped status hid good readings");
         c[:dd] = null;
         require("Sync stopped".equals(Plan.dashboard(c)[:status]), "Dashboard did not show stopped fallback");
-        var snap = Snap.get();
+        var snap = SnapText.get();
         Store.drop("sn");
         var sleep = Plan.sleep(c);
         if (snap != null) { Store.put("sn", snap); }

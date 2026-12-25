@@ -35,7 +35,7 @@ class PersonalCheckTransport {
     function dateAt(path, first) {
         if (path.length() < first + 10) { return false; }
         var raw = path.substring(first, first + 10);
-        var day = Clock.parse(raw);
+        var day = Calendar.parse(raw);
         return day != null && raw.equals(Clock.iso(day));
     }
 
@@ -132,7 +132,7 @@ module PersonalCheckData {
 
     function day(index) {
         var d = PersonalFixture.today();
-        return Clock.civil(d / 10000, d / 100 % 100, d % 100) - (LAST - index);
+        return Calendar.civil(d / 10000, d / 100 % 100, d % 100) - (LAST - index);
     }
 
     function morningTime() { return Clock.start(day(LAST), 0) + 8 * 3600; }
@@ -197,7 +197,7 @@ class PersonalCheckRun {
             PersonalCheckData.fail("normalized fields at index " + index);
             return false;
         }
-        var bed = Bed.tonight(Clock.start(d, 0) + 8 * 3600);
+        var bed = BedPlan.tonight(Clock.start(d, 0) + 8 * 3600);
         var bt = bed != null && bed[:wakeFrom] == :usual ? bed[:bed] : null;
         PersonalCheckData.dayResult(index, dd, PersonalCheckData.field(dd, "rc"), Collect.debt(dd), bt);
         return true;
@@ -395,7 +395,7 @@ class PersonalCheckRun {
         if (!matches(Store.readDay(Store.dayKey(d)), PersonalFixture.expected(index))) { return false; }
         // These summaries have no comparable confirmed starts. The nested
         // recommendation cannot supply a wake, even for a passive bedtime.
-        var bed = Bed.tonight(now);
+        var bed = BedPlan.tonight(now);
         if (bed != null || dd["be"] != null || dd["ab"] != null) { return false; }
         Store.putDay(d, clean);
         System.println("PERSONAL nested wake ignored");

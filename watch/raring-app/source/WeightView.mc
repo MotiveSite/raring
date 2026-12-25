@@ -23,7 +23,7 @@ module Weight {
 
     function date(day) {
         var info = Gregorian.utcInfo(new Time.Moment(day * Clock.DAY + Clock.DAY / 2), Time.FORMAT_SHORT);
-        return info.day + " " + Clock.monthName(info.year * 12 + info.month - 1);
+        return info.day + " " + Calendar.monthName(info.year * 12 + info.month - 1);
     }
 
     function options(view, page) {

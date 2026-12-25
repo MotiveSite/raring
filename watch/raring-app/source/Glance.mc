@@ -20,7 +20,7 @@ class RaringGlance extends WatchUi.GlanceView {
     }
 
     function onUpdate(dc) {
-        var g = Snap.glance(Snap.get(), Time.now().value());
+        var g = SnapText.glance(SnapText.get(), Time.now().value());
         var w = dc.getWidth();
         var h = dc.getHeight();
         if (g[:words] != null) { words(dc, g, w, h); } else { reading(dc, g, w, h); }

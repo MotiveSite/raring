@@ -87,7 +87,7 @@ module Menu {
         var w = Store.get("gw");
         if (w instanceof Array && w[1] == today) { return w[0] == 1 ? "Waiting for phone" : "Couldn't sync"; }
         var z = Store.get("gz");
-        if (z instanceof Array && z[0] == today) { return "Last " + Clock.hhmm(z[1]); }
+        if (z instanceof Array && z[0] == today) { return "Last " + Calendar.hhmm(z[1]); }
         return "Ask Garmin now";
     }
 
