@@ -670,6 +670,7 @@ class PageView extends WatchUi.View {
     private var _windAt = null;
     var stressSession = null;
     const SLEEP_PAGES = ["Tonight", "7 nights"];
+    const STRESS_PAGES = ["Now", "Details", "Movement"];
     var side = 0;
     private var _fromToday = false;
 
@@ -681,7 +682,11 @@ class PageView extends WatchUi.View {
         if (DEMO != null && id == :sleep && DEMO["side"] == 1) { side = 1; }
     }
 
-    function pageNames() { return id == :sleep ? SLEEP_PAGES : null; }
+    function pageNames() {
+        if (id == :sleep) { return SLEEP_PAGES; }
+        if (id == :stress && (side != 0 || Stress.hasPages())) { return STRESS_PAGES; }
+        return null;
+    }
 
     function openPages(names) {
         var menu = new WatchUi.Menu2({:title => id == :sleep ? "Sleep" : "Stress"});
@@ -693,6 +698,7 @@ class PageView extends WatchUi.View {
     }
 
     function selectSide(next) {
+        if (_windEvening != null) { return false; }
         var c = Nav.pageContext();
         if (inputBlocked(c, Pages.loop(c))) { return true; }
         var names = pageNames();
@@ -703,10 +709,7 @@ class PageView extends WatchUi.View {
         return true;
     }
 
-    function nextSide() {
-        if (_windEvening != null) { return false; }
-        return selectSide(side + 1);
-    }
+    function nextSide() { return selectSide(side + 1); }
 
     private function openSleepFromToday() {
         id = :sleep;
@@ -731,6 +734,8 @@ class PageView extends WatchUi.View {
         if (Nav.takeStressLaunch()) {
             leaveWind();
             id = :stress;
+            side = 0;
+            _fromToday = false;
             WatchUi.requestUpdate();
         }
         if (id == :stress) { _asked = true; }
@@ -773,14 +778,15 @@ class PageView extends WatchUi.View {
         stopStress();
     }
 
-    private function stressDetails() { return id == :stressToday || id == :stressMovement; }
-
     private function stopStress() {
         if (stressSession != null) { stressSession.stop(); }
     }
 
     private function stress(c, visible) {
-        if (stressSession == null) { stressSession = new Stress.Session(); }
+        if (stressSession == null) {
+            stressSession = new Stress.Session();
+            if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Demo.stress(c); }
+        }
         stressSession.start(c[:now], c[:tz], visible);
         return stressSession;
     }
@@ -856,11 +862,7 @@ class PageView extends WatchUi.View {
         var loop = Pages.loop(c);
         if (inputBlocked(c, loop)) { return true; }
         var i = loop.indexOf(id);
-        if (stressDetails()) {
-            if (reviewDue(c)) { return true; }
-            if (d > 0) { id = :stressMovement; }
-            else if (d < 0) { id = :stressToday; }
-        } else if (i < 0) {
+        if (i < 0) {
             var n = _top + d;
             if (n < 0 || (d > 0 && _more <= 0)) { return true; }
             _top = n;
@@ -905,7 +907,7 @@ class PageView extends WatchUi.View {
     }
 
     // Start on the dashboard opens the menu. Start on Today opens what made its
-    // Exertion. Start on Stress opens its details, and on Week edits the goals.
+    // Exertion. Start opens the picker on multipage kinds and edits goals on Week.
     // On an update or the Exertion list Start is done with it.
     function start() {
         var c = Nav.pageContext();
@@ -926,14 +928,9 @@ class PageView extends WatchUi.View {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
             else if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); }
         } else if (id == :stress) {
-            var s = stress(c, true);
-            if (Stress.hasDetails(s, c)) {
-                var v = new PageView(:stressToday);
-                v.pushed = true;
-                v.stressSession = s;
-                Nav.open(v, new PageDelegate(v));
-            }
-        } else if (!stressDetails() && loop.indexOf(id) < 0) {
+            var names = pageNames();
+            if (names != null) { openPages(names); }
+        } else if (loop.indexOf(id) < 0) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
         return true;
@@ -945,9 +942,12 @@ class PageView extends WatchUi.View {
     // Last night (or the Garmin account's page when they aren't there to
     // open); the goals open Week.
     function tap(x, y) {
-        if (id == :stress && (x < 81 || x > 179 || y < 222 || y > 250)) { return false; }
-        if (id == :sleep && _windEvening == null) {
-            return x >= 65 && x <= 195 && y >= 208 && y <= 232 && selectSide(1 - side);
+        if ((id == :sleep && _windEvening == null) || id == :stress) {
+            var names = pageNames();
+            if (names == null || y < 211 || y > 234 || x < 55 || x > 205) { return false; }
+            var last = names.size() - 1;
+            if (side == 0 || (side < last && x >= 112)) { return selectSide(side + 1); }
+            return selectSide(side - 1);
         }
         if (id == :today && x >= 63 && x <= 197 && y >= 212 && y <= 237) {
             var c = Nav.pageContext();
@@ -995,7 +995,7 @@ class PageView extends WatchUi.View {
 
     function onUpdate(screen) {
         var c = Nav.pageContext();
-        if ((id == :evening || _windEvening != null || stressDetails()) && reviewDue(c)) { return; }
+        if ((id == :evening || _windEvening != null || side != 0) && reviewDue(c)) { return; }
         var loop = Pages.loop(c);
         expireEvening(loop);
         if (id == :evening) { Pages.markUpdate(c, "eu"); }
@@ -1004,11 +1004,10 @@ class PageView extends WatchUi.View {
         if (wind != null) {
             WindDown.draw(dc, wind);
         } else if (id == :stress) {
-            Stress.now(dc, stress(c, true), c);
-        } else if (id == :stressToday) {
-            Stress.today(dc, stress(c, true), c);
-        } else if (id == :stressMovement) {
-            Stress.movement(dc, stress(c, true), c);
+            var s = stress(c, true);
+            if (side == 1) { Stress.today(dc, s, c); }
+            else if (side == 2) { Stress.movement(dc, s, c); }
+            else { Stress.now(dc, s, c); }
         } else {
             _more = Pages.draw(dc, id == :sleep && side == 1 ? :sleepHistory : id, c, _top);
             // Only prepare Stress once a page has painted. Dashboard leaves
@@ -1023,7 +1022,7 @@ class PageView extends WatchUi.View {
             Draw.pageTabs(dc, tabs, side);
             Draw.startHint(dc);
         } else if (id == :week || id == :dashboard) { Draw.startHint(dc); }
-        else if (id != :stress && !stressDetails() && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
+        else if (id != :stress && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         // The first dashboard frame and the collector do not load Weight's cache.
         _weightAction = id == :dashboard && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
         if (_weightAction != null) {
@@ -1034,9 +1033,10 @@ class PageView extends WatchUi.View {
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",
-                :morning => "morning", :evening => "evening", :made => "made", :stress => "stress",
-                :stressToday => "stress-today", :stressMovement => "stress-movement"};
-            var pageName = wind != null ? "winddown" : id == :sleep && side == 1 ? "sleep-history" : names[id];
+                :morning => "morning", :evening => "evening", :made => "made", :stress => "stress"};
+            var pageName = wind != null ? "winddown" : names[id];
+            if (id == :sleep && side == 1) { pageName = "sleep-history"; }
+            if (id == :stress && side > 0) { pageName = side == 1 ? "stress-today" : "stress-movement"; }
             System.println("Raring demo draw light=" + Draw.light + " page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
         }
     }

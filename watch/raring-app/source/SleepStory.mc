@@ -40,7 +40,11 @@ module SleepStory {
         return s;
     }
 
-    function time(at) { return SnapText.clockTime(at, System.getDeviceSettings().is24Hour); }
+    function hour24() {
+        return DEMO != null && DEMO["h24"] != null ? DEMO["h24"] : System.getDeviceSettings().is24Hour;
+    }
+
+    function time(at) { return SnapText.clockTime(at, hour24()); }
     function debt(d) { return SnapText.wholeMinutes(Collect.debt(Store.day(d))); }
 
     function change(d) {
@@ -91,7 +95,7 @@ module SleepStory {
     }
 
     function clockLabel(seconds) {
-        return Snap.wallTime((seconds + Clock.DAY) % Clock.DAY, System.getDeviceSettings().is24Hour);
+        return Snap.wallTime((seconds + Clock.DAY) % Clock.DAY, hour24());
     }
 
     function timing(dc, c) {
@@ -158,11 +162,6 @@ module SleepStory {
     }
 
     function debtBars(dc, values) {
-        var scale = 90;
-        for (var i = 0; i < 7; i++) {
-            var v = values[i];
-            if (v != null && v > scale) { scale = v; }
-        }
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(158, 190, 216, 190);
         for (var i = 0; i < 7; i++) {
@@ -172,7 +171,7 @@ module SleepStory {
             if (v == null) { dc.drawLine(x - 2, 185, x + 2, 185); }
             else if (v == 0) { dc.drawCircle(x, 190, 2); }
             else {
-                var h = 2 + v * 22 / scale;
+                var h = 2 + v * 25 / 120;
                 dc.fillRectangle(x - 2, 190 - h, 4, h);
             }
         }

@@ -23,6 +23,21 @@ module Demo {
         if (mode == :nudge || mode == :nudgeStale) { Weight.settings(7); }
     }
 
+    function stress(c) {
+        var now = c[:now];
+        var read = new Stress.Read(now, c[:tz], true);
+        read.current = 63;
+        for (var i = 0; now - i * 180 >= read.dayFrom; i++) {
+            if (i < 8 || i > 13 && (i < 20 || i > 30) && i % 19 < 15) {
+                var value = i < 20 ? 63 - i * 2 : 28 + (i % 17) * 4;
+                read.sample(now - i * 180, value);
+            }
+        }
+        read.endInput();
+        while (!read.step()) {}
+        return read;
+    }
+
     function start() {
         Log.off = true;
         var now = DEMO["now"];
@@ -135,7 +150,7 @@ module Demo {
             today["nb"] = 465;
             today["pn"] = DEMO["limited"] == true ? 580 : 505;
             today["pr"] = Bed.packRange(22 * 60 + 35, 23 * 60 + 15);
-            today["sdb"] = 35.0;
+            today["sdb"] = DEMO["sleepCase"] == :zero ? 0.0 : 35.0;
             today["hv"] = 43;
             today["rh"] = 53;
             var tz = Clock.offset(now);
@@ -144,16 +159,17 @@ module Demo {
             today["we"] = at + wake;
             today["be"] = wake;
             today["lt"] = 6 * 3600 + 41;
-            Source.scheduleFeed = [at + 23 * 3600 + 20 * 60, at + Clock.DAY + wake];
-            for (var k = 1; k <= 7; k++) {
+            var noSchedule = DEMO["sleepCase"] == :noSchedule;
+            Source.scheduleFeed = noSchedule ? [null, null] : [at + 23 * 3600 + 20 * 60, at + Clock.DAY + wake];
+            for (var k = 1; k <= 14; k++) {
                 var dd = Store.day(d - k);
                 dd["be"] = wake;
                 dd["we"] = at - k * Clock.DAY + wake;
-                dd["lt"] = k == 2 ? 0 : 6 * 3600 + k * 343;
+                dd["lt"] = noSchedule || k == 2 ? 0 : 6 * 3600 + (k % 7) * 343 + (k > 7 ? 600 : 1);
                 dd["ab"] = 10;
                 dd["nb"] = 465;
                 dd["sl"] = 423 + k;
-                dd["sdb"] = 35.0 + 7 * k;
+                dd["sdb"] = DEMO["sleepCase"] == :gap && k == 4 ? null : 35.0 + 7 * k;
                 Store.putDay(d - k, dd);
             }
         }

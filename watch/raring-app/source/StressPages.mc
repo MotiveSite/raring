@@ -5,16 +5,17 @@ module Stress {
     const X = 54;
     const END_X = 216;
 
-    function hasDetails(s, c) {
+    function hasPages() {
+        if (Stress.supportsLive() || Stress.supportsHistory()) { return true; }
+        var c = Nav.context();
         var at = c[:now];
-        if ((s.pending && (Stress.supportsLive() || Stress.supportsHistory())) || (s.result != null &&
-                (s.result.current != null || s.result.lastAt != null) && s.result.valid(at, c[:tz]))) { return true; }
         var from = Stats.clamp(at - 2 * Stress.HOUR, Clock.start(c[:d], c[:tz]), at);
         return Stress.workouts(c, from, at).size() > 0;
     }
 
     function now(dc, s, c) {
-        Draw.crumb(dc, "Stress");
+        Draw.centre(dc, 37, "Stress", 22, Draw.ink);
+        Draw.centre(dc, 60, "Now", 17, Draw.grey);
         var at = c[:now];
         var result = s.result;
         if (result != null && !result.valid(at, c[:tz])) { result = null; }
@@ -68,46 +69,57 @@ module Stress {
         } else {
             Draw.centre(dc, 156, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
         }
-        var wind = WindDown.plan(Clock.day(at - Bed.CUTOFF, c[:tz]), c);
-        if (wind != null) { cue = "Bed by " + SnapText.hm(wind[:bed]); }
         if (cue == null && plot != null && plot.samples > 0 && plot.samples < 6) {
             cue = plot.samples == 1 ? "Only 1 sample" : "Only " + plot.samples + " samples";
         }
-        Draw.centre(dc, 218, cue, 18, Draw.grey);
-        if (hasDetails(s, c)) { Draw.centre(dc, 239, "Details ›", 19, Draw.ink); }
+        Draw.centre(dc, 204, cue, 16, Draw.grey);
     }
 
     function today(dc, s, c) {
-        Draw.crumb(dc, "Stress today");
+        Draw.centre(dc, 37, "Stress", 22, Draw.ink);
         var r = s.result;
         if (Clock.secondOf(c[:now], c[:tz]) < Stress.DAY_START) {
+            Draw.centre(dc, 66, "Details", 19, Draw.ink);
             Draw.centre(dc, 116, "Daytime starts at 07:00", 22, Draw.ink);
         } else if (r == null || !r.wide || !r.valid(c[:now], c[:tz]) || r.at <= r.dayFrom) {
+            Draw.centre(dc, 66, "Details", 19, Draw.ink);
             Draw.centre(dc, 123, s.pending ? "Reading history" : "No usable history", 22, Draw.grey);
         } else {
-            Draw.centre(dc, 70, hhmm(r.dayFrom) + "–" + hhmm(r.at), 18, Draw.grey);
-            if (r.covered >= 15 * 60) {
-                Draw.centre(dc, 119, duration(r.elevated), 43, Draw.stress);
-                Draw.centre(dc, 148, "Est. medium + high", 22, Draw.ink);
+            Draw.centre(dc, 65, "Details · " + hhmm(r.dayFrom) + "–" + hhmm(r.at), 16, Draw.grey);
+            var enough = r.covered >= 15 * 60;
+            if (enough) {
+                Draw.centre(dc, 111, duration(r.elevated), 41, Draw.stress);
+                Draw.centre(dc, 136, "Est. medium + high", 18, Draw.ink);
             } else {
-                Draw.centre(dc, 116, "Not enough readings", 23, Draw.ink);
-                Draw.centre(dc, 142, "for an estimate", 19, Draw.grey);
+                Draw.centre(dc, 108, "Not enough readings", 22, Draw.ink);
+                Draw.centre(dc, 134, "for an estimate", 17, Draw.grey);
             }
-            Draw.centre(dc, 184, duration(r.covered) + " covered", 20, Draw.ink);
-            Draw.centre(dc, 211, duration(r.at - r.dayFrom - r.covered) + " not covered", 19, Draw.grey);
+            var elapsed = r.at - r.dayFrom;
+            var measured = 43 + 174 * r.covered / elapsed;
+            hatch(dc, measured, 217, 148, 156);
+            if (measured > 43) {
+                dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(43, 148, measured - 43, 8);
+            }
+            var elevated = 174 * r.elevated / elapsed;
+            if (enough && elevated > 0) {
+                dc.setColor(Draw.stress, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(43, 148, elevated, 8);
+            }
+            Draw.centre(dc, 179, r.covered == 0 ? "No measured time" : duration(r.covered) + " measured", 19, Draw.ink);
+            Draw.centre(dc, 201, duration(elapsed - r.covered) + " not measured", 17, Draw.grey);
         }
-        detailDots(dc, 0);
     }
 
     function movement(dc, s, c) {
-        Draw.crumb(dc, "Movement");
+        Draw.centre(dc, 37, "Stress", 22, Draw.ink);
+        Draw.centre(dc, 62, "Movement", 21, Draw.ink);
         var r = s.result;
         var plot = r != null && r.wide && r.valid(c[:now], c[:tz]) ? r.movement : null;
         var stale = plot != null && c[:now] - r.at >= Stress.REFRESH;
-        Draw.centre(dc, 69, stale ? "As of " + hhmm(r.at) : "Today · last 2 h", 18, Draw.grey);
+        Draw.centre(dc, 82, stale ? "As of " + hhmm(r.at) : "Last 2 hours", 16, Draw.grey);
         if (plot == null && s.pending) {
             Draw.centre(dc, 123, "Reading history", 19, Draw.grey);
-            detailDots(dc, 1);
             return;
         }
         var until = plot == null ? c[:now] : plot.until;
@@ -115,7 +127,7 @@ module Stress {
         var rows = Stress.workouts(c, from, until);
         if ((plot != null && plot.samples > 0) || rows.size() > 0) {
             if (plot == null) { plot = new Plot(from, until); }
-            chart(dc, plot, 83, 145);
+            chart(dc, plot, 94, 145);
             for (var i = 0; i < rows.size(); i++) {
                 var a = Stats.clamp(rows[i][0], from, until);
                 var b = Stats.clamp(rows[i][1], from, until);
@@ -148,15 +160,7 @@ module Stress {
                 Draw.text(dc, 53, 191, "Latest of " + rows.size(), 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
             }
         }
-        Draw.centre(dc, 209, workout, 18, rows.size() > 0 ? Draw.ex : Draw.grey);
-        var scores = Plan.todayScores(c);
-        var line = scores[:e] == null ? "No Exertion yet" : "Exertion " + scores[:e];
-        if (scores[:lo] != null) {
-            line += scores[:sick] ? " · Usual " : scores[:prov] ? " · Aim ~" : " · Aim ";
-            line += scores[:lo] + "–" + scores[:hi];
-        }
-        Draw.centre(dc, 227, line, 17, Draw.ink);
-        detailDots(dc, 1);
+        Draw.centre(dc, 205, workout, 17, rows.size() > 0 ? Draw.ex : Draw.grey);
     }
 
     function hhmm(t) { return Calendar.hhmm(Clock.secondOf(t, Clock.offset(t))); }
@@ -164,13 +168,6 @@ module Stress {
     function duration(seconds) {
         var minutes = seconds / 60;
         return seconds > 0 && minutes == 0 ? "<1 min" : Plan.dur(minutes);
-    }
-
-    function detailDots(dc, at) {
-        for (var i = 0; i < 2; i++) {
-            dc.setColor(i == at ? Draw.ink : Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(124 + 12 * i, 242, i == at ? 3 : 2);
-        }
     }
 
     function hatch(dc, left, right, top, bottom) {

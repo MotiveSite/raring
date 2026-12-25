@@ -892,9 +892,9 @@ function repeatColdDashboard(logger, aim) {
     var view = openDashboard(dc);
     var reads = Store.reads - before;
     var matching = samePlan(Pages._plans[:dashboard], uncached);
-    // Tap the first frame; the page order is still the live bedtime order.
+    // A live bedtime does not change the first-frame tap or the vertical order.
     Test.assert(Nav.boot != null && view.tap(70, 130) && view.id == :today);
-    Test.assert(view.back() && view.turn(1) && view.id == :sleep);
+    Test.assert(view.back() && view.turn(1) && view.id == :today);
     fresh();
     logger.debug("Repeat cold dashboard reads: " + reads);
     Test.assert(matching && reads <= 20);
@@ -1750,7 +1750,7 @@ function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.
         var bed = local(d, 22, 10);
         Store.put("sleepPlan", reminderSnap(d, bed));
         Nav.clock = bed - 3600;
-        Test.assert(input.onNextPage() && view.id == :sleep);
+        Test.assert(input.onNextPage() && view.id == :today);
         Test.assert(input.onBack() && input.onPreviousPage() && view.id == :evening);
         Nav.clock = bed;
         Test.assert(input.onNextPage() && view.id == :dashboard);
@@ -2369,7 +2369,7 @@ function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger)
         Draw.begin(dc);
         Stress.movement(dc, s, c);
         Test.assert(stressWrote(dc, "Run · 23:48") && !stressWrote(dc, "No saved workouts"));
-        Test.assert(stressWrote(dc, "Exertion " + Score.exertion(c[:dd]).toNumber()));
+        Test.assert(!stressWrote(dc, "Exertion " + Score.exertion(c[:dd]).toNumber()));
         var lane = 0;
         for (var i = 0; i < dc.rects.size(); i++) {
             var bar = dc.rects[i];
@@ -2392,7 +2392,8 @@ function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger)
 (:test)
 function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger) as Boolean {
     fresh();
-    var view = new PageView(:stressToday);
+    var view = new PageView(:stress);
+    view.side = 1;
     try {
         var d = Calendar.civil(2027, 1, 19);
         var now = local(d, 12, 0);
@@ -2405,29 +2406,33 @@ function stressTodayDiscardsCoverageOnClockOrOffsetChange(logger as Test.Logger)
         view.stressSession = s;
         read.current = 58;
         s.result = finishStress(read);
-        Test.assert(wrote(view, "30 min covered"));
+        Test.assert(wrote(view, "30 min measured"));
+        var prepared = s.result;
+        Test.assert(view.nextSide() && view.side == 2 && wrote(view, "Last 2 hours"));
+        Test.assert(view.back() && view.side == 1 && wrote(view, "30 min measured"));
+        Test.assert(s.result == prepared);
         var stale = Plan.ctx(now + 2 * Stress.REFRESH, c[:tz]);
         var staleDc = new PageDc();
         Draw.begin(staleDc);
         Stress.now(staleDc, s, stale);
         Test.assert(stressWrote(staleDc, "As of 12:00"));
         Stress.today(staleDc, s, stale);
-        Test.assert(stressWrote(staleDc, "07:00–12:00") && stressWrote(staleDc, "30 min covered"));
+        Test.assert(stressWrote(staleDc, "Details · 07:00–12:00") && stressWrote(staleDc, "30 min measured"));
         var movement = new PageDc();
         Draw.begin(movement);
         Stress.movement(movement, s, stale);
-        Test.assert(stressWrote(movement, "As of 12:00") && !stressWrote(movement, "Today · last 2 h"));
+        Test.assert(stressWrote(movement, "As of 12:00") && !stressWrote(movement, "Last 2 hours"));
         var dc = new PageDc();
         Draw.begin(dc);
         var shifted = Plan.ctx(now, c[:tz] + 3600);
         Test.assertEqual(c[:d], shifted[:d]);
         Stress.today(dc, s, shifted);
-        Test.assert(!stressWrote(dc, "30 min covered"));
+        Test.assert(!stressWrote(dc, "30 min measured"));
         Nav.clock = now - 30 * 60;
         dc = new PageDc();
         Draw.begin(dc);
         Stress.today(dc, s, Nav.context());
-        Test.assert(!stressWrote(dc, "07:00–12:00") && !stressWrote(dc, "30 min covered"));
+        Test.assert(!stressWrote(dc, "Details · 07:00–12:00") && !stressWrote(dc, "30 min measured"));
         Test.assert(wrote(view, "Reading history") && s.result == null);
         return true;
     } finally { view.onHide(); fresh(); }
@@ -3731,11 +3736,13 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         Test.assertEqual(:stress, page.id);
         Test.assert(Nav.boot != null && Store.get(KeyStorage.ACCEPTED) == null);
         Test.assert(Store.day(d)["eu"] == null);
-        Test.assert(page.back() && page.id == :dashboard);
+        Test.assert(page.side == 0 && page.selectSide(2));
+        Test.assert(page.back() && page.id == :stress && page.side == 1);
 
         app.onStart({:resume => true, :launchedFromComplication => 3});
         page.onShow();
         Test.assertEqual(:stress, page.id);
+        Test.assertEqual(0, page.side);
         Test.assert(page.back() && page.id == :dashboard && !page.back());
 
         for (var i = 0; i < 3; i++) {
@@ -3877,7 +3884,7 @@ function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Lo
         Nav.clock = bed;
         page.windBoundary();
         Test.assert(!wrote(page, "WIND DOWN") && page.id == :sleep && page.windTimer == null);
-        Test.assert(wrote(page, "No bedtime plan yet"));
+        Test.assert(wrote(page, "No bedtime yet"));
     } finally {
         page.onHide();
         fresh();
@@ -3898,7 +3905,7 @@ function manualWindDownReturnsToSleepWhenThePlanChanges(logger as Test.Logger) a
     try {
         Test.assert(page.openWind(Nav.context()) && wrote(page, "WIND DOWN"));
         seedWind(d, bed - 300);
-        Test.assert(wrote(page, "SLEEP") && !wrote(page, "WIND DOWN") && page.windTimer == null);
+        Test.assert(wrote(page, "Sleep") && !wrote(page, "WIND DOWN") && page.windTimer == null);
         Store.putDay(d, {});
         Test.assert(!page.openWind(Nav.context()));
     } finally {
@@ -4125,18 +4132,18 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         Test.assert(dc.colours.hasKey("WIND DOWN") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
         Test.assertEqual(0, dc.bars.size());
         Test.assertEqual(2 + Pages.LOOP.size() + 1, dc.circles.size());
-        Test.assertEqual(Draw.ink, dc.circles[3][2]);
+        Test.assertEqual(Draw.ink, dc.circles[2 + Pages.LOOP.indexOf(:sleep)][2]);
         Test.assert(Store.day(d)["eu"] == null && Nav.boot != null);
         Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
         input.onNextPage();
-        Test.assertEqual(:today, page.id);
+        Test.assertEqual(:week, page.id);
         Test.assert(page.windTimer == null);
         app.onStart(launch);
         page.onShow();
-        Test.assertEqual(:today, page.id);
+        Test.assertEqual(:week, page.id);
         input.onPreviousPage();
         Test.assertEqual(:sleep, page.id);
-        Test.assert(wrote(page, "SLEEP") && !wrote(page, "WIND DOWN"));
+        Test.assert(wrote(page, "Sleep") && !wrote(page, "WIND DOWN"));
         app.onStart(null); // Garmin Dismiss does not launch; a later launcher open has no notification data.
         var normal = app.getInitialView()[0] as PageView;
         normal.onShow();
