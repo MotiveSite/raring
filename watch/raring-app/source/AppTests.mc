@@ -3901,9 +3901,9 @@ function bedtimeReminderDefaultsToSixtyAndKeepsSavedChoices(logger as Test.Logge
         Test.assertEqual(row[3] == 0 ? "Off" : row[3] + " min before bed", Menu.cueLabel());
     }
     Source.scheduleFeed = [null, null];
-    Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
+    Test.assertEqual("No sleep schedule", Menu.cueLabel());
     Source.scheduleFeed = [null, T0 + Clock.DAY];
-    Test.assertEqual("Needs Garmin sleep schedule", Menu.cueLabel());
+    Test.assertEqual("No sleep schedule", Menu.cueLabel());
     return true;
 }
 

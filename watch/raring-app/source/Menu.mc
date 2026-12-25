@@ -186,8 +186,10 @@ module Menu {
 
     function cueLabel() {
         var lead = Remind.settings()[0];
-        if (lead == 0) { return "Off"; }
-        return SleepCueMenu.hasSchedule() ? lead + " min before bed" : "Needs Garmin sleep schedule";
+        // A watch that can never remind says so even when the reminder is off.
+        if (lead == 0 && SleepCueMenu.offersSchedule()) { return "Off"; }
+        var why = SleepCueMenu.missing();
+        return why == null ? lead + " min before bed" : why;
     }
 
     function choose(item) {

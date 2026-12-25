@@ -445,20 +445,21 @@ def launch(mode):
 
 
 def private_main(mode=None):
-    require(mode is None or mode in MODES or mode == 'memory', 'unknown check mode')
+    require(mode is None or mode in MODES or mode in ('memory', 'memory-leads'), 'unknown check mode')
     results = {}
     comparison = {}
     integration_error = None
     selected = MODES if mode is None else ('controls', 'controls-resume') if mode == 'controls' else (mode,)
     root = private_root()
     for name in selected:
-        if name in ('integration', 'memory'):
+        if name in ('integration', 'memory', 'memory-leads'):
             if mode is None:
                 comparison.update(compare_runs(results))
                 print('independent reader comparisons: passed', flush=True)
             app = importlib.import_module('watch-personal-app')
             runner = sys.modules[__name__]
-            measurements = app.suite(runner, root, cases=app.MEMORY_CASES) if name == 'memory' else app.suite(runner, root)
+            cases = {'memory': app.MEMORY_CASES, 'memory-leads': app.MEMORY_LEAD_CASES}.get(name)
+            measurements = app.suite(runner, root) if cases is None else app.suite(runner, root, cases=cases)
             failed = [case for case, checks in measurements.items() if checks == {'passed': False}]
             if failed:
                 integration_error = ValueError(f'{name} cases failed: ' + ', '.join(failed))
@@ -533,7 +534,7 @@ def main():
         private_main(mode)
         return
     require(len(args) <= 1, 'expected at most one evidence directory')
-    if mode in (None, 'integration', 'memory'):
+    if mode in (None, 'integration', 'memory', 'memory-leads'):
         importlib.import_module('watch-personal-app').isolation_preflight(sys.modules[__name__])
     options = []
     if args:

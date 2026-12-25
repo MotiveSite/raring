@@ -40,12 +40,19 @@ LAYOUT = {f'{case}_{extra}': (case, label, extra)
           for label, cases in (('late-night-sync', ('closed-sleep-trial', 'closed-reminder', *REMINDER_LEADS)),
                                ('resume', ('closed-faults', *STORED_LEADS)))
           for case in cases for extra in LAYOUT_EXTRA}
+# The standing gate sweeps no saved choice and saved Off. The other leads are swept as well when service,
+# reminder or request code changes.
+LEAD_LAYOUT = tuple(name for name, (case, _, _) in LAYOUT.items()
+                    if case in REMINDER_LEADS or STORED_LEADS.get(case))
 # closed-reminder's late sync catches a sleep reply the measured spare does not: it depends on heap layout.
 MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', 'closed-reminder',
-                *STORED_LEADS, *LAYOUT)
+                *STORED_LEADS, *(name for name in LAYOUT if name not in LEAD_LAYOUT))
+MEMORY_LEAD_CASES = (*MEMORY_CASES, *LEAD_LAYOUT)
 SERVICE_HEAP = 57_344
 # Under load the simulator sometimes restarts without what the previous turn stored, and that turn runs again.
 STORE_LOST = "the simulator lost the previous turn's store"
+# How a phase ends when the simulator never listened, before any product code ran.
+NO_TRANSPORT = 'simulator transport did not start'
 # Every reply must be delivered with this much spare; the goal is twice as much.
 SPARE_FLOOR = 1024
 SPARE_GOAL = 2048
@@ -1493,11 +1500,11 @@ def expand(cases):
 
 
 def run_stored_case(runner, root, config, case, theme, twin):
-    """Run a case, and once more from scratch if the simulator lost its store between turns."""
+    """Run a case, and once more from scratch if the simulator didn't start or lost its store between turns."""
     try:
         return run_case(runner, root, config, case, theme, twin)
     except ValueError as error:
-        if STORE_LOST not in str(error):
+        if STORE_LOST not in str(error) and not str(error).endswith(NO_TRANSPORT):
             raise
         scan_evidence(str(error).encode())
         print(f'{case}-{theme}: {error}; running the case again', flush=True)

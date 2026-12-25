@@ -1,4 +1,6 @@
+import Toybox.Lang;
 import Toybox.System;
+import Toybox.UserProfile;
 import Toybox.WatchUi;
 
 class SleepCueMenu extends WatchUi.Menu2InputDelegate {
@@ -11,9 +13,17 @@ class SleepCueMenu extends WatchUi.Menu2InputDelegate {
         _hour = hour;
     }
 
-    static function hasSchedule() {
+    // Some watches never give apps the dated schedule.
+    static function offersSchedule() {
+        if (Source.scheduleFeed != null) { return true; }
+        try { return UserProfile.getProfile() has :upcomingSleepTime; } catch (e instanceof Lang.Exception) { return true; }
+    }
+
+    // Why no reminder can come, or null.
+    static function missing() {
+        if (!offersSchedule()) { return "Not on this watch"; }
         var schedule = Source.schedule();
-        return schedule != null && schedule[0] != null && schedule[1] != null;
+        return schedule != null && schedule[0] != null && schedule[1] != null ? null : "No sleep schedule";
     }
 
     static function open(stage, hour) {
@@ -24,10 +34,10 @@ class SleepCueMenu extends WatchUi.Menu2InputDelegate {
         var menu = new WatchUi.Menu2({:title => title});
         var focus = 0;
         if (stage == 0) {
-            var scheduled = hasSchedule();
+            var why = missing();
             for (var i = 0; i < 4; i++) {
                 var lead = i * 30;
-                var note = lead != 0 && !scheduled ? "Needs Garmin sleep schedule" : lead == prefs[0] ? "Selected" : null;
+                var note = lead != 0 && why != null ? why : lead == prefs[0] ? "Selected" : null;
                 menu.addItem(new WatchUi.MenuItem(lead == 0 ? "Off" : lead + " min before bed", note, lead, null));
                 if (lead == prefs[0]) { focus = i; }
             }

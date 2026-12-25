@@ -62,7 +62,7 @@ class Selection(unittest.TestCase):
                  'closed-faults', 'closed-faults-off', 'closed-faults-30', 'closed-faults-60', 'closed-faults-90')
         self.assertEqual(set(app.LAYOUT), {f'{base}_{extra}' for base in bases for extra in app.LAYOUT_EXTRA})
         for case in app.LAYOUT:
-            self.assertIn(case, app.MEMORY_CASES)
+            self.assertIn(case, app.MEMORY_LEAD_CASES)
             self.assertEqual(app.expand((case,)), [case])
             faults = app.scenario(case) == 'closed-faults'
             self.assertEqual(app.fed(case), faults)
@@ -70,10 +70,20 @@ class Selection(unittest.TestCase):
             self.assertEqual(turns[-1].label, 'resume' if faults else 'late-night-sync')
             self.assertEqual(turns, app.CLOSED[case][:len(turns)])
 
-    def test_a_case_whose_store_the_simulator_lost_runs_once_more(self):
+    def test_the_standing_gate_sweeps_no_saved_choice_and_off(self):
+        swept = {app.LAYOUT[case][0] for case in app.MEMORY_CASES if case in app.LAYOUT}
+        self.assertEqual(swept, {'closed-reminder', 'closed-sleep-trial', 'closed-faults', 'closed-faults-off'})
+        self.assertEqual(sum(case in app.LAYOUT for case in app.MEMORY_CASES), len(swept) * len(app.LAYOUT_EXTRA))
+        self.assertEqual(set(app.MEMORY_LEAD_CASES), set(app.MEMORY_CASES) | set(app.LAYOUT))
+        self.assertEqual(len(app.MEMORY_LEAD_CASES), len(set(app.MEMORY_LEAD_CASES)))
+
+    def test_a_case_the_simulator_failed_to_hold_or_start_runs_once_more(self):
         lost = ValueError(f'backed-off: {app.STORE_LOST}')
+        unstarted = ValueError(f'resume: Personal simulator check: {app.NO_TRANSPORT}')
+        missing = ValueError('resume: foreground: simulator reported an error: Symbol Not Found Error')
         with tempfile.TemporaryDirectory() as home, mock.patch.object(app, 'scan_evidence'):
-            for failures, calls in (([lost, {'passed': True}], 2), ([lost, lost], 2), ([ValueError('-403')], 1)):
+            for failures, calls in (([lost, {'passed': True}], 2), ([lost, lost], 2), ([unstarted, {'passed': True}], 2),
+                                    ([unstarted, unstarted], 2), ([missing], 1), ([ValueError('-403')], 1)):
                 with mock.patch.object(app, 'run_case', side_effect=failures) as run:
                     if isinstance(failures[-1], ValueError):
                         with self.assertRaises(ValueError):
