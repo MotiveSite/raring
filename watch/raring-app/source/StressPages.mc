@@ -65,7 +65,7 @@ module Stress {
             }
         }
         if (plot != null && plot.samples > 0) {
-            chart(dc, plot, 128, 177);
+            chart(dc, plot, 127, 169);
         } else {
             Draw.centre(dc, 156, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
         }
