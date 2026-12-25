@@ -274,7 +274,8 @@ module PersonalAppCases {
             }
             if (reminder || scenario.equals("closed-sleep-trial")) {
                 Store.put("sleepCue", [90, -1]);
-                if (reminder) { Store.put(Remind.SETTINGS, [60, -1]); }
+                var lead = PersonalFixture.storedLead();
+                if (reminder) { Store.put(Remind.SETTINGS, [lead == 0 ? 60 : lead, -1]); }
                 Store.put("br", 1);
                 Store.put("bm", day - 1);
                 // No measured sleep yet; the last foreground plan is from yesterday.

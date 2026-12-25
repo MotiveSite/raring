@@ -31,10 +31,21 @@ CONSUMER_ID = '2bec8b08c7ff4b9fa8e977b9ab09b461'
 PUBLICATION_FILE = 'app-publication.json'
 THEMES = ('dark', 'light')
 STORED_LEADS = {f'closed-faults-{lead}': lead for lead in (30, 60, 90)}
+# The late sync with the reminder at the leads closed-reminder (60) and closed-sleep-trial (Off) leave out.
+REMINDER_LEADS = {f'closed-reminder-{lead}': lead for lead in (30, 90)}
+# Whether the SDK delivers a reply depends on where the heap's free blocks fall, which a prober's reading
+# doesn't show: these turns run again with the service holding more, and every size has to deliver.
+LAYOUT_EXTRA = tuple(range(0, 1025, 128))
+LAYOUT = {f'{case}_{extra}': (case, label, extra)
+          for label, cases in (('late-night-sync', ('closed-sleep-trial', 'closed-reminder', *REMINDER_LEADS)),
+                               ('resume', ('closed-faults', *STORED_LEADS)))
+          for case in cases for extra in LAYOUT_EXTRA}
 # closed-reminder's late sync catches a sleep reply the measured spare does not: it depends on heap layout.
 MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', 'closed-reminder',
-                *STORED_LEADS)
+                *STORED_LEADS, *LAYOUT)
 SERVICE_HEAP = 57_344
+# Under load the simulator sometimes restarts without what the previous turn stored, and that turn runs again.
+STORE_LOST = "the simulator lost the previous turn's store"
 # Every reply must be delivered with this much spare; the goal is twice as much.
 SPARE_FLOOR = 1024
 SPARE_GOAL = 2048
@@ -85,7 +96,7 @@ CLOSED = {
 }
 # The service bins a night's heart rate itself in these: its collector reads minutely samples.
 BINNING = ('closed-faults', 'closed-empty-ring')
-SLEEP_CASES = ('closed-sleep-trial', 'closed-reminder')
+SLEEP_CASES = ('closed-sleep-trial', 'closed-reminder', *REMINDER_LEADS)
 # A case with a measured turn runs again as `<case>-spare`: an image that also holds the prober, which
 # measures that turn's replies and leaves every other turn as it is.
 CLOSED.update({f'{case}-spare': turns for case, turns in CLOSED.items() if any(turn.measure for turn in turns)})
@@ -96,6 +107,10 @@ CLOSED.update({f'{case}-nofeed': CLOSED[case] for case in BINNING})
 CLOSED.update({f'{case}-feed-spare': CLOSED[case] for case in BINNING})
 for case in STORED_LEADS:
     CLOSED[case] = CLOSED[f'{case}-feed-spare'] = CLOSED['closed-faults']
+# The same turns as the case it repeats, so that the image differs by the extra bytes alone.
+CLOSED.update({name: CLOSED['closed-faults' if case in STORED_LEADS else
+                            'closed-reminder' if case in REMINDER_LEADS else case]
+               for name, (case, _, _) in LAYOUT.items()})
 
 
 # Cases that show how the temporal event gets registered when the app is not opened as before.
@@ -105,17 +120,23 @@ INSTALL = {'install-registers': ('install',), 'install-update': ('first', 'chang
 
 
 def base_case(case):
-    return case.removesuffix('-feed-spare').removesuffix('-spare').removesuffix('-nofeed')
+    return case.partition('_')[0].removesuffix('-feed-spare').removesuffix('-spare').removesuffix('-nofeed')
 
 
 def scenario(case):
     base = base_case(case)
-    return 'closed-faults' if base in STORED_LEADS else base
+    return 'closed-faults' if base in STORED_LEADS else 'closed-reminder' if base in REMINDER_LEADS else base
 
 
 def fed(case):
     """Whether the service of a closed case is fed heart rate by test code."""
-    return scenario(case) in BINNING and case in (base_case(case), f'{base_case(case)}-feed-spare')
+    return scenario(case) in BINNING and case.partition('_')[0] in (base_case(case), f'{base_case(case)}-feed-spare')
+
+
+def run_turns(case):
+    """The turns of a closed case that run: a layout case stops at the turn it repeats."""
+    turns = CLOSED[case]
+    return turns[:[turn.label for turn in turns].index(LAYOUT[case][1]) + 1] if case in LAYOUT else turns
 
 
 def phases(case):
@@ -270,6 +291,10 @@ def overlay(name, source, case=None):
         patch('{ Background.registerForActivityCompletedEvent(); }\n',
               '{ System.println("APP glance registers activity"); Background.registerForActivityCompletedEvent(); }\n        ' + registered % 'glance' + '\n')
     elif name == 'RaringApp.mc':
+        if case in LAYOUT and LAYOUT[case][2]:
+            patch('    function initialize() { ServiceDelegate.initialize(); }\n',
+                  '    function initialize() { ServiceDelegate.initialize(); }\n'
+                  f'    private var _extra = new [{LAYOUT[case][2]}]b;\n')
         adapter = 'PersonalServiceTransport' if case in CLOSED else 'PersonalPassiveTransport'
         patch('function getServiceDelegate() { return [new RaringService()]; }',
               f'function getServiceDelegate() {{ Connect.transport = new {adapter}(); return [new RaringService()]; }}')
@@ -330,7 +355,7 @@ def overlay(name, source, case=None):
                   f'        PersonalAppCases.prepare();\n        var turn = Store.get("fixtureTurn");\n'
                   f'        Background.registerForTemporalEvent(new Time.Moment('
                   f'Time.now().value() + (turn == null || turn < {len(CLOSED[case])} ? 10 : 300)));')
-            if case in SLEEP_CASES:
+            if base_case(case) in SLEEP_CASES:
                 patch('        return Nav.first();', '        return [new PersonalSleepSetup(), new WatchUi.BehaviorDelegate()];')
                 patch('import Toybox.Time;', 'import Toybox.Time;\nimport Toybox.WatchUi;')
     elif name == 'Glance.mc' and case == 'closed-stop-and-settings':
@@ -444,7 +469,7 @@ class PersonalNightIter {{
     function heap(stage) {''')
         source = replace(source, '        Source.stepsFeed = turn[1];', '''        Source.stepsFeed = turn[1];
         Source.feed = new Lang.Method(PersonalServiceProbe, :minutely);''')
-    if case in SLEEP_CASES:
+    if base_case(case) in SLEEP_CASES:
         source = replace(source, '        Connect.clock = now;', '''        Connect.clock = now;
         Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];''')
     return source
@@ -498,7 +523,7 @@ class PersonalPassiveTransport {
                                                  + '    var requested = null;\n    var replied = null;\n'
                                                  + f'    function baseUrl() {{ return "http://127.0.0.1:{PORT}"; }}\n'
                                                  + f'    function scenario() {{ return {json.dumps(scenario(case))}; }}\n'
-                                                 + f'    function storedLead() {{ return {STORED_LEADS.get(base_case(case), 0)}; }}\n'
+                                                 + f'    function storedLead() {{ return {(STORED_LEADS | REMINDER_LEADS).get(base_case(case), 0)}; }}\n'
                                                  + ring_functions(case)
                                                  + f'    function previousCollection() {{ return {1797379200 + previous_collection(case) if case in CLOSED else 0}; }}\n'
                                                  + f'    function sunset() {{ return {64800 if theme == "light" else 25200}; }}\n'
@@ -971,6 +996,8 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             collected = re.search(r'SERVICE collected (\d+)', observed)
             finish = re.search(terminal, observed)
             entries = re.findall(r'(?m)^SERVICE entry (\d+) \d+$', observed)
+            runner.require(entry or all(int(ran) >= index for ran in entries),
+                           f'{turn.label}: {STORE_LOST}: turns {entries} ran instead of {index}')
             runner.require(entry, f'{turn.label}: no registered temporal event for turn {index} (wait {result.returncode}, '
                            f'observed turns {entries})')
             runner.require(collected, f'{turn.label}: no temporal collection (wait {result.returncode}, '
@@ -985,7 +1012,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                            f'{turn.label}: missing SDK callbacks')
             codes = [int(code) for _, code, _ in replies]
             sent = len(re.findall(r'^REMIND sent$', observed, re.M))
-            if case in SLEEP_CASES:
+            if base_case(case) in SLEEP_CASES:
                 runner.require(sent == (1 if turn.label == 'registered-cue' else 0),
                                f'{turn.label}: expected a single cue only in the registered slot')
             want = {'get-401': '401', 'token-403': '403', 'token-401': '401', 'structured': '200',
@@ -1017,7 +1044,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             summary = {'requests': len(rows), 'body_bytes': sizes, 'result': finish[1],
                        'nights': int(finish[2]), 'elapsed_ms': elapsed, 'sampled_heap_bytes': samples,
                        'sdk_reply_codes': codes}
-            if case in SLEEP_CASES:
+            if base_case(case) in SLEEP_CASES:
                 summary['bedtime_reminders_sent'] = sent
             # What the service logged after each reply: free heap once its callback had the reply.
             summary['free_after_reply_bytes'] = free_observations(runner, turn.label, observed, codes, turn.measure)
@@ -1387,12 +1414,13 @@ def run_case(runner, root, config, case, theme, twin=None):
         changed.mkdir(mode=0o700)
         build(changed, runner, case, theme, 'personal-app-changed')
     image_bytes = getattr(build, 'image_bytes', None)
-    parity = image_parity(production_image(root, runner), (build.image, build.functions)) if case in CLOSED else None
+    parity = (image_parity(production_image(root, runner), (build.image, build.functions))
+              if case in CLOSED and case not in LAYOUT else None)
     if case == 'isolation':
         isolation_packages(root, prg)
         consumer_refusals(runner, root)
     result_by_phase = {}
-    for phase, _ in ([(turn.label, ()) for turn in CLOSED[case]] if case in CLOSED and case != 'closed-stop-and-settings' else phases(case)):
+    for phase, _ in ([(turn.label, ()) for turn in run_turns(case)] if case in CLOSED and case != 'closed-stop-and-settings' else phases(case)):
         cmd = ['unshare', '-rn', 'bash', '-c',
                'ip link set lo up && exec unshare --map-user="$1" --map-group="$2" "${@:3}"', '_',
                str(os.getuid()), str(os.getgid()), sys.executable, str(Path(runner.__file__).resolve()),
@@ -1406,7 +1434,7 @@ def run_case(runner, root, config, case, theme, twin=None):
         settle_spare(runner, label, case, result_by_phase, twin)
     elif scenario(case) in BINNING:
         # What the compiler says this unprobed image's service holds, kept beside the measured charge.
-        for turn in CLOSED[case]:
+        for turn in run_turns(case):
             result_by_phase[turn.label]['service_image_bytes'] = image_bytes
     if parity:
         for turn in CLOSED[case]:
@@ -1463,7 +1491,21 @@ def expand(cases):
     return names
 
 
-def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not case.endswith(('-spare', '-nofeed'))), 'app-publication',
+def run_stored_case(runner, root, config, case, theme, twin):
+    """Run a case, and once more from scratch if the simulator lost its store between turns."""
+    try:
+        return run_case(runner, root, config, case, theme, twin)
+    except ValueError as error:
+        if STORE_LOST not in str(error):
+            raise
+        scan_evidence(str(error).encode())
+        print(f'{case}-{theme}: {error}; running the case again', flush=True)
+        shutil.rmtree(root / f'{case}-{theme}', ignore_errors=True)
+        return run_case(runner, root, config, case, theme, twin)
+
+
+def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not case.endswith(('-spare', '-nofeed')) and case not in LAYOUT),
+                               'app-publication',
                                'first-save-open', 'first-save-closed',
                                'history-and-renewal', 'sync-stop-renewal', 'missed-night', 'history-across-midnight', 'fill-on-open',
                                'foreground-weekly', 'gate-and-results',
@@ -1485,7 +1527,7 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
                         raise ValueError(f'{label}: its baseline {baseline} has no result, so nothing would be measured')
                     if results[baseline] in bad:
                         continue
-                results[label] = run_case(runner, root, config, case, theme, results.get(baseline))
+                results[label] = run_stored_case(runner, root, config, case, theme, results.get(baseline))
             except (ValueError, subprocess.TimeoutExpired) as error:
                 message = str(error) if isinstance(error, ValueError) else 'private case timed out'
                 scan_evidence(message.encode())

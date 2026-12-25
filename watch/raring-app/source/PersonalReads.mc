@@ -513,7 +513,12 @@ class PersonalReadJob {
             :responseType => plain ? Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN : Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON};
         _pending = new PersonalReply(self, kind);
         _last = Connect.stamp();
+        // The SDK builds a text reply in two blocks of its size and cannot move what the request allocated to
+        // make room. Taking the rest of the heap meanwhile keeps those allocations out of the middle of it.
+        var spare = System.getSystemStats().freeMemory - authorization.length() - 1024;
+        var hold = kind == :sleep && _text && spare > 0 ? new [spare]b : null;
         Connect.request(PersonalReads.HOST + path, null, opts, _pending);
+        hold = null;
     }
 
     function sleep(a, b) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(a) + "&endDate=" + Clock.iso(b)); }

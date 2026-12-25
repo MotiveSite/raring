@@ -54,6 +54,33 @@ class Selection(unittest.TestCase):
             self.assertTrue(app.fed(case) and app.fed(twin))
             self.assertEqual(app.CLOSED[case], app.CLOSED['closed-faults'])
 
+    def test_the_layout_sweep_repeats_every_lead_at_every_size(self):
+        self.assertLessEqual({0, 1024}, set(app.LAYOUT_EXTRA))
+        self.assertLess(max(b - a for a, b in zip(app.LAYOUT_EXTRA, app.LAYOUT_EXTRA[1:])), 512)
+        bases = ('closed-sleep-trial', 'closed-reminder', 'closed-reminder-30', 'closed-reminder-90', 'closed-faults', *app.STORED_LEADS)
+        self.assertEqual(set(app.LAYOUT), {f'{base}_{extra}' for base in bases for extra in app.LAYOUT_EXTRA})
+        for case in app.LAYOUT:
+            self.assertIn(case, app.MEMORY_CASES)
+            self.assertEqual(app.expand((case,)), [case])
+            faults = app.scenario(case) == 'closed-faults'
+            self.assertEqual(app.fed(case), faults)
+            turns = app.run_turns(case)
+            self.assertEqual(turns[-1].label, 'resume' if faults else 'late-night-sync')
+            self.assertEqual(turns, app.CLOSED[case][:len(turns)])
+
+    def test_a_case_whose_store_the_simulator_lost_runs_once_more(self):
+        lost = ValueError(f'backed-off: {app.STORE_LOST}')
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(app, 'scan_evidence'):
+            for failures, calls in (([lost, {'passed': True}], 2), ([lost, lost], 2), ([ValueError('-403')], 1)):
+                with mock.patch.object(app, 'run_case', side_effect=failures) as run:
+                    if isinstance(failures[-1], ValueError):
+                        with self.assertRaises(ValueError):
+                            app.run_stored_case(Runner, Path(home), None, 'closed-faults', 'light', None)
+                    else:
+                        self.assertEqual(app.run_stored_case(Runner, Path(home), None, 'closed-faults', 'light', None),
+                                         {'passed': True})
+                    self.assertEqual(run.call_count, calls)
+
     def test_structured_sleep_reply_has_the_bedtime_fields(self):
         for index in (app.FIXTURE.WATCH_DAYS - 2, app.FIXTURE.WATCH_DAYS - 1):
             payload = app.FIXTURE.watch_payload('sleep', index, index, structured=True)
