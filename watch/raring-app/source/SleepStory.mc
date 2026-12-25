@@ -186,7 +186,7 @@ module SleepStory {
             Draw.centre(dc, 126, why == null ? "Waiting for enough nights" : why, 16, Draw.grey);
         } else {
             Draw.centre(dc, 60, "Tonight · bed by", 16, Draw.grey);
-            Draw.centre(dc, 108, p[:bed], 42, Draw.ink);
+            Draw.centre(dc, 108, time(p[:bed]), 42, Draw.ink);
             if (p[:wake] != null) {
                 dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(50, 123, 6);
@@ -202,7 +202,7 @@ module SleepStory {
                 dc.setPenWidth(1);
                 dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(53, 120, 5);
-                Draw.centre(dc, 146, (p[:scheduled] ? "Wake " : "Usual wake ") + p[:wake] + (p[:scheduled] ? " · scheduled" : ""), 16, Draw.grey);
+                Draw.centre(dc, 146, (p[:scheduled] ? "Wake " : "Usual wake ") + time(p[:wake]) + (p[:scheduled] ? " · scheduled" : ""), 16, Draw.grey);
             }
         }
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);

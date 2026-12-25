@@ -528,17 +528,9 @@ module Plan {
         var d = c[:d];
         var debt = SleepStory.debt(d);
         if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = SleepStory.debt(d); }
-        var source = null;
-        if (live) {
-            source = "room".equals(s["bc"]) ? "Room for more sleep" : s["bs"] != null ? "In your Garmin window" :
-                "usual".equals(s["bf"]) ? "From your usual wake" : "From your scheduled wake";
-        }
         var schedule = !live && debt != null ? Source.schedule() : null;
-        return {:bed => live ? SleepStory.time(s["bt"]) : null,
-            :start => live && s["bs"] != null ? SleepStory.time(s["bs"]) : null,
-            :wake => live && s["bw"] != null ? SleepStory.time(s["bw"]) : null,
-            :scheduled => live && "schedule".equals(s["bf"]), :source => source, :need => live ? s["bn"] : null,
-            :garmin => live && s["ng"] == true,
+        return {:bed => live ? s["bt"] : null, :start => live ? s["bs"] : null,
+            :wake => live ? s["bw"] : null, :scheduled => live && "schedule".equals(s["bf"]),
             :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
             :noSchedule => !live && debt != null && (schedule == null || schedule[1] == null),
             :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};

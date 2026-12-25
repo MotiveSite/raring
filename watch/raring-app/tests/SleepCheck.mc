@@ -162,7 +162,9 @@ class SleepCheckView extends PageView {
         if (id == :dashboard) { System.println("SLEEP dashboard"); }
         if (id == :sleep) {
             var page = Plan.sleep(Nav.context());
-            System.println("SLEEP page " + page[:bed] + " | Wake " + page[:wake] + " | debt=" + page[:debt]);
+            var bed = page[:bed] == null ? null : SleepStory.time(page[:bed]);
+            var wake = page[:wake] == null ? null : SleepStory.time(page[:wake]);
+            System.println("SLEEP page " + bed + " | Wake " + wake + " | debt=" + page[:debt]);
         }
     }
 

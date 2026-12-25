@@ -698,9 +698,9 @@ function sleepPageShowsTheBedtimeAndOnlyTheReadingsItHas(logger as Test.Logger) 
     Store.putDay(d, sleepNight(d, 440, 495, 75));
     Store.putDay(d - 1, sleepNight(d - 1, 440, 495, 95));
     var p = Pages.plan(:sleep, Nav.context());
-    Test.assertEqual(SleepStory.time(snap["bt"]), p[:bed]);
-    Test.assertEqual(SleepStory.time(snap["bs"]), p[:start]);
-    Test.assertEqual(SleepStory.time(snap["bw"]), p[:wake]);
+    Test.assertEqual(snap["bt"], p[:bed]);
+    Test.assertEqual(snap["bs"], p[:start]);
+    Test.assertEqual(snap["bw"], p[:wake]);
     Test.assert(p[:scheduled] && p[:debt] == 75 && p[:change].equals("20 min lower"));
     Store.putDay(d - 1, {});
     Test.assert(Pages.plan(:sleep, Nav.context())[:change] == null);
