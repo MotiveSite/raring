@@ -728,6 +728,12 @@ class PageView extends WatchUi.View {
         }
         var c = Nav.pageContext();
         if (reviewDue(c) || pushed) { return; }
+        if (Nav.takeStressLaunch()) {
+            leaveWind();
+            id = :stress;
+            WatchUi.requestUpdate();
+        }
+        if (id == :stress) { _asked = true; }
         var data = Nav.takeReminder(c);
         if (data != null) { openReminder(data); }
         if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }

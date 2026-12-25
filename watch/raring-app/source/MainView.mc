@@ -15,10 +15,18 @@ module Nav {
     var _pendingReminder = null;
     var _openedReminder = null;
 
+    function takeStressLaunch() {
+        var state = RaringApp.launchState;
+        if (state == null || state[:launchedFromComplication] != 3) { return false; }
+        RaringApp.launchState = null;
+        return true;
+    }
+
     function readReminder() {
-        var data = RaringApp.notificationData;
+        var state = RaringApp.launchState;
+        RaringApp.launchState = null;
+        var data = state == null ? null : state[:launchedFromNotification];
         if (data != null) {
-            RaringApp.notificationData = null;
             var valid = data instanceof Array && data.size() == 4 && Remind.MARKER.equals(data[0]) &&
                 data[1] instanceof Number && data[1] != _openedReminder &&
                 data[2] instanceof Number && data[3] instanceof Number && data[3] > data[2];
@@ -79,6 +87,7 @@ module Nav {
 
     // Called after the setup/review gate, using the current snapshot and time.
     function entry(c) {
+        if (takeStressLaunch()) { return page(:stress); }
         var data = takeReminder(c);
         if (data == null) { return page(:dashboard); }
         var p = new PageView(:sleep);

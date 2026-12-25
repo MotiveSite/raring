@@ -15,7 +15,7 @@ import Toybox.WatchUi;
 // views never do (WatchUi is not available there).
 (:background :glance)
 class RaringApp extends Application.AppBase {
-    static var notificationData = null;
+    static var launchState = null;
 
     function initialize() { AppBase.initialize(); }
 
@@ -27,8 +27,8 @@ class RaringApp extends Application.AppBase {
     function getGlanceView() { return [new RaringGlance()]; }
 
     function onStart(state as Dictionary or Null) as Void {
-        // onStart also runs in the service and glance, which have no views.
-        notificationData = state == null ? null : state[:launchedFromNotification];
+        // Decode launch destinations in the foreground; the service also calls onStart.
+        launchState = state;
     }
 
     // Settings and key-flow shutdown are only installed in the foreground.

@@ -12,4 +12,6 @@
     <string id="RecShort">REC</string>
     <string id="ExeShort">EXE</string>
     <string id="SleepShort">SLP</string>
+    <string id="Stress">Raring Stress</string>
+    <string id="StressShort">STRESS</string>
 </strings>

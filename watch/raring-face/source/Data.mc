@@ -270,6 +270,19 @@ module Data {
 
     function raringId() { return _ids[0] != null ? _ids[0] : _ids[1]; }
 
+    // Stress is a launch target only; it has no published reading to subscribe to.
+    function stressId() {
+        try {
+            var it = Complications.getComplications();
+            for (var c = it.next(); c != null; c = it.next()) {
+                if ("Raring Stress".equals(c.longLabel)) { return c.complicationId; }
+            }
+        } catch (e instanceof Lang.Exception) {
+            readErrors["Stress discovery"] = e.getErrorMessage();
+        }
+        return null;
+    }
+
     function publication(i) {
         if (_ids[i] == null) { return null; }
         try {

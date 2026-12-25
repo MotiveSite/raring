@@ -17,7 +17,14 @@ module Holds {
             if (zone >= slots.size() || slots[zone].equals("none")) { return ["none", null, "gap"]; }
             return nativeTarget(slots[zone], Style.r.slotName(zone));
         }
-        if (zone == Z_STRESS) { return nativeTarget(FaceFields.selected(false), "middle row"); }
+        if (zone == Z_STRESS) {
+            var key = FaceFields.selected(false);
+            if (key.equals("stress")) {
+                var id = Data.stressId();
+                if (id != null) { return [key, id, "middle row"]; }
+            }
+            return nativeTarget(key, "middle row");
+        }
         if (zone == Z_TOP) {
             var key = FaceFields.selected(true);
             return key.equals("exertion") ? raringTarget(1, "top number") : nativeTarget(key, "top number");

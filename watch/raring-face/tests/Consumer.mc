@@ -509,6 +509,32 @@ class ReturnPublishers {
 }
 
 (:test)
+function stressHoldUsesTheCurrentRaringLabelWithoutReadingOrSubscribing(logger as Test.Logger) as Boolean {
+    var old = Config.cfg;
+    var fixture = new ReturnPublishers(true);
+    var stressId = new Complications.Id(Complications.COMPLICATION_TYPE_HEART_RATE);
+    try {
+        Config.cfg = Config.normalize({"middle" => "stress"});
+        var settings = Config.cfg;
+        FacePublishers.entries.add(new FixturePublisher("Raring Stress", stressId));
+        Test.assert(Holds.target(Z_STRESS)[1].equals(stressId));
+        Test.assert(Holds.target(Z_REC)[1].equals(fixture.recId));
+        Test.assert(Holds.target(Z_EXE)[1].equals(fixture.exeId));
+        Test.assert(FacePublishers.attempts.size() == 2 && FacePublishers.reads.size() == 0);
+        Test.assert(Config.cfg == settings && FaceFields.selected(false).equals("stress"));
+
+        FacePublishers.entries = [];
+        Test.assertEqual(Complications.COMPLICATION_TYPE_STRESS, Holds.target(Z_STRESS)[1].getType());
+        Config.cfg = Config.normalize({"middle" => "bb"});
+        Test.assertEqual(Complications.COMPLICATION_TYPE_BODY_BATTERY, Holds.target(Z_STRESS)[1].getType());
+    } finally {
+        Config.cfg = old;
+        fixture.finish();
+    }
+    return true;
+}
+
+(:test)
 function lookupFailuresKeepCallbacksUntilDiscoveryConfirmsRemoval(logger as Test.Logger) as Boolean {
     var old = DEMO;
     var now = 1800000000;

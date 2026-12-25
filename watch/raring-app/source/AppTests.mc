@@ -70,7 +70,7 @@ function fresh() {
     Nav.clock = null;
     Nav._pendingReminder = null;
     Nav._openedReminder = null;
-    RaringApp.notificationData = null;
+    RaringApp.launchState = null;
     Remind.notifier = null;
     Remind.probe = null;
     Store.fake = {};
@@ -3707,6 +3707,43 @@ function menuHasSyncSickAndGarminInThatOrder(logger as Test.Logger) as Boolean {
     Store.put(PersonalReads.STOPPED, 1);
     m = Menu.build(T0);
     Test.assert(m.getItem(0).getSubLabel().equals("Sync stopped") && m.getItem(account).getSubLabel().equals("Sync stopped"));
+    return true;
+}
+
+(:test)
+function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var app = new RaringApp();
+        var launch = {:launchedFromComplication => 3};
+        var d = Calendar.civil(2027, 1, 18);
+        gateAt(local(d, 19, 0));
+        app.onStart(launch);
+        Test.assert(app.getInitialView()[0] instanceof ReviewView);
+        Goals.confirm(d, Goals.settings());
+        Store.putDay(d - 1, {"rc" => 70});
+        Store.putDay(d, {"hv" => 45, "c" => 30000, "t" => 20.0});
+        Test.assertEqual(:evening, Nav.dueUpdate(Nav.context()));
+
+        app.onStart(launch);
+        var page = app.getInitialView()[0] as PageView;
+        page.onShow();
+        Test.assertEqual(:stress, page.id);
+        Test.assert(Nav.boot != null && Store.get(KeyStorage.ACCEPTED) == null);
+        Test.assert(Store.day(d)["eu"] == null);
+        Test.assert(page.back() && page.id == :dashboard);
+
+        app.onStart({:resume => true, :launchedFromComplication => 3});
+        page.onShow();
+        Test.assertEqual(:stress, page.id);
+        Test.assert(page.back() && page.id == :dashboard && !page.back());
+
+        for (var i = 0; i < 3; i++) {
+            app.onStart({:launchedFromComplication => i});
+            Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
+        }
+        Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
+    } finally { fresh(); }
     return true;
 }
 
