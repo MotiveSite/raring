@@ -1,6 +1,6 @@
 # Connect IQ packages
 
-Use the [build instructions](../README.md#build-and-install-a-test-package) for signed, device-specific `.prg` test builds. They do not reserve a Store version or produce a Store handoff. In Raring, press **Start → About** to see the Store version, or **Not a Store release** on a normal test build. In Raring Face's settings menu, the **Version** row shows its own Store version or the same test-build message. The app and face have separate listings and version sequences.
+Use the [build instructions](../README.md#build-and-install-a-test-package) for signed, device-specific `.prg` test builds. For an update, use the same developer key and app ID. Record the source commit and package SHA-256 privately. A test build is not a Store package and does not reserve a version. In Raring, press **Start → About** to see the Store version, or **Not a Store release** on a normal test build. In Raring Face's settings menu, the **Version** row shows its own Store version or the same test-build message. The app and face have separate listings and version sequences.
 
 ## Prepare an agreed Store update
 
@@ -20,13 +20,13 @@ Both versions must be exact `major.minor.patch` numbers with no leading zeroes o
 
 ## Hand off and record
 
-Use the **prepared** handoff's `HANDOFF.txt` and `WHATS-NEW.txt`: give the uploader the one named file, the listing link, the exact **App Version** to type in Garmin, and the paste-ready notes. Keep `record.json` internal. Check the archive against the recorded digest before uploading. When updating both listings, inspect each embedded `manifest.xml` (`7z x -so FILE.iq manifest.xml`) for matching Garmin product parts and minimum firmware. A packaged target is not proof that Garmin offers it to a given account or watch.
+Use the **prepared** handoff's `HANDOFF.txt` and `WHATS-NEW.txt`: give the uploader the one named file, the listing link, the exact **App Version** to type in Garmin, and the paste-ready notes. Keep `record.json` internal. Check the archive against the recorded digest before uploading. Verify the embedded application ID, Store version, device targets and firmware requirements. When updating both listings, inspect each embedded `manifest.xml` (`7z x -so FILE.iq manifest.xml`) for matching Garmin product parts and minimum firmware. A packaged target is not proof that Garmin offers it to a given account or watch.
 
-The uploader uploads manually (see [Garmin's publishing guide](https://developer.garmin.com/connect-iq/articles/core-topics/Publishing_to_the_Store.html)). The project owner handles private beta uploads and installs through the Store. The command above exports the selected checked-in application ID; do not use a public ID for a separate beta listing. Do not record an upload or an install based on a prepared file. Run the following separately with the same directory, listing and version, and only after the uploader confirms the corresponding event:
+The uploader uploads manually (see [Garmin's publishing guide](https://developer.garmin.com/connect-iq/articles/core-topics/Publishing_to_the_Store.html)). The project owner handles any beta uploads and installs through the Store, not by sideload. The command above exports the selected checked-in application ID; do not use a public ID for a separate beta listing. Do not record an upload or an install based on a prepared file. Run the following separately with the same directory, listing and version, and only after the uploader confirms the corresponding event:
 
 ```sh
 python3 scripts/watch-store.py "$private_dir" confirm-upload "$listing" "$agreed_version"
 python3 scripts/watch-store.py "$private_dir" confirm-install "$listing" "$agreed_version"
 ```
 
-For an unused reservation or handoff, use `skip` instead of `confirm-upload`. The markers preserve what actually happened. Store installation is different from a sideload; test the actual install or update and phone settings separately.
+For an unused reservation or handoff, use `skip` instead of `confirm-upload`. The markers preserve what actually happened. Track **prepared**, **uploaded** and **installed** separately and only on evidence of each event. Verify phone settings and the actual Store install or update on a paired watch. There is no automated Store publication; code on main, a signed export, a preview and a Store release are different states.

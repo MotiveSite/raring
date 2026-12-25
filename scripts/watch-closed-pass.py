@@ -28,6 +28,9 @@ NAME = 'RARING-APP'
 CLOCK = '@2026-12-08 15:50:00 x30'
 # Longer than a simulated hour (120 s): a slow start can leave the next hourly RUN line a whole hour away.
 NEXT_HOUR_TIMEOUT = 150
+# Starts that ran the app but could not be judged, and starts whose connection was refused so it never ran.
+STARTS = 3
+REFUSED_STARTS = 10
 
 
 def wait_for(log, pattern, pid, seconds):
@@ -38,6 +41,10 @@ def wait_for(log, pattern, pid, seconds):
 
 class NotJudged(Exception):
     """No pass ran with the app closed, and nothing crashed: the run says nothing about the package."""
+
+
+class Refused(Exception):
+    """The simulator refused the connection, so the app never ran."""
 
 
 def one_run(key_check, run_dir, prg, device, evidence):
@@ -67,9 +74,12 @@ def one_run(key_check, run_dir, prg, device, evidence):
             with key_check.process(['monkeydo', str(prg), device], env=env, cwd=run_dir, stdout=console) as app:
                 # The reminder's result is the last line of a pass, so the one that runs while open is over.
                 if not wait_for(log, '^REMIND ', app.pid, 60):
-                    if crash() is None:
-                        raise NotJudged('no pass while the app was open')
-                    return f'crashed while open: {crash()}'
+                    if crash() is not None:
+                        return f'crashed while open: {crash()}'
+                    if not log.stat().st_size and b'Unable to connect to simulator.' in \
+                            evidence.with_suffix('.app.log').read_bytes():
+                        raise Refused()
+                    raise NotJudged('no pass while the app was open')
                 opened = re.findall(r'^RUN at=(\d+)', log.read_text(errors='replace'), re.M)
                 if len(opened) != 1:
                     if crash() is not None:
@@ -112,13 +122,23 @@ def inside(device, runs):
     prg.write_bytes(sys.stdin.buffer.read())
     results = []
     for run in range(runs):
-        result = 'not judged in three starts'
-        for attempt in range(3):
+        starts = refused = 0
+        while True:
             try:
-                result = one_run(key_check, run_dir, prg, device, out / f'{run:02d}-{attempt}')
+                result = one_run(key_check, run_dir, prg, device, out / f'{run:02d}-{starts + refused}')
                 break
+            except Refused:
+                refused += 1
+                print(f'run {run}: connection refused, the app never ran ({refused} of {REFUSED_STARTS})', flush=True)
+                if refused == REFUSED_STARTS:
+                    result = f'not judged, {refused} connections refused'
+                    break
             except NotJudged as error:
-                print(f'run {run}: not judged, {error}', flush=True)
+                starts += 1
+                print(f'run {run}: not judged, {error} ({starts} of {STARTS})', flush=True)
+                if starts == STARTS:
+                    result = f'not judged in {starts} starts'
+                    break
         print(f'run {run}: {result}', flush=True)
         results.append(result)
     passed = results.count('passed')
