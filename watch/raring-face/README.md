@@ -39,8 +39,10 @@ check app scores. On the fēnix, the top value leaves room for
 available LTE, phone, alert, Do Not Disturb and alarm indicators. The date runs
 down the left of the clock; change the top-right reading in **Complications** in
 the face settings.
-Hold a native reading to open its Garmin glance if the watch provides a launch
-target.
+Hold Stress to open the Stress page in Raring through protected complication
+slot 3, which replaces the unused Coach slot. Without Raring, the hold opens
+Garmin Stress where supported. Other native readings still open their Garmin
+glances if the watch provides a launch target.
 
 ## Verify
 
@@ -57,6 +59,6 @@ Compare them again after more than 30 minutes
 without reopening the app, and after saving an activity. If the face stays stale,
 use collector status, the app's send outcomes and the face's per-source freshness
 to distinguish collection, send and subscription failures without sharing readings.
-Check that holding Recovery opens the app and that the largest top values fit with
-and without the system LTE indicator. The simulator cannot verify those hardware
+Check that holding Recovery opens the app, holding Stress opens the Stress page,
+and the largest top values fit with and without the system LTE indicator. The simulator cannot verify those hardware
 checks.
