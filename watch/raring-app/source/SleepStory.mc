@@ -15,18 +15,20 @@ module SleepStory {
     var _again;
 
     // One empty schedule reply can be a failed read. True keeps what is shown
-    // and asks again; a later empty reply is believed.
+    // and asks again; empty replies ten seconds after the first are believed.
     function doubted(now) {
         if (_emptyAt == null) {
             _emptyAt = now;
             if (_again == null) { _again = new Timer.Timer(); }
             _again.start(new Lang.Method(SleepStory, :askAgain), ASK_AGAIN * 1000, false);
         }
-        return now == _emptyAt;
+        return now >= _emptyAt && now - _emptyAt < ASK_AGAIN;
     }
 
     function askAgain() as Void {
         var now = Nav.now();
+        // The full wait has passed even if the clock was set back during it.
+        if (_emptyAt != null) { _emptyAt = now - ASK_AGAIN; }
         refresh(now, Clock.offset(now));
         WatchUi.requestUpdate();
     }

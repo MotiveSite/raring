@@ -5622,6 +5622,57 @@ function reminderOpenedWindDownAsksAgainAfterOneEmptyScheduleReply(logger as Tes
 }
 
 (:test)
+function reminderWindDownOutlastsAScheduleOutageAtLaunch(logger as Test.Logger) as Boolean {
+    var d = Calendar.civil(2026, 12, 16);
+    var bed = local(d, 22, 10);
+    // Outage length, and where in a second the app was opened, both in ms.
+    var outages = [2000, 8000];
+    var opened = [0, 500, 900];
+    for (var i = 0; i < outages.size(); i++) {
+        for (var j = 0; j < opened.size(); j++) {
+            fresh();
+            Goals.confirm(d, Goals.settings());
+            var app = new RaringApp();
+            app.onStart(sentReminder(d, bed));
+            var good = Source.scheduleFeed;
+            var at = Nav.clock;
+            Source.scheduleFeed = [null, null];
+            var page = app.getInitialView()[0] as PageView;
+            page.onShow();
+            if (Nav.boot != null) { Nav.boot.stop(); }
+            Test.assert(!wrote(page, "WIND DOWN"));
+            // The opening catch-up ends about a second in and reads the schedule again.
+            Nav.clock = at + (opened[j] + 1000) / 1000;
+            catchUpTicks();
+            Test.assert(Nav.boot == null && !wrote(page, "WIND DOWN"));
+            Nav.clock = at + (opened[j] + outages[i] - 100) / 1000;
+            Test.assert(!wrote(page, "WIND DOWN"));
+            Source.scheduleFeed = good;
+            Nav.clock = at + (opened[j] + 10000) / 1000;
+            askedWithinAMinute();
+            Test.assert(wrote(page, "WIND DOWN"));
+            page.onHide();
+        }
+    }
+    fresh();
+    Goals.confirm(d, Goals.settings());
+    var app = new RaringApp();
+    app.onStart(sentReminder(d, bed));
+    var good = Source.scheduleFeed;
+    var at = Nav.clock;
+    Source.scheduleFeed = [null, null];
+    var page = app.getInitialView()[0] as PageView;
+    Test.assert(!wrote(page, "WIND DOWN"));
+    Nav.clock = at + 10;
+    Test.assert(!wrote(page, "WIND DOWN"));
+    Source.scheduleFeed = good;
+    Test.assert(!wrote(page, "WIND DOWN"));
+    page.onHide();
+    fresh();
+    return true;
+}
+
+(:test)
 function tonightDoesNotTellTheWearerToSetAnUnavailableSchedule(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
