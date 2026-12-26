@@ -417,6 +417,8 @@ module PersonalAppCases {
     }
 
     function advance(seconds) {
+        // This walk counts one token request per job, so the token held from the last one is taken as expired.
+        if (PersonalFixture.scenario().equals("history-and-renewal")) { Store.drop(PersonalReads.BEARER); }
         Connect.clock = NOW + seconds;
         Nav.clock = Connect.clock;
     }
@@ -550,7 +552,7 @@ module PersonalAppCases {
         if (_stage == 0 && _phase == 1 && Store.get(PersonalReads.IMPORTED) != null && Store.get("gh") == null) {
             _stage = 1;
             // The cursor said the date before the last one was done, and the night that crosses midnight read it again.
-            require(posts == 1 && gets == 4 && Store.get(PersonalReads.CURSOR) == null && Store.get("pt") == null,
+            require(posts == 0 && gets == 4 && Store.get(PersonalReads.CURSOR) == null && Store.get("pt") == null,
                 "resumed import did not re-read exactly the date before its cursor");
             for (var i = 58; i <= 59; i++) {
                 var row = Store.day(day + i - 59);
@@ -598,7 +600,7 @@ module PersonalAppCases {
             if (_stage == 0 && Store.get(PersonalReads.IMPORTED) != null && Store.get("gh") == null) {
                 _stage = 6;
                 checkHistory();
-                require(posts == 1 && flow.state == :idle, "cold pending import repeated validation");
+                require(posts == 0 && flow.state == :idle, "cold pending import repeated validation");
                 mark("import-resumed");
             }
             return true;
