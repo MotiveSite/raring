@@ -395,7 +395,7 @@ class PageView extends WatchUi.View {
         if (DEMO != null && DEMO["menu"] == true && !pushed && !_asked) {
             _asked = true;
             Menu.open();
-            System.println("Raring demo draw light=" + Draw.light + " page=menu");
+            System.println("Raring demo draw page=menu");
             return;
         }
         var c = Nav.pageContext();
@@ -551,7 +551,7 @@ class PageView extends WatchUi.View {
             move(from[0], from[1]);
             return true;
         }
-        if (side > 0) { return selectSide(side - 1); }
+        if (side > 0 && !pushed && !windShown()) { return selectSide(side - 1); }
         if (!pushed && topic() != null) {
             if (id == :dashboard) { return false; }
             move(:dashboard, 0);
@@ -646,7 +646,7 @@ class PageView extends WatchUi.View {
             if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
             if (id == :stress && side > 0) { pageName = side == 1 ? "stress-today" : "stress-movement"; }
-            System.println("Raring demo draw light=" + Draw.light + " page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
+            System.println("Raring demo draw page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
         }
     }
 }
@@ -844,7 +844,7 @@ class ReviewView extends WatchUi.View {
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
         if (results) { lastWeek(dc); } else { goals(dc); }
-        if (DEMO != null) { System.println("Raring demo draw light=" + Draw.light + " review at=" + at + " results=" + results); }
+        if (DEMO != null) { System.println("Raring demo draw review at=" + at + " results=" + results); }
     }
 
     // How many goals were met, then each goal's count against its target;

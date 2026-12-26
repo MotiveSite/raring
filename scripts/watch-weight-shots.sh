@@ -96,8 +96,6 @@ printf '#!/usr/bin/env bash\nexec %q --walk "$@"\n' "$PWD/scripts/watch-weight-s
 chmod +x "$scratch/walk"
 stamp=$(date -d '2026-12-23 14:00:00' +%s)
 for device in $devices; do
-  theme=dark
-  [[ $device != fenix9prosolar47mm ]] || theme=light
   for state in trend sparse stale nudge nudgeStale; do
     cases=$state
     case $state in
@@ -112,8 +110,8 @@ for device in $devices; do
     (( ${#selected[@]} )) || continue
     prg_dir=$scratch/$device/$state
     mkdir -p "$prg_dir"
-    printf 'import Toybox.Lang;\n(:background :glance) const BUILD_ID = "weight-shots";\n(:background :glance) var DEMO as Dictionary or Null = {"theme" => "%s", "open" => :dashboard, "fixture" => :dashboard, "now" => %s, "weightFixture" => :%s};\n' \
-      "$theme" "$stamp" "$state" >"$scratch/BuildInfo.mc"
+    printf 'import Toybox.Lang;\n(:background :glance) const BUILD_ID = "weight-shots";\n(:background :glance) var DEMO as Dictionary or Null = {"open" => :dashboard, "fixture" => :dashboard, "now" => %s, "weightFixture" => :%s};\n' \
+      "$stamp" "$state" >"$scratch/BuildInfo.mc"
     printf 'project.manifest = %s/manifest.xml\nbase.resourcePath = %s/resources\nbase.sourcePath = %s/source;%s/watch/shared;%s/BuildInfo.mc\nbase.excludeAnnotations = glanceView\nfr970.resourcePath = $(base.resourcePath);%s/resources-fr970\nfenix9prosolar47mm.excludeAnnotations = $(base.excludeAnnotations);multilineBedtimeReminder\n' \
       "$source_dir" "$source_dir" "$source_dir" "$PWD" "$scratch" "$source_dir" >"$scratch/shot.jungle"
     prg=$prg_dir/RARING-APP.prg

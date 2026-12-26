@@ -92,10 +92,9 @@ function stressHourCanCrossMidnightButDayAndWorkoutWindowsDoNot(logger as Test.L
     r.sample(midnight + 180, 60);
     finishStress(r);
     Test.assert(r.day == 4 && r.dayFrom == midnight + Stress.DAY_START);
-    Test.assert(r.hour.samples == 3 && r.movement.samples == 2);
+    Test.assert(r.hour.samples == 3);
     Test.assert(r.hour.low[r.hour.x(midnight - 180)] == 76);
-    Test.assert(r.movement.low[0] == 68 && r.movement.low[Stress.PLOT_WIDTH] == 60);
-    Test.assert(r.movement.low[Stress.PLOT_WIDTH / 2] == 64 && r.movement.connected[Stress.PLOT_WIDTH / 2] == true);
+    for (var i = 0; i < r.slots.size(); i++) { Test.assert(r.slots[i] == null); }
     Test.assert(r.elevated == 0 && r.covered == 0);
     return true;
 }
@@ -133,7 +132,8 @@ function assertStressResult(a, b) {
     Test.assert(a.at == b.at && a.lastAt == b.lastAt && a.lastValue == b.lastValue && a.direction == b.direction);
     Test.assert(a.dayFrom == b.dayFrom && a.covered == b.covered && a.elevated == b.elevated);
     assertStressPlot(a.hour, b.hour);
-    assertStressPlot(a.movement, b.movement);
+    for (var i = 0; i < a.slots.size(); i++) { Test.assertEqual(a.slots[i] == null ? -1 : a.slots[i], b.slots[i] == null ? -1 : b.slots[i]); }
+    for (var i = 0; i < 3; i++) { Test.assertEqual(a.partElevated[i], b.partElevated[i]); }
 }
 
 (:test)
@@ -355,7 +355,7 @@ class StressScreen {
         var now = Nav.now();
         var dc = new PageDc();
         Draw.begin(dc);
-        Stress.now(dc, s, Plan.ctx(now, Clock.offset(now)));
+        Stress.drawLastHour(dc, s, Plan.ctx(now, Clock.offset(now)));
         return dc;
     }
 

@@ -1,80 +1,46 @@
-import Toybox.Application.Storage;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
-import Toybox.Time;
-import Toybox.Time.Gregorian;
-import Toybox.Weather;
 
-// Shared app theme,
-// text placed by its baseline, the pill, page dots, the START hint, the
+// The app's colours, text placed by its baseline, the pill, page dots, the START hint, the
 // list band, the status icons. Foreground only.
 module Draw {
-    var light = false;
-    // An AMOLED screen is always black: it has no light theme.
+    // For the AMOLED layout adjustments.
     var amoled = Screen.amoled();
     // Screen pixels per layout pixel. Layouts are drawn on a 260 px canvas
     // (Screen.canvas); fonts and tap positions take this factor.
     var k = System.getDeviceSettings().screenWidth / 260.0;
-    var ink = 0xFFFFFF;
-    var paper = 0x000000;
-    var grey = 0xAAAAAA;
-    var track = 0x555555;
-    var ex = Edge.BLUE;
-    var stress = Edge.STRESS;
-    // Shades of Exertion's blue to tell the parts of its bar apart.
-    const DARK_SHADES = [0x0055FF, 0x55AAFF, 0x0000AA, 0x00AAFF, 0x0055AA];
-    const LIGHT_SHADES = [0x0000FF, 0x5555FF, 0x0000AA, 0x00AAFF, 0x0055AA];
-    var _shades = DARK_SHADES;
+    // The app is black by day and night on every screen.
+    const ink = 0xFFFFFF;
+    const paper = 0x000000;
+    const grey = 0xAAAAAA;
+    const track = 0x555555;
+    const ex = Edge.BLUE;
+    const stress = Edge.STRESS;
     // Status colour: green good, amber a bit out (the face's palette).
-    var good = Edge.GREEN;
-    var caution = Edge.AMBER;
+    const good = Edge.GREEN;
+    const caution = Edge.AMBER;
     var _fonts = {};
     // Text past this radius would be cut by the bezel (the study's limit).
     const EDGE = 124;
     // The smallest type anywhere in the app: lines step down to it, never below.
     const LEAST = 14;
 
-    // The clock minute the theme was last worked out for. The sun's times
-    // change slowly, and finding them reads the weather and storage, so a
-    // frame takes the colours it has until the minute turns.
-    var _themeMinute = -1;
-
-    function theme() {
-        var now = System.getClockTime();
-        var minute = now.hour * 60 + now.min;
-        if (minute == _themeMinute) { return; }
-        _themeMinute = minute;
-        light = !amoled && isLight();
-        ink = light ? 0x000000 : 0xFFFFFF;
-        paper = light ? 0xFFFFFF : 0x000000;
-        grey = light ? 0x555555 : 0xAAAAAA;
-        track = light ? 0xAAAAAA : 0x555555;
-        ex = Edge.blue(light);
-        _shades = light ? LIGHT_SHADES : DARK_SHADES;
-        stress = Edge.stress(light);
-        good = light ? Edge.GREEN_ON_WHITE : Edge.GREEN;
-        caution = light ? Edge.AMBER_ON_WHITE : Edge.AMBER;
-    }
-
     // Exertion's number: green reached or a bit extra, amber well past, ink
     // below the aim and while the aim is still being learned.
     function aimColour(state, prov) {
-        return Edge.aimColour(state == null || prov == true ? 0 : state, light, ink);
+        return Edge.aimColour(state == null || prov == true ? 0 : state, false, ink);
     }
-
-    // The shade of the `i`th part of Exertion's bar, neighbours apart.
-    function shade(i) { return _shades[i % _shades.size()]; }
 
     // Recovery's band colour, from the palette both products share.
     function recColour(v) {
         if (v == null) { return ink; }
-        return Edge.recColour(v, light);
+        return Edge.recColour(v, false);
     }
 
     function debtColour(level) {
-        return level == 2 ? (light ? Edge.RED_ON_WHITE : Edge.RED) : level == 1 ? caution : ink;
+        return level == 2 ? Edge.RED : level == 1 ? caution : ink;
     }
 
     // The watch's scalable font at an em size in px. Venu 3 has ordinary Roboto but not Condensed Bold.
@@ -134,10 +100,9 @@ module Draw {
 
     function centre(dc, y, t, px, colour) { text(dc, 130, y, t, px, colour, Graphics.TEXT_JUSTIFY_CENTER); }
 
-    // Starts a view's frame: the theme, and a cleared canvas to draw the 260 px
+    // Starts a view's frame: a cleared canvas to draw the 260 px
     // layout on.
     function begin(screen) {
-        theme();
         var dc = Screen.canvas(screen);
         dc.setAntiAlias(false);
         dc.setColor(ink, paper);
@@ -421,47 +386,5 @@ module Draw {
         dc.drawRectangle(x, y, 18, 18);
         dc.setPenWidth(1);
         if (on) { tick(dc, x + 3, y + 9, 12, colour); }
-    }
-
-    // ------------------------------------------------------------- theme
-
-    // The face's rule: light from sunrise to sunset; without sun times the
-    // last pair, else the last theme. A watch app may not read Garmin's sun
-    // complications, as the face does, so the times come from Weather for
-    // the forecast's location. The face's manual Light/Dark setting is in
-    // its own Storage, which the app can't read.
-    function isLight() {
-        if (DEMO != null && DEMO["theme"] instanceof String) { return DEMO["theme"].equals("light"); }
-        var sun = DEMO != null && DEMO["sun"] instanceof Array ? DEMO["sun"] : sunTimes();
-        if (sun != null) {
-            var kept = Storage.getValue("sun");
-            if (!(kept instanceof Array) || kept[0] != sun[0] || kept[1] != sun[1]) { Storage.setValue("sun", sun); }
-        } else {
-            sun = Storage.getValue("sun");
-            if (!(sun instanceof Array)) { return Storage.getValue("light") == true; }
-        }
-        var t = System.getClockTime();
-        var sec = t.hour * 3600 + t.min * 60;
-        var on = sec >= sun[0] && sec < sun[1];
-        if (Storage.getValue("light") != on) { Storage.setValue("light", on); }
-        return on;
-    }
-
-    // Today's sunrise and sunset as seconds after local midnight, or null.
-    function sunTimes() {
-        if (!(Toybox has :Weather) || !(Weather has :getSunrise)) { return null; }
-        var w = Weather.getCurrentConditions();
-        var at = w == null ? null : w.observationLocationPosition;
-        if (at == null) { return null; }
-        var now = Time.now();
-        var rise = Weather.getSunrise(at, now);
-        var set = Weather.getSunset(at, now);
-        if (rise == null || set == null) { return null; }
-        return [daySeconds(rise), daySeconds(set)];
-    }
-
-    function daySeconds(m) {
-        var i = Gregorian.info(m, Time.FORMAT_SHORT);
-        return i.hour * 3600 + i.min * 60;
     }
 }

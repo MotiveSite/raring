@@ -245,8 +245,8 @@ module Weight {
             Draw.startHint(dc);
         }
 
-        function scaleColour() { return Draw.light ? 0xAA5500 : 0xFFAA00; }
-        function trendColour() { return Draw.light ? 0x0055AA : 0x00AAFF; }
+        function scaleColour() { return 0xFFAA00; }
+        function trendColour() { return 0x00AAFF; }
 
         function legend(dc) {
             dc.setColor(scaleColour(), Graphics.COLOR_TRANSPARENT);

@@ -17,6 +17,11 @@ module Stress {
     const REFRESH = 60;
     const PREPARE = 300;
     const PLOT_WIDTH = 162;
+    // Today so far draws one value for each SLOT seconds from DAY_START to midnight.
+    const SLOT = 300;
+    // Its three parts: each starts this long after DAY_START and ends at the next.
+    function partStart(i) { return i * 4 * HOUR; }
+    function partEnd(i) { return i == 2 ? Clock.DAY - DAY_START : (i + 1) * 4 * HOUR; }
 
     function value(v) {
         if (!(v instanceof Number || v instanceof Float) || !(v >= 0 && v <= 100)) { return null; }
@@ -109,7 +114,8 @@ module Stress {
         var day;
         var dayFrom;
         var hour;
-        var movement;
+        var slots;
+        var partElevated = [0, 0, 0];
         var wide;
         var covered = 0;
         var elevated = 0;
@@ -147,8 +153,7 @@ module Stress {
             hour = new Plot(now - Stress.HOUR, now);
             _from = hour.from;
             if (details) {
-                movement = new Plot(Stats.clamp(now - 2 * Stress.HOUR, midnight, now), now);
-                if (movement.from < _from) { _from = movement.from; }
+                slots = new [(Clock.DAY - Stress.DAY_START) / Stress.SLOT];
                 if (dayFrom < _from && now > dayFrom) { _from = dayFrom; }
             }
         }
@@ -238,17 +243,17 @@ module Stress {
             }
             var sameHour = preview != null && _ordered && _order <= 0;
             if (sameHour && _index == 0) { hour = preview.hour; direction = preview.direction; }
-            var keepFrom = wide && movement.from < hour.from ? movement.from : hour.from;
-            // Older ordered rows need coverage only, not chart interpolation.
-            var coverageOnly = _ordered && _order <= 0 && _index > 0 && _rows[_index - 1][0] < keepFrom;
+            // Older ordered rows need the day's coverage only, not the hour's chart.
+            var coverageOnly = _ordered && _order <= 0 && _index > 0 && _rows[_index - 1][0] < hour.from;
             var ending = _index + (coverageOnly ? SCAN : SLICE);
             while (_index < _rows.size() && _index < ending) {
                 var r = _rows[_index];
                 var t = r[0]; var v = r[1];
                 if (v != null && t >= _from - Stress.CADENCE_MAX) {
-                    if (!coverageOnly) {
-                        if (!sameHour) { hour.point(t, v); }
-                        if (wide) { movement.point(t, v); }
+                    if (!coverageOnly && !sameHour) { hour.point(t, v); }
+                    // A lone reading takes its slot; a line through the slot replaces it.
+                    if (wide && t >= dayFrom && slots[(t - dayFrom) / Stress.SLOT] == null) {
+                        slots[(t - dayFrom) / Stress.SLOT] = v;
                     }
                     if (lastAt == null || t > lastAt) { lastAt = t; lastValue = v; }
                     if (_ordered && _index > 0 && _rows[_index - 1][1] != null) {
@@ -269,6 +274,15 @@ module Stress {
             _recent = null;
             _prior = null;
             return true;
+        }
+
+        // The line between two adjacent readings, at the middle of each slot it crosses.
+        private function fill(a, av, b, bv) {
+            var i = a > dayFrom ? (a - dayFrom) / Stress.SLOT : 0;
+            for (var mid = dayFrom + i * Stress.SLOT + Stress.SLOT / 2; mid <= b && mid <= at; mid += Stress.SLOT) {
+                if (mid >= a) { slots[i] = av + (bv - av) * (mid - a) / (b - a); }
+                i++;
+            }
         }
 
         private function overlap(a, b, lo, hi) {
@@ -293,9 +307,15 @@ module Stress {
                 if ((av >= 51) == (bv >= 51)) {
                     var seconds = overlap(a, b, dayFrom, at);
                     covered += seconds;
-                    if (av >= 51) { elevated += seconds; }
+                    if (av >= 51) {
+                        elevated += seconds;
+                        for (var i = 0; i < 3; i++) {
+                            var end = dayFrom + Stress.partEnd(i);
+                            partElevated[i] += overlap(a, b, dayFrom + Stress.partStart(i), end < at ? end : at);
+                        }
+                    }
                 }
-                if (b >= movement.from) { movement.interval(a, av, b, bv); }
+                if (b >= dayFrom) { fill(a, av, b, bv); }
             }
             if (b < hour.from || (preview != null && _ordered && _order <= 0)) { return; }
             hour.interval(a, av, b, bv);
@@ -423,7 +443,7 @@ module Stress {
             } catch (e instanceof Lang.Exception) { return null; }
         }
 
-        private function dayVisible() { return _page == :stressToday || _page == :stressMovement; }
+        private function dayVisible() { return _page == :stressToday; }
         private function onStress() { return _page == :stress || dayVisible(); }
 
         function repaint() { WatchUi.requestUpdate(); }

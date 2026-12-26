@@ -55,7 +55,7 @@ class KeyView extends WatchUi.View {
 
     private function row(dc, y, label, selected) {
         if (selected) {
-            dc.setColor(Draw.light ? 0x406326 : 0xC2E18E, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(0xC2E18E, Graphics.COLOR_TRANSPARENT);
             dc.drawRoundedRectangle(55, y, 150, 26, 4);
         }
         Draw.centre(dc, y + 18, label, 16, Draw.ink);
@@ -66,7 +66,7 @@ class KeyView extends WatchUi.View {
 
     private function account(dc) {
         var state = _actions.connection();
-        var warning = Draw.light ? 0x784401 : 0xFFCE82;
+        var warning = 0xFFCE82;
         if (state == :stopped) {
             heading(dc, "Sync stopped", 24, warning);
             lines(dc, 108, ["Garmin rejected key " + keyName() + ".", "Your saved data is safe.", "Sync needs a working key."], Draw.grey);

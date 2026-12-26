@@ -81,6 +81,11 @@ module SleepStory {
     }
 
     function time(at) { return SnapText.clockTime(at, hour24()); }
+    // Without AM or PM, where the place or a neighbour says which.
+    function shortTime(at) {
+        var text = time(at);
+        return hour24() ? text : text.substring(0, text.length() - 3);
+    }
     function debt(d) { return SnapText.wholeMinutes(Collect.debt(Store.day(d))); }
 
     function change(d) {
@@ -166,7 +171,7 @@ module SleepStory {
         } else {
             Draw.centre(dc, 127, "No recorded starts", 19, Draw.grey);
         }
-        var violet = Draw.light ? 0x5500AA : 0xAA55FF;
+        var violet = 0xAA55FF;
         for (var i = 0; i < 7; i++) {
             var x = 96 + 19 * i;
             var a = starts[i];

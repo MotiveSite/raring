@@ -17,8 +17,8 @@ read -r screen_x screen_y < <(jq -r '.display.location | [(1 + .x), (26 + .y)] |
 
 show() {
   local page=$1 x=$2 y=$3 end_x=${4:-} end_y=${5:-} first ready
-  ready="^Raring demo draw .* page=$page "
-  [[ $page != review* ]] || ready="^Raring demo draw .* $page$"
+  ready="^Raring demo draw page=$page "
+  [[ $page != review* ]] || ready="^Raring demo draw $page$"
   first=$(( $(wc -l <"$log") + 1 ))
   if [[ -n $end_y ]]; then
     xdotool mousemove --window "$win" "$x" "$y" mousedown 1 mousemove --window "$win" "$end_x" "$end_y" mouseup 1
@@ -62,6 +62,6 @@ show dashboard "$back_x" "$back_y"
 # The bottom line opens Tonight and Recovery opens Last night.
 show "sleep" "$((screen_x + 130))" "$((screen_y + 208))"
 show dashboard "$back_x" "$back_y"
-show morning "$((screen_x + 80))" "$((screen_y + 130))"
+show "sleep" "$((screen_x + 80))" "$((screen_y + 130))"
 show dashboard "$back_x" "$back_y"
 echo 'Raring Today button, swipe and tap walk passed'
