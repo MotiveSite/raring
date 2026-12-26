@@ -72,7 +72,7 @@ class MorningView extends WatchUi.View {
         var dc = Draw.begin(screen);
         Draw.crumb(dc, "This morning");
         var rows = MorningPage.rows();
-        if (DEMO != null) { System.println("Raring demo draw light=" + Draw.light + " page=this-morning"); }
+        if (DEMO != null) { System.println("Raring demo draw page=this-morning"); }
         if (rows.size() == 0) {
             Draw.centre(dc, 130, "Nothing yet", 22, Draw.grey);
             return;

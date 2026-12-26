@@ -24,7 +24,7 @@ module WeekPages {
     const GOAL_BASE = 196;
     const CHART_SPLIT = 124;
 
-    function pink() { return Draw.light ? 0xAA00AA : 0xFFAAFF; }
+    function pink() { return 0xFFAAFF; }
 
     function title(dc, t) { Draw.centre(dc, 36, t, t.length() > 14 ? 17 : 19, pink()); }
 

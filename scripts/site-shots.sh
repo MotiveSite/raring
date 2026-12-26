@@ -48,7 +48,7 @@ capture() { # prg device png ready time
 app_shot() { # name time open-screen fixture [extra demo keys]
   local name=$1 time=$2 open=$3 fixture=$4 extra=${5:-}
   [[ -z $only || $name =~ ^($only)$ ]] || return 0
-  local demo="{\"now\" => $(at "$time"), \"theme\" => \"dark\", \"fixture\" => :$fixture${open:+, \"open\" => :$open}${extra:+, $extra}}"
+  local demo="{\"now\" => $(at "$time"), \"fixture\" => :$fixture${open:+, \"open\" => :$open}${extra:+, $extra}}"
   local png=$dir/$name-dark.png log
   heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE=glanceView WATCH_BUILD_OUT_DIR="$dir/build" \
     scripts/watch-build.sh raring-app "$device" >"$dir/$name-dark.build" 2>&1 ||

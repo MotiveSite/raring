@@ -177,7 +177,7 @@ class WalkDriver:
             frame = self.frame(self.last)
             self.require(frame.size == (260, 260), 'walk must render the 260 pixel watch display')
             if stage != 'menu':
-                paper = (255, 255, 255) if self.theme == 'light' else (0, 0, 0)
+                paper = (0, 0, 0)
                 self.require(sum(pixel == paper for pixel in frame.getdata()) > 20000,
                              'watch did not render the requested theme')
             frame.save(self.frames / f'{len(self.observed):02}-{stage}.png')

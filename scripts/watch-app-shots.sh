@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Screenshots the standalone watch app at native
-# 260 px in every screen it has, dark and light, from synthetic days
+# 260 px in every screen it has, from synthetic days
 # (watch/raring-app/source/Demo.mc), normally Tuesday 2026-12-08:
 #   scripts/watch-app-shots.sh [out-dir] [names, as "overview|week"]
-# Each shot is a demo build (WATCH_DEMO names the fixture, the screen and the
-# theme, built in a heavy-work slot) run in the simulator. A shot fails when
+# Each shot is a demo build (WATCH_DEMO names the fixture and the screen,
+# built in a heavy-work slot) run in the simulator. A shot fails when
 # the app never drew, the simulator reported an error, the app logged text
 # past radius 124 (the glance: past its width) or an ellipsis, or any ink
 # outside the glance lies past radius 128 (the simulator's bezel starts at
@@ -48,7 +48,6 @@ sick_label_visible() {
 
 start_hint_clear() {
   local paper=black
-  [[ $2 != light ]] || paper=white
   # Include antialiased edges in the ink mask. Flood from the Start arc:
   # that connected ink must not reach the text farther inside the circle.
   magick "$1" -fill '#FF00FF' -opaque "$paper" -fill black +opaque '#FF00FF' \
@@ -84,7 +83,7 @@ readable_text() {
     overviewLow)
       expected=$'52 8\n20 Tonight ›' ;;
     windDown|windLate)
-      expected=$'14 WIND DOWN\n14 BED BY\n52 10:55 PM\n14 Wake 7:20 AM' ;;
+      expected=$'20 Bed by\n52 10:55\n22 Wake 7:20 AM\n17 Put the phone down' ;;
     *) return 0 ;;
   esac
   awk -v expected="$expected" '
@@ -109,7 +108,6 @@ readable_text() {
 
 fitness_age_gap() {
   local paper=000000
-  [[ $2 != light ]] || paper=FFFFFF
   # On the normal chart row, keep paper between the HRV endpoint and the
   # minus of a two-digit age change. A radius check can't detect this join.
   magick "$1" -crop '10x14+146+188' +repage -depth 8 txt:- |
@@ -148,7 +146,7 @@ bigger_text() {
   # A draw marker closes one frame; never count a repeated draw as a second caption.
   awk -v expected="$expected" -v theme="$theme" '
     BEGIN {
-      marker = "^Raring demo draw light=" (theme == "light" ? "true" : "false") " page=bigger "
+      marker = "^Raring demo draw page=bigger "
       n = split(expected, lines, "\n")
       for (i = 1; i <= n; i++) {
         label = substr(lines[i], index(lines[i], " ") + 1)
@@ -191,17 +189,17 @@ bigger_text() {
 shot() { # name time open-screen fixture [extra demo keys]
   local name=$1 time=$2 open=$3 fixture=$4 extra=${5:-}
   [[ -n $only && ! $name =~ ^($only)$ ]] && return 0
-  local themes='dark light' ready='Raring demo draw'
-  [[ $device != fr970 ]] || themes=dark
-  [[ $name == menu* ]] && { themes=dark; ready='Raring demo draw .*page=menu'; }
-  for theme in $themes; do
-    local demo="{\"now\" => $(at "$time"), \"theme\" => \"$theme\", \"fixture\" => :$fixture${open:+, \"open\" => :$open}${extra:+, $extra}}"
+  local ready='Raring demo draw'
+  [[ $name != menu* ]] || ready='Raring demo draw page=menu'
+  # The app has only its black theme; the file names keep saying so.
+  for theme in dark; do
+    local demo="{\"now\" => $(at "$time"), \"fixture\" => :$fixture${open:+, \"open\" => :$open}${extra:+, $extra}}"
     local exclude=glanceView
     [[ $open == glance ]] && { exclude=; demo=${demo/, \"open\" => :glance/}; }
     local built log png=$out/$name-$theme.png drawn= walk=
     case $name in
       overview) walk=scripts/watch-app-walk.sh ;;
-      windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .*page=menu$' ;;
+      windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw page=menu$' ;;
     esac
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
     # The simulator sometimes never opens its port, or is captured before
@@ -214,7 +212,7 @@ shot() { # name time open-screen fixture [extra demo keys]
       [[ $(magick "$png" -format '%[fx:standard_deviation > 0.01]' info:) == 1 ]] || continue
       if [[ $name == windDown || $name == windLate ]]; then
         # The native menu must not cover the app view that logged the draw.
-        [[ $(magick "$png" -format '%[fx:p{w*120/260,h*84/260}.b > p{w*120/260,h*84/260}.r]' info:) == 1 ]] || continue
+        [[ $(magick "$png" -format '%[fx:p{w*112/260,h*58/260}.r > p{w*112/260,h*58/260}.g]' info:) == 1 ]] || continue
       fi
       if grep -q 'demo draw' <<<"$log"; then drawn=1; break; fi
     done
@@ -236,7 +234,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     esac
     local far side
     side=$(magick identify -format '%w' "$png")
-    far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v side="$side" -v bg="$([[ $theme == dark ]] && echo 000000 || echo FFFFFF)" \
+    far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v side="$side" -v bg=000000 \
       'BEGIN { centre = (side - 1) / 2; scale = 260 / side } NR > 1 { dx = ($1 - centre) * scale; dy = ($2 - centre) * scale; if (dx*dx + dy*dy >= 128*128 && dx*dx + dy*dy < 129*129 && index($0, "#" bg) == 0) n++ } END { print n + 0 }')
     if grep -q 'Error\|Unhandled Exception' <<<"$log"; then
       echo "$name-$theme: the simulator reported an error" >&2; grep -A6 'Error' <<<"$log" >&2; failed=1

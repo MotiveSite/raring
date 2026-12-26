@@ -171,7 +171,7 @@ module SleepStory {
         } else {
             Draw.centre(dc, 127, "No recorded starts", 19, Draw.grey);
         }
-        var violet = Draw.light ? 0x5500AA : 0xAA55FF;
+        var violet = 0xAA55FF;
         for (var i = 0; i < 7; i++) {
             var x = 96 + 19 * i;
             var a = starts[i];

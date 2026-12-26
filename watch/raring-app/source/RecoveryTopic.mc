@@ -96,7 +96,7 @@ class RecoveryPushedView extends WatchUi.View {
         if (page == :cue) { RecoveryPages.drawCue(dc, c); }
         else { RecoveryPages.drawNeed(dc, c); }
         if (DEMO != null) {
-            System.println("Raring demo draw light=false page=" + (page == :cue ? "cue" : "need"));
+            System.println("Raring demo draw page=" + (page == :cue ? "cue" : "need"));
         }
     }
 

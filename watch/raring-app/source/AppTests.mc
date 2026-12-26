@@ -5338,7 +5338,7 @@ function morningDrawsTheDebtColourForItsRoundedMinutes(logger as Test.Logger) as
         Store.putDay(d, {"sl" => 480, "nb" => 480, "sdb" => cases[i][0]});
         var dc = new PageDc();
         drawn(v, dc);
-        var want = i == 0 ? Draw.ink : i == 3 ? (Draw.light ? Edge.RED_ON_WHITE : Edge.RED) : Edge.AMBER;
+        var want = i == 0 ? Draw.ink : i == 3 ? Edge.RED : Edge.AMBER;
         Test.assert(dc.colours[cases[i][1]] == want);
     }
     Nav.clock = null;
