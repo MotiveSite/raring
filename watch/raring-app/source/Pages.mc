@@ -51,6 +51,7 @@ module Pages {
             _planVersion = Store.version;
             _planMinute = minute;
         }
+        if (id == :sleep) { return Plan.sleep(c); }
         if (!_plans.hasKey(id)) {
             _plans[id] = build(id, c);
         }
@@ -61,7 +62,6 @@ module Pages {
         if (id == :dashboard) { return Plan.dashboard(c); }
         if (id == :today) { return Plan.summary(c, plan(:made, c)); }
         if (id == :made) { return Plan.made(c); }
-        if (id == :sleep) { return Plan.sleep(c); }
         if (id == :sleepHistory) { return SleepStory.history(c); }
         if (id == :evening) { return Plan.evening(c); }
         if (id == :week) { return Plan.week(c); }

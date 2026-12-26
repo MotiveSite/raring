@@ -20,7 +20,7 @@ If Garmin rejects a replacement key, Raring keeps the old one. Check what you pa
 - **This week:** Choose attainable Strength, Zone 2 and Zone 4–5 goals. See what counts and what is left, then review the week before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
 - **Over time:** See how effort relates to the following morning's Recovery. Use longer trends such as resting heart rate, HRV, VO₂ max and Garmin's Fitness Age when available to notice change, not to judge a single day.
 
-On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Up and Down move between pages; Back returns to the dashboard and exits from there. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
+On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Up and Down move between sections and open the first page in each. In Stress and Sleep, swipe left or use Start to pick another page in the section. Back goes to the previous page in the section, then to the dashboard, and exits from there. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
 
 ## What comes next
 

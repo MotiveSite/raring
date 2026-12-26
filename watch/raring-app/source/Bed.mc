@@ -94,11 +94,10 @@ module Bed {
 }
 
 module BedPlan {
-    function inputs(now, tz) {
+    function inputs(now, tz, schedule) {
         var d = Bed.evening(now, tz);
         var dd = Store.day(d);
         var current = Bed.fresh(now, d, tz, dd);
-        var schedule = Source.schedule();
         return {"evening" => d, "tz" => tz, "baseline" => Bed.baseline(d, tz, current ? dd["nb"] : null), "fresh" => current,
             "next" => current && dd["pn"] instanceof Number && dd["pn"] > 0 ? dd["pn"] : null,
             "range" => current ? dd["pr"] : null, "debt" => current ? Collect.debt(dd) : null,
@@ -140,7 +139,7 @@ module BedPlan {
             :need => minutes, :debt => debt, :cue => cue};
     }
 
-    function tonight(now) { return choose(inputs(now, Clock.offset(now))); }
+    function tonight(now) { return choose(inputs(now, Clock.offset(now), Source.schedule())); }
 
     function choose(input) {
         var tz = input["tz"];

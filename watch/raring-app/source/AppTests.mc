@@ -692,15 +692,16 @@ function sleepPageShowsTheBedtimeAndOnlyTheReadingsItHas(logger as Test.Logger) 
     fresh();
     var d = Calendar.parse("2026-12-13");
     Nav.clock = local(d, 21, 25);
-    var snap = reminderSnap(d, local(d, 22, 55));
-    snap["bs"] = local(d, 22, 35);
-    Store.put("sleepPlan", snap);
-    Store.putDay(d, sleepNight(d, 440, 495, 75));
+    var wake = local(d + 1, 7, 20);
+    Source.scheduleFeed = [local(d, 23, 20), wake];
+    var night = sleepNight(d, 440, 505, 75);
+    night["pr"] = Bed.packRange(1355, 1395);
+    Store.putDay(d, night);
     Store.putDay(d - 1, sleepNight(d - 1, 440, 495, 95));
     var p = Pages.plan(:sleep, Nav.context());
-    Test.assertEqual(snap["bt"], p[:bed]);
-    Test.assertEqual(snap["bs"], p[:start]);
-    Test.assertEqual(snap["bw"], p[:wake]);
+    Test.assertEqual(local(d, 22, 55), p[:bed]);
+    Test.assertEqual(local(d, 22, 35), p[:start]);
+    Test.assertEqual(wake, p[:wake]);
     Test.assert(p[:scheduled] && p[:debt] == 75 && p[:change].equals("20 min lower"));
     Store.putDay(d - 1, {});
     Test.assert(Pages.plan(:sleep, Nav.context())[:change] == null);
@@ -746,7 +747,7 @@ function bedtimeIsNotDuplicatedInTheEveningUpdate(logger as Test.Logger) as Bool
     var bed = local(d, 22, 10);
     Nav.clock = local(d, 19, 20);
     Store.putDay(d, {"c" => 30000, "t" => 40.0});
-    Store.put("sleepPlan", reminderSnap(d, bed));
+    seedWind(d, bed);
     Test.assert(Pages.plan(:evening, Nav.context())[:bed] == null);
     Test.assert(Pages.plan(:sleep, Nav.context())[:bed] != null);
     Nav.clock = bed;
@@ -3884,7 +3885,7 @@ function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Lo
         Nav.clock = bed;
         page.windBoundary();
         Test.assert(!wrote(page, "WIND DOWN") && page.id == :sleep && page.windTimer == null);
-        Test.assert(wrote(page, "No bedtime yet"));
+        Test.assert(wrote(page, "Bedtime has passed"));
     } finally {
         page.onHide();
         fresh();
@@ -4067,6 +4068,26 @@ function sentReminder(d, bed) {
     Remind.check(now);
     Nav.clock = bed - 3300;
     return {:launchedFromNotification => sink.calls[0][3][:data]};
+}
+
+(:test)
+function appRetainsOnlyLaunchDataItUses(logger as Test.Logger) as Boolean {
+    fresh();
+    var app = new RaringApp();
+    app.onStart({:resume => true, :unrelated => [1, 2, 3]});
+    Test.assert(RaringApp.launchState == null);
+    app.onStart({:launchedFromComplication => 1, :unrelated => [1, 2, 3]});
+    Test.assert(RaringApp.launchState == null);
+    app.onStart({:launchedFromComplication => 3, :unrelated => [1, 2, 3]});
+    Test.assertEqual(3, RaringApp.launchState);
+    Test.assert(Nav.takeStressLaunch() && RaringApp.launchState == null);
+    var notice = [Remind.MARKER, 1, T0 + 3600, T0 + 8 * 3600];
+    app.onStart({:launchedFromNotification => notice, :unrelated => [1, 2, 3]});
+    Test.assert(RaringApp.launchState == notice);
+    Nav.readReminder();
+    Test.assert(RaringApp.launchState == null && Nav._pendingReminder == notice);
+    fresh();
+    return true;
 }
 
 (:test)
@@ -5469,6 +5490,62 @@ function scheduledWakeBeatsHistoryAndUsualWakeRemainsPassive(logger as Test.Logg
     Test.assert(passive != null && passive[:wake] == local(d + 1, 7, 0) && passive[:wakeFrom] == :usual && passive[:cue] == null);
     Store.putDay(d - 3, sleepNight(d - 3, 530, 480, 35));
     Test.assert(BedPlan.tonight(now) == null);
+    return true;
+}
+
+(:test)
+function tonightShowsSupportedChangeAtZeroDebt(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.parse("2026-12-13");
+    Nav.clock = local(d, 20, 0);
+    Source.scheduleFeed = [null, null];
+    Store.putDay(d, sleepNight(d, 420, 480, 0));
+    Store.putDay(d - 1, sleepNight(d - 1, 420, 480, 10));
+    var page = new PageView(:sleep);
+    Test.assert(wrote(page, "0 min") && wrote(page, "10 min lower") && !wrote(page, "No estimated debt"));
+    Store.drop(Store.dayKey(d - 1));
+    Test.assert(wrote(page, "No estimated debt") && !wrote(page, "10 min lower"));
+    fresh();
+    return true;
+}
+
+(:test)
+function tonightRechecksAReplacedOrStaleScheduleWhenShown(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.parse("2026-12-13");
+    Nav.clock = local(d, 21, 0);
+    Store.putDay(d, sleepNight(d, 420, 480, 35));
+    var oldWake = local(d + 1, 6, 15);
+    Source.scheduleFeed = [null, oldWake];
+    var page = new PageView(:sleep);
+    Test.assert(wrote(page, SleepStory.time(oldWake - 8 * 3600)));
+    // Same minute, zone and Store.version; only the native schedule changes.
+    var newWake = local(d + 1, 6, 45);
+    Source.scheduleFeed = [null, newWake];
+    Test.assert(wrote(page, SleepStory.time(newWake - 8 * 3600)) && !wrote(page, SleepStory.time(oldWake - 8 * 3600)));
+    Source.scheduleFeed = [null, local(d, 7, 30)];
+    Nav.clock += 60;
+    Test.assert(!wrote(page, SleepStory.time(newWake - 8 * 3600)) && wrote(page, "Garmin wake unavailable"));
+    fresh();
+    return true;
+}
+
+(:test)
+function tonightDoesNotTellTheWearerToSetAnUnavailableSchedule(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.parse("2026-12-13");
+    Nav.clock = local(d, 21, 0);
+    Store.putDay(d, sleepNight(d, 420, 480, 35));
+    // Neither upcoming schedule value is available to the app.
+    Source.scheduleFeed = [null, null];
+    var page = new PageView(:sleep);
+    Test.assert(wrote(page, "Garmin wake unavailable") && !wrote(page, "Set your Garmin sleep schedule"));
+    for (var k = 3; k <= 5; k++) { Store.putDay(d - k, sleepNight(d - k, 420, 480, 35)); }
+    var bed = Pages.plan(:sleep, Nav.context())[:bed];
+    Test.assert(bed != null && wrote(page, SleepStory.time(bed)));
+    Nav.clock = bed + 60;
+    Test.assert(wrote(page, "Bedtime has passed") && !wrote(page, "Set your Garmin sleep schedule"));
+    fresh();
     return true;
 }
 

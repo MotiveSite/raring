@@ -5,12 +5,20 @@ module SleepStory {
     var _minute = null;
     var _version = null;
     var _zone = null;
+    var _scheduledBed;
+    var _scheduledWake;
 
-    // Cache the display plan, including passive options the service never uses.
-    function refresh(now, tz) {
+    function refresh(now, tz) { return refreshWithSchedule(now, tz, Source.schedule()); }
+
+    // The native schedule can change without a write to our storage.
+    function refreshWithSchedule(now, tz, schedule) {
         var minute = now / 60;
-        if (_minute == minute && _version == Store.version && _zone == tz) { return SnapText.sleep(); }
-        var input = BedPlan.inputs(now, tz);
+        var scheduledBed = schedule == null ? null : schedule[0];
+        var scheduledWake = schedule == null ? null : schedule[1];
+        var old = SnapText.sleep();
+        if (old != null && _minute == minute && _version == Store.version && _zone == tz &&
+                _scheduledBed == scheduledBed && _scheduledWake == scheduledWake && old["sc"] == Store.get("sc")) { return old; }
+        var input = BedPlan.inputs(now, tz, schedule);
         var bed = BedPlan.choose(input);
         var s = {"bv" => input["evening"], "bz" => tz, "sc" => input["sc"]};
         if (bed != null && bed[:limited] == true) {
@@ -25,7 +33,6 @@ module SleepStory {
             s["bf"] = bed[:wakeFrom] == :usual ? "usual" : "schedule";
             s["bc"] = bed[:cue];
         }
-        var old = SnapText.sleep();
         var changed = old == null || old.size() != s.size();
         if (!changed) {
             var keys = s.keys();
@@ -37,6 +44,8 @@ module SleepStory {
         _minute = minute;
         _version = Store.version;
         _zone = tz;
+        _scheduledBed = scheduledBed;
+        _scheduledWake = scheduledWake;
         return s;
     }
 
@@ -186,9 +195,14 @@ module SleepStory {
         var p = Pages.plan(:sleep, c);
         Draw.centre(dc, 37, "Sleep", 22, Draw.ink);
         if (p[:bed] == null) {
-            Draw.centre(dc, 100, p[:limited] ? "No feasible bedtime" : p[:noSchedule] ? "No planned wake" : "No bedtime yet", 25, Draw.ink);
-            var why = p[:limited] ? "Too far before scheduled bedtime" : p[:noSchedule] ? "Set your Garmin sleep schedule" : p[:status];
-            Draw.centre(dc, 126, why == null ? "Waiting for enough nights" : why, 16, Draw.grey);
+            var title = p[:limited] ? "No feasible bedtime" : p[:expired] ? "Bedtime has passed" :
+                p[:noSchedule] ? "No planned wake" : "No bedtime yet";
+            Draw.centre(dc, 100, title, 25, Draw.ink);
+            if (!p[:expired]) {
+                var why = p[:limited] ? "Too far before scheduled bedtime" :
+                    p[:noSchedule] ? "Garmin wake unavailable" : p[:status];
+                Draw.centre(dc, 126, why == null ? "Waiting for enough nights" : why, 16, Draw.grey);
+            }
         } else {
             Draw.centre(dc, 60, "Tonight · bed by", 16, Draw.grey);
             Draw.centre(dc, 108, time(p[:bed]), 42, Draw.ink);
@@ -219,7 +233,9 @@ module SleepStory {
             var amount = SnapText.dur(p[:debt]);
             Draw.text(dc, 51, 191, amount, 24, p[:debt] == 0 ? Draw.good : Draw.debtColour(SnapText.debtLevel(p[:debt])), Graphics.TEXT_JUSTIFY_LEFT);
             debtBars(dc, Pages.plan(:sleepHistory, c)[:debt]);
-            Draw.centre(dc, 204, p[:debt] == 0 ? "No estimated debt" : p[:change], 15, Draw.grey);
+            var change = p[:change];
+            if (change == null && p[:debt] == 0) { change = "No estimated debt"; }
+            Draw.centre(dc, 204, change, 15, Draw.grey);
         }
     }
 }

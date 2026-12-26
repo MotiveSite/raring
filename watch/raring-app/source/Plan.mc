@@ -520,19 +520,21 @@ module Plan {
     // ------------------------------------------------------------ sleep
 
     function sleep(c) {
-        var s = SnapText.sleep();
-        if (s == null || s["sc"] != Store.get("sc") || s["bv"] != Bed.evening(c[:now], c[:tz]) || s["bz"] != c[:tz]) {
-            s = SleepStory.refresh(c[:now], c[:tz]);
-        }
-        var live = SnapText.liveBed(s, c[:now], c[:tz]);
+        var now = c[:now];
+        var tz = c[:tz];
+        var schedule = Source.schedule();
+        var s = SleepStory.refreshWithSchedule(now, tz, schedule);
+        var live = SnapText.liveBed(s, now, tz);
         var d = c[:d];
         var debt = SleepStory.debt(d);
         if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = SleepStory.debt(d); }
-        var schedule = !live && debt != null ? Source.schedule() : null;
+        var wake = schedule == null ? null : schedule[1];
+        var datedWake = wake != null && wake > now && Clock.day(wake, Clock.offset(wake)) == Bed.evening(now, tz) + 1;
         return {:bed => live ? s["bt"] : null, :start => live ? s["bs"] : null,
             :wake => live ? s["bw"] : null, :scheduled => live && "schedule".equals(s["bf"]),
             :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
-            :noSchedule => !live && debt != null && (schedule == null || schedule[1] == null),
+            :noSchedule => !live && debt != null && !datedWake,
+            :expired => !live && s["bt"] != null,
             :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};
     }
 

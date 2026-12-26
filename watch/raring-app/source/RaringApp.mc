@@ -27,8 +27,15 @@ class RaringApp extends Application.AppBase {
     function getGlanceView() { return [new RaringGlance()]; }
 
     function onStart(state as Dictionary or Null) as Void {
-        // Decode launch destinations in the foreground; the service also calls onStart.
-        launchState = state;
+        // The service and glance also call onStart. Retain the launch payload,
+        // not the SDK's dictionary and its unrelated fields.
+        launchState = null;
+        if (state == null) { return; }
+        if (state[:launchedFromComplication] == 3) { launchState = 3; }
+        else {
+            var data = state[:launchedFromNotification];
+            if (data instanceof Array) { launchState = data; }
+        }
     }
 
     // Settings and key-flow shutdown are only installed in the foreground.
