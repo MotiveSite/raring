@@ -886,8 +886,7 @@ function repeatColdDashboard(logger, aim) {
     coldForeground();
     openDashboard(new PageDc());
     var uncached = Pages._plans[:dashboard];
-    Test.assert(samePlan(uncached[:reads], [["HRV", "48", ["+4", 1]], ["RHR", "52", ["−2", 1]]]));
-    Test.assert(uncached[:rows].size() == 3 && uncached[:rows][0][:text].equals("2 left"));
+    Test.assert(uncached[:rec] == 72 && uncached[:bed] == Nav.clock + 1800);
     Test.assert(uncached[:lo] == (aim == null ? null : aim[0]));
     coldForeground();
     var dc = new PageDc();
@@ -896,7 +895,7 @@ function repeatColdDashboard(logger, aim) {
     var reads = Store.reads - before;
     var matching = samePlan(Pages._plans[:dashboard], uncached);
     // A live bedtime does not change the first-frame tap or the vertical order.
-    Test.assert(Nav.boot != null && view.tap(70, 130) && view.id == :today);
+    Test.assert(Nav.boot != null && view.tap(180, 130) && view.id == :today);
     Test.assert(view.back() && view.turn(1) && view.id == :today);
     fresh();
     logger.debug("Repeat cold dashboard reads: " + reads);
@@ -915,103 +914,68 @@ function appColdDashboardReadsAtMostTwentyWithoutAim(logger as Test.Logger) as B
 }
 
 (:test)
-function dashboardUsualSurvivesTodayWritesButRebuildsAfterLateNights(logger as Test.Logger) as Boolean {
+function usualSurvivesTodayWritesButRebuildsAfterLateNights(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 17);
-    Nav.clock = local(d, 14, 0);
     for (var k = 6; k > 0; k--) { Store.putDay(d - k, {"hv" => 40 + k, "rh" => 52}); }
-    Store.putDay(d, {"hv" => 48, "rh" => 53, "rc" => 72});
-    Goals.confirm(d, Goals.settings());
-    coldForeground();
-    openDashboard(new PageDc());
     // Six nights, 43.5 truncated to 43. Current readings never teach the usual.
-    Test.assert(samePlan(Pages._plans[:dashboard][:reads], [["HRV", "48", ["+5", 1]], ["RHR", "53", ["+1", -1]]]));
+    var u = Plan.usual(d);
+    Test.assert(u[2] == 43 && u[3] == 52);
     Store.putDay(d, {"hv" => 49, "rh" => 51, "rc" => 75});
-    coldForeground();
     var before = Store.reads;
-    openDashboard(new PageDc());
-    Test.assert(samePlan(Pages._plans[:dashboard][:reads], [["HRV", "49", ["+6", 1]], ["RHR", "51", ["−1", 1]]]));
-    Test.assert(Store.reads - before <= 20);
-
-    // A separate service lifetime imports a late night; the foreground still
-    // holds the days it read before the service ran. Rebuilding for the next
-    // minute must not re-persist stale medians from those days.
-    var key5 = Store.dayKey(d - 5);
-    var key6 = Store.dayKey(d - 6);
-    var held5 = Store.day(d - 5);
-    var held6 = Store.day(d - 6);
-    // The fake store doesn't serialize dictionaries like Storage does.
-    Store.fake[key5] = {"hv" => held5["hv"], "rh" => held5["rh"]};
-    Store.fake[key6] = {"hv" => held6["hv"], "rh" => held6["rh"]};
-    var held = Store._days;
-    var version = Store.version;
-    Store.keep = false;
-    Store.flush();
+    Test.assert(samePlan(Plan.usual(d), u) && Store.reads - before <= 1);
+    // A late night rebuilds it.
     Store.putDay(d - 5, {"hv" => 31, "rh" => 52});
     Store.putDay(d - 6, {"hv" => 32, "rh" => 52});
-    Test.assert(held[key5]["hv"] == 45 && held[key6]["hv"] == 46);
-    Store._days = held;
-    Store.keep = true;
-    Store.version = version;
-    Nav.clock += 60;
-    var plan = Pages.plan(:dashboard, Nav.context());
-    Test.assert(samePlan(plan[:reads][0], ["HRV", "49", ["+8", 1]]));
-    Nav.clock += 240; // The normal five-minute flush sees the same history.
-    Test.assert(samePlan(Pages.plan(:dashboard, Nav.context()), plan));
-    coldForeground();
-    openDashboard(new PageDc());
-    Test.assert(samePlan(Pages._plans[:dashboard], plan));
+    Test.assert(Plan.usual(d)[2] == 41);
     fresh();
     return true;
 }
 
 (:test)
-function dashboardUsualExpiresAndKeepsMissingMetricsIndependent(logger as Test.Logger) as Boolean {
+function usualExpiresAndKeepsMissingMetricsIndependent(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 17);
-    var now = local(d, 14, 0);
     for (var k = 60; k > 0; k--) {
         if (k == 60 || k <= 4) { Store.putDay(d - k, {"hv" => 50, "rh" => k == 60 ? null : 60}); }
     }
     // No summary today yet: d-60 still belongs to the prior-night window.
-    var c = {:d => d, :now => now, :tz => Clock.offset(now), :dd => {"hv" => 48, "rh" => 58}};
-    var readings = Plan.dashboard(c)[:reads];
-    Test.assert(samePlan(readings, [["HRV", "48", ["−2", -1]], ["RHR", "58", null]]));
+    var u = Plan.usual(d);
+    Test.assert(u[2] == 50 && u[3] == null);
     Store.flush();
     var before = Store.reads;
-    Test.assert(samePlan(Plan.dashboard(c)[:reads], readings));
+    Test.assert(samePlan(Plan.usual(d), u));
     Test.assert(Store.reads - before <= 20);
     // Creating today's summary evicts the fifth HRV night. It also supplies
     // the fifth RHR reading for tomorrow without teaching today's usual.
-    Store.putDay(d, c[:dd]);
-    Test.assert(Store.day(d - 60) == null && Plan.dashboard(c)[:reads][0][2] == null);
-    var tomorrow = {:d => d + 1, :now => now + 86400, :tz => Clock.offset(now), :dd => {"hv" => 49, "rh" => 56}};
-    Test.assert(samePlan(Plan.dashboard(tomorrow)[:reads], [["HRV", "49", ["−1", -1]], ["RHR", "56", ["−4", 1]]]));
+    Store.putDay(d, {"hv" => 48, "rh" => 58});
+    Test.assert(Store.day(d - 60) == null && Plan.usual(d)[2] == null);
+    var next = Plan.usual(d + 1);
+    Test.assert(next[2] == 50 && next[3] == 60);
     fresh();
     return true;
 }
 
 (:test)
-function dashboardUsualRebuildsAfterAnInterruptedWriteOrMalformedEntry(logger as Test.Logger) as Boolean {
+function usualRebuildsAfterAnInterruptedWriteOrMalformedEntry(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 17);
-    Nav.clock = local(d, 14, 0);
     for (var k = 5; k > 0; k--) { Store.putDay(d - k, {"hv" => 44, "rh" => 54}); }
     Store.putDay(d, {"hv" => 48, "rh" => 52});
-    var expected = [["HRV", "48", ["+4", 1]], ["RHR", "52", ["−2", 1]]];
-    Test.assert(samePlan(Plan.dashboard(Nav.context())[:reads], expected));
+    var expected = [d, true, 44, 54];
+    Test.assert(samePlan(Plan.usual(d), expected));
     // Interrupted after historical invalidation, before the day write.
     Store.invalidateUsual(d - 1);
     Test.assert(Store.get(Store.USUAL) == null);
     coldForeground();
     var before = Store.reads;
-    Test.assert(samePlan(Plan.dashboard(Nav.context())[:reads], expected));
+    Test.assert(samePlan(Plan.usual(d), expected));
     Test.assert(Store.reads - before > 20);
     var invalid = [{}, [d, true, 99], [d, false, 99, 99], [d.toFloat(), true, 99, 99], [d, true, "bad", 99]];
     for (var i = 0; i < invalid.size(); i++) {
         Store.put(Store.USUAL, invalid[i]);
         coldForeground();
-        Test.assert(samePlan(Plan.dashboard(Nav.context())[:reads], expected));
+        Test.assert(samePlan(Plan.usual(d), expected));
     }
     fresh();
     return true;
@@ -1034,30 +998,33 @@ function appDashboardTapsOpenTheirOwnPages(logger as Test.Logger) as Boolean {
     Nav.clock = T0;
     var d = Nav.context()[:d];
     Goals.confirm(d, Goals.settings());
-    Store.putDay(d, {"rh" => 52, "hv" => 48});
-    var input;
+    Store.putDay(d, {"rh" => 52, "hv" => 48, "rc" => 72});
     var v = new PageInputView(:dashboard);
-    input = new PageDelegate(v);
+    var input = new PageDelegate(v);
     // Garmin offers the tap to onSelect before the coordinate-bearing handler.
     Test.assert(!input.onSelect());
     // Beyond the round screen is nothing.
     Test.assert(!v.tap(3, 3) && v.id == :dashboard && v.pushedTo == null);
-    // Exertion's column and its numbers: Today.
-    Test.assert(v.tap(70, 130) && v.id == :today && v.pushedTo == null);
-    // Recovery and its readings: Last night.
+    // Recovery: Last night. Effort: Today. The bottom line: Sleep.
+    Test.assert(v.tap(80, 130) && v.id == :dashboard && v.pushedTo == :morning);
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(170, 80) && v.id == :dashboard && v.pushedTo == :morning);
-    // The goals: Week.
+    Test.assert(v.tap(180, 130) && v.id == :today && v.pushedTo == null);
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(170, 170) && v.id == :week);
+    Test.assert(v.tap(130, 210) && v.id == :sleep);
+    // With a synced night the headline opens nothing.
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(100, 200) && v.id == :week);
+    Test.assert(v.tap(130, 60) && v.id == :dashboard && v.pushedTo == null);
+    // While sick the bottom line is Week.
+    Store.put("sk", 1);
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(97, 200) && v.id == :today);
-    // Without a night to open, Recovery's place opens the Garmin account's page.
+    Test.assert(v.tap(130, 210) && v.id == :week);
+    Store.drop("sk");
+    // Without a night to open, Recovery's place and the account's words open the Garmin account's page.
     Store.putDay(d, {});
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(170, 80) && v.pushedTo == :garmin);
+    Test.assert(v.tap(80, 130) && v.pushedTo == :garmin);
+    v = new PageInputView(:dashboard);
+    Test.assert(v.tap(130, 60) && v.pushedTo == :garmin);
     Nav.clock = null;
     return true;
 }
@@ -1075,25 +1042,16 @@ function appDashboardStartOpensTheMenu(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function appDashboardSaysWhatIsLeftToTheAim(logger as Test.Logger) as Boolean {
+function appDashboardSaysWhereEffortStands(logger as Test.Logger) as Boolean {
     fresh();
     var d = Clock.day(T0, TZ);
-    // Exertion 12 against 55-69.
-    Store.putDay(d, {"c" => 30000, "t" => 1.3, "tg" => [55, 69, false]});
-    var t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == 12 && t[:left][0].equals("43") && t[:left][1].equals("to aim") && !t[:quiet]);
-    // 62: in the aim.
-    Store.putDay(d, {"c" => 30000, "t" => 73.0, "tg" => [55, 69, false]});
-    t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == 62 && t[:left][0].equals("In aim") && t[:left][1] == null);
-    // 76: 7 past.
-    Store.putDay(d, {"c" => 30000, "t" => 206.0, "tg" => [55, 69, false]});
-    t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == 76 && t[:left][0].equals("7") && t[:left][1].equals("past"));
-    // The edges are in the aim; one under is 1 to go and one over is 1 past.
-    Test.assert(SnapText.toAim(55, 55, 69)[0].equals("In aim") && SnapText.toAim(69, 55, 69)[0].equals("In aim"));
-    Test.assert(SnapText.toAim(54, 55, 69)[0].equals("1") && SnapText.toAim(54, 55, 69)[1].equals("to aim"));
-    Test.assert(SnapText.toAim(70, 55, 69)[0].equals("1") && SnapText.toAim(77, 55, 69)[1].equals("past"));
+    // Exertion 12, 62, 76 and 100 against 55-69.
+    var cases = [[1.3, 0, "Room to move"], [73.0, 1, "Effort fits"], [206.0, 2, "Enough today"], [2000.0, 3, "Enough today"]];
+    for (var i = 0; i < cases.size(); i++) {
+        Store.putDay(d, {"c" => 30000, "t" => cases[i][0], "tg" => [55, 69, false], "rc" => 72});
+        var t = Plan.dashboard(Plan.ctx(T0, TZ));
+        Test.assert(t[:state] == cases[i][1] && t[:head].equals(cases[i][2]) && t[:aim].equals("Aim 55–69"));
+    }
     return true;
 }
 
@@ -1101,65 +1059,42 @@ function appDashboardSaysWhatIsLeftToTheAim(logger as Test.Logger) as Boolean {
 function appDashboardSaysSoWhileTheAimIsLearningOrExertionUnread(logger as Test.Logger) as Boolean {
     fresh();
     var d = Clock.day(T0, TZ);
-    // No aim yet: grey words, not a number to reach.
-    Store.putDay(d, {"c" => 30000, "t" => 1.3});
+    // No aim yet: words, not a number to reach.
+    Store.putDay(d, {"c" => 30000, "t" => 1.3, "rc" => 72});
     var t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == 12 && t[:left][0].equals("Aim") && t[:left][1].equals("learning") && t[:quiet] && t[:lo] == null);
-    // A provisional aim is still being learned.
-    Store.putDay(d, {"c" => 30000, "t" => 1.3, "tg" => [59, 73, true]});
+    Test.assert(t[:e] == 12 && t[:aim] == null && t[:state] == null && t[:head].equals("Aim needs more days"));
+    // A provisional aim is shown but not judged.
+    Store.putDay(d, {"c" => 30000, "t" => 1.3, "tg" => [59, 73, true], "rc" => 72});
     t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:left][0].equals("Aim") && t[:left][1].equals("learning") && t[:quiet] && t[:prov]);
+    Test.assert(t[:aim].equals("Early aim 59–73") && t[:state] == null && t[:head].equals("Learning your aim"));
     // No heart rate: Exertion is absent, never 0, and the aim stands on its own.
-    Store.putDay(d, {"tg" => [55, 69, false]});
+    Store.putDay(d, {"tg" => [55, 69, false], "rc" => 72});
     t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == null && t[:left][0].equals("55–69") && t[:left][1].equals("aim") && t[:quiet]);
-    Store.putDay(d, {});
-    t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == null && t[:left] == null && t[:rec] == null && t[:word] == null);
+    Test.assert(t[:e] == null && t[:aim].equals("Aim 55–69") && t[:head].equals("Not read yet"));
     t = Plan.dashboard({:now => T0, :tz => TZ, :d => d, :dd => null});
-    Test.assert(t[:e] == null && t[:rec] == null && t[:reads].size() == 0);
+    Test.assert(t[:e] == null && t[:rec] == null && t[:bed] == null);
     return true;
 }
 
 (:test)
-function appDashboardNamesRecoveryAsTheFaceDoes(logger as Test.Logger) as Boolean {
+function appRecoveryWordsFollowTheBands(logger as Test.Logger) as Boolean {
     Test.assert(SnapText.recWord(100).equals("READY") && SnapText.recWord(67).equals("READY"));
     Test.assert(SnapText.recWord(66).equals("STEADY") && SnapText.recWord(34).equals("STEADY"));
     Test.assert(SnapText.recWord(33).equals("LOW") && SnapText.recWord(0).equals("LOW"));
-    fresh();
-    Store.putDay(Clock.day(T0, TZ), {"rc" => 72});
-    var t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:rec] == 72 && t[:word].equals("READY"));
     return true;
 }
 
 (:test)
-function appDashboardShowsLastNightBesideTheUsual(logger as Test.Logger) as Boolean {
+function appUsualNeedsEnoughNights(logger as Test.Logger) as Boolean {
     fresh();
     var d = Clock.day(T0, TZ);
     usualNights(44, 54);
-    // Better: HRV up, resting heart rate down.
-    Store.putDay(d, {"hv" => 48, "rh" => 52, "rc" => 72});
-    var r = Plan.dashboard(Plan.ctx(T0, TZ))[:reads];
-    Test.assert(r.size() == 2 && r[0][0].equals("HRV") && r[0][1].equals("48") && r[0][2][0].equals("+4") && r[0][2][1] == 1);
-    Test.assert(r[1][0].equals("RHR") && r[1][1].equals("52") && r[1][2][0].equals("−2") && r[1][2][1] == 1);
-    // Worse: the other ways round.
-    Store.putDay(d, {"hv" => 40, "rh" => 56});
-    r = Plan.dashboard(Plan.ctx(T0, TZ))[:reads];
-    Test.assert(r[0][2][0].equals("−4") && r[0][2][1] == -1 && r[1][2][0].equals("+2") && r[1][2][1] == -1);
-    // The same as usual.
-    Store.putDay(d, {"hv" => 44, "rh" => 54});
-    r = Plan.dashboard(Plan.ctx(T0, TZ))[:reads];
-    Test.assert(r[0][2][0].equals("0") && r[0][2][1] == 0 && r[1][2][1] == 0);
-    // A reading the night didn't have leaves its line out.
-    Store.putDay(d, {"rh" => 52});
-    r = Plan.dashboard(Plan.ctx(T0, TZ))[:reads];
-    Test.assert(r.size() == 1 && r[0][0].equals("RHR") && r[0][1].equals("52"));
-    // Without enough nights for a usual the reading stands alone.
+    var u = Plan.usual(d);
+    Test.assert(u[2] == 44 && u[3] == 54);
+    // Without enough nights there is no usual.
     fresh();
-    Store.putDay(d, {"hv" => 48, "rh" => 52});
-    r = Plan.dashboard(Plan.ctx(T0, TZ))[:reads];
-    Test.assert(r.size() == 2 && r[0][2] == null && r[1][2] == null);
+    u = Plan.usual(d);
+    Test.assert(u[2] == null && u[3] == null);
     return true;
 }
 
@@ -1199,7 +1134,7 @@ function appMorningWaitsForRequiredNightInputsAndTellsTheFace(logger as Test.Log
     // Sleep without HRV is still waiting, even with the night's resting heart rate in.
     Store.putDay(d, {"sl" => 420, "ss" => 80, "rh" => 52});
     var plan = Plan.dashboard(Plan.ctx(morning, TZ));
-    Test.assert(plan[:reads].size() == 1 && PersonalAppHost.WAITING.equals(plan[:status]));
+    Test.assert(PersonalAppHost.WAITING.equals(plan[:status]) && plan[:head].equals("HRV due"));
     Test.assert(Snap.refresh(morning, false)["w"] == true);
     Store.putDay(d, {"sl" => 420, "hv" => 48});
     Test.assert(Plan.dashboard(Plan.ctx(morning, TZ))[:missing].equals("Sleep need due"));
@@ -1214,49 +1149,6 @@ function appMorningWaitsForRequiredNightInputsAndTellsTheFace(logger as Test.Log
     Store.put(PersonalReads.STOPPED, 1);
     Test.assert(Snap.refresh(morning, false)["w"] == false);
     Test.assertEqual("Sync stopped", PersonalAppHost.status(morning));
-    return true;
-}
-
-(:test)
-function appDashboardGoalsSayWhatIsLeftAndDone(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.day(T0, TZ);
-    var ws = Clock.weekStart(d);
-    Goals.save([[1, 3], [1, 150], [1, 20]]);
-    Store.putDay(ws, {"as" => [[T0, 75, Act.CARDIO, 75, 14, 90], [T0, 45, Act.STRENGTH, -1, -1, 80]]});
-    var rows = Plan.dashboard(Plan.ctx(T0, TZ))[:rows];
-    Test.assert(rows.size() == 3);
-    Test.assert(rows[0][:name].equals("Strength") && rows[0][:text].equals("2 left") && !rows[0][:met] && rows[0][:boxes]);
-    Test.assert(rows[1][:name].equals("Zone 2") && rows[1][:text].equals("75m") && !rows[1][:met] && !rows[1][:boxes]);
-    Test.assert(rows[2][:name].equals("Zone 4–5") && rows[2][:text].equals("6m"));
-    // A goal met, or passed, is done.
-    Store.putDay(ws, {"as" => [[T0, 75, Act.CARDIO, 75, 14, 90], [T0, 80, Act.CARDIO, 80, 0, 90], [T0, 45, Act.STRENGTH, -1, -1, 80],
-        [T0, 45, Act.STRENGTH, -1, -1, 80], [T0, 45, Act.STRENGTH, -1, -1, 80], [T0, 45, Act.STRENGTH, -1, -1, 80]]});
-    rows = Plan.dashboard(Plan.ctx(T0, TZ))[:rows];
-    Test.assert(rows[0][:text].equals("Done") && rows[0][:met] && rows[1][:text].equals("Done") && rows[1][:met]);
-    Test.assert(rows[2][:text].equals("6m") && !rows[2][:met]);
-    // A goal that is off has no row.
-    Goals.save([[1, 3], [0, 150], [1, 20]]);
-    rows = Plan.dashboard(Plan.ctx(T0, TZ))[:rows];
-    Test.assert(rows.size() == 2 && rows[1][:name].equals("Zone 4–5"));
-    Goals.save([[0, 3], [0, 150], [0, 20]]);
-    Test.assert(Plan.dashboard(Plan.ctx(T0, TZ))[:rows].size() == 0);
-    return true;
-}
-
-(:test)
-function appDashboardGoalBarsShareTheirEdges(logger as Test.Logger) as Boolean {
-    fresh();
-    var c = Plan.ctx(T0, TZ);
-    Goals.save([[1, 3], [1, 150], [1, 20]]);
-    var dc = new ChartsDc();
-    Pages.dashboard(dc, c);
-    // The three unfilled Strength boxes and the two minute tracks.
-    Test.assert(dc.bars.size() == 5);
-    Test.assert(dc.bars[0][0] == 98);
-    Test.assert(dc.bars[2][0] + dc.bars[2][2] == 222);
-    for (var i = 3; i < 5; i++) { Test.assert(dc.bars[i][0] == 98 && dc.bars[i][2] == 124); }
-    Test.assert(dc.textAt(222, "3 left", Draw.grey) && dc.textAt(222, "150m", Draw.grey) && dc.textAt(222, "20m", Draw.grey));
     return true;
 }
 
@@ -5119,7 +5011,7 @@ function sickDaysAreMarkedAcrossMidnightAndWhenSwitchedOffJustAfterIt(logger as 
 }
 
 (:test)
-function sickDashboardSaysSickAndTheUsualBandAndPausesTheGoals(logger as Test.Logger) as Boolean {
+function sickTodaySaysTakeItEasyAndTheUsualBandAndPausesTheGoals(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2027-01-15"); // Friday: the Monday workout fixture is outside the taught days.
     var now = local(d, 8, 0);
@@ -5131,25 +5023,21 @@ function sickDashboardSaysSickAndTheUsualBandAndPausesTheGoals(logger as Test.Lo
     Store.putDay(d, {"c" => 30000, "t" => 2.5});
     Snap.refresh(now, false);
     var t = Plan.dashboard(Plan.ctx(now, tz));
-    Test.assert(!t[:sick] && !t[:paused] && t[:left].size() == 2 && t[:rows][0][:text].equals("2 left"));
+    Test.assert(!t[:sick]);
     Store.put("sk", 1);
     Snap.refresh(now, false);
     t = Plan.dashboard(Plan.ctx(now, tz));
-    Test.assert(t[:sick] && t[:paused] && t[:left].size() == 3);
-    Test.assert(t[:left][0].equals("Sick") && t[:left][1].equals("usual") && t[:left][2].equals("8–16"));
-    // Goals below target say nothing of what is to go and are paused; a goal met stays Done.
-    Test.assert(t[:rows][0][:text] == null && t[:rows][0][:paused] && !t[:rows][0][:met]);
-    Test.assert(t[:rows][1][:text].equals("Done") && t[:rows][1][:met] && !t[:rows][1][:paused]);
+    Test.assert(t[:sick] && t[:state] == null && t[:head].equals("Take it easy") && t[:aim].equals("Usual 8–16"));
     // The Week page says so for every row.
     var w = Plan.week(Plan.ctx(now, tz));
     Test.assert(w[0][:sick] && w[0][:paused] && !w[1][:paused] && w[1][:sick]);
-    // No band yet: "Sick" alone, and exertion not read changes nothing.
+    // No band yet: no range, and exertion not read changes nothing.
     fresh();
     Store.put("sk", 1);
-    Store.putDay(d, {});
+    Store.putDay(d, {"rc" => 40});
     Snap.refresh(now, false);
     t = Plan.dashboard(Plan.ctx(now, tz));
-    Test.assert(t[:sick] && t[:left].size() == 1 && t[:left][0].equals("Sick"));
+    Test.assert(t[:sick] && t[:aim] == null && t[:head].equals("Take it easy"));
     return true;
 }
 
@@ -5166,7 +5054,7 @@ function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Bool
     Store.put("sk", 1);
     Snap.refresh(now, false);
     var dash = new PageView(:dashboard);
-    Test.assert(wrote(dash, "Sick") && wrote(dash, "usual") && wrote(dash, "8–16") && wrote(dash, "Goals paused"));
+    Test.assert(wrote(dash, "Usual 8–16") && wrote(dash, "Week ›"));
     var week = new PageView(:week);
     var dc = new PageDc();
     drawn(week, dc);
@@ -5176,7 +5064,7 @@ function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Bool
     // Strength's one box, Zone 2's and Zone 4-5's fills are grey, not Exertion's blue.
     Test.assert(grey == 3);
     Store.drop("sk");
-    Test.assert(wrote(new PageView(:week), "THIS WEEK") && !wrote(new PageView(:dashboard), "Goals paused"));
+    Test.assert(wrote(new PageView(:week), "THIS WEEK") && !wrote(new PageView(:dashboard), "Week ›"));
     Nav.clock = null;
     return true;
 }

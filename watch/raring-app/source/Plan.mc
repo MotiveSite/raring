@@ -22,65 +22,45 @@ module Plan {
         return [(diff > 0 ? "+" : diff < 0 ? "−" : "") + diff.abs().toString(), mood];
     }
 
-    // Last night's reading beside its usual: ["HRV", "48", its difference
-    // from the usual and whether it is better], null for a night without one.
-    // The difference is absent until there is a usual.
-    function reading(label, v, u, upBetter) {
-        if (!(v instanceof Number)) { return null; }
-        return [label, v.toString(), u == null ? null : change(v - u, upBetter)];
-    }
-
-    // The first page: Exertion against the aim, Recovery with the readings
-    // behind it, and what is left of each week goal that is on. Nothing here
-    // is zero when it is unread: Exertion and Recovery are null, a line is
-    // left out, and the Garmin account's state takes the readings' place.
+    // Raring Today, the app's home. Nothing here is zero when it is unread:
+    // Exertion and Recovery are null. The headline says what keeps the night
+    // waiting or the account from syncing, else where Exertion stands.
     function dashboard(c) {
-        var t = todayScores(c);
-        var out = {:e => t[:e], :lo => t[:lo], :hi => t[:hi], :prov => t[:prov], :rec => t[:rec], :rows => [], :reads => []};
-        // Under the Exertion number; grey while there is nothing to measure against.
-        // While I'm sick: "Sick" and the usual band, or "Sick" alone, whatever Exertion is.
-        out[:sick] = t[:sick];
-        if (t[:sick]) {
-            out[:left] = t[:lo] == null ? ["Sick"] : ["Sick", "usual", t[:lo].toString() + "–" + t[:hi].toString()];
-            out[:quiet] = true;
-        } else if (t[:e] == null) {
-            out[:left] = t[:lo] == null ? null : [t[:lo].toString() + "–" + t[:hi].toString(), "aim"];
-            out[:quiet] = true;
-        } else if (t[:lo] == null || t[:prov]) {
-            out[:left] = ["Aim", "learning"];
-            out[:quiet] = true;
-        } else {
-            out[:left] = SnapText.toAim(t[:e], t[:lo], t[:hi]);
-            out[:quiet] = false;
-        }
-        out[:word] = t[:rec] == null ? null : SnapText.recWord(t[:rec]);
+        var out = todayScores(c);
         var dd = c[:dd];
-        var hv = dd == null ? null : dd["hv"];
-        var rh = dd == null ? null : dd["rh"];
-        if (hv instanceof Number || rh instanceof Number) {
-            var u = usual(c[:d]);
-            var hrv = reading("HRV", hv, u[2], true);
-            var rhr = reading("RHR", rh, u[3], false);
-            if (hrv != null) { out[:reads].add(hrv); }
-            if (rhr != null) { out[:reads].add(rhr); }
+        var now = c[:now];
+        var status = out[:rec] == null ? PersonalAppHost.status(now) : null;
+        var waiting = PersonalAppHost.WAITING.equals(status);
+        // A night with a reading in is past telling about the account, unless it still waits.
+        if (!waiting && dd != null && (dd["hv"] instanceof Number || dd["rh"] instanceof Number)) { status = null; }
+        out[:status] = status;
+        var lo = out[:lo];
+        var hi = out[:hi];
+        var e = out[:e];
+        var sick = out[:sick];
+        out[:aim] = lo == null ? null : (sick ? "Usual " : out[:prov] ? "Early aim " : "Aim ") + lo + "–" + hi;
+        out[:state] = null;
+        out[:note] = null;
+        if (waiting) {
+            out[:head] = missingNight(dd);
+            out[:note] = dd != null && dd["sl"] != null && dd["hv"] == null && dd["rh"] == null ? dur(dd["sl"]) + " asleep" : nightChecked(c);
+        } else if (status != null) {
+            out[:head] = status;
+        } else if (sick) {
+            out[:head] = "Take it easy";
+        } else if (e == null) {
+            out[:head] = "Not read yet";
+        } else if (lo == null) {
+            out[:head] = "Aim needs more days";
+        } else if (out[:prov]) {
+            out[:head] = "Learning your aim";
+        } else {
+            var state = Edge.aimState(e, lo, hi);
+            out[:state] = state;
+            out[:head] = state == 0 ? "Room to move" : state == 1 ? "Effort fits" : "Enough today";
         }
-        var status = t[:rec] == null ? PersonalAppHost.status(c[:now]) : null;
-        out[:status] = out[:reads].size() == 0 || PersonalAppHost.WAITING.equals(status) ? status : null;
-        if (PersonalAppHost.WAITING.equals(status)) {
-            out[:missing] = missingNight(dd);
-            out[:checked] = nightChecked(c);
-            if (out[:reads].size() == 0 && dd != null && dd["sl"] != null) { out[:sleep] = dur(dd["sl"]) + " asleep"; }
-        }
-        var w = week(c);
-        out[:paused] = t[:sick];
-        for (var i = 0; i < w.size(); i++) {
-            var g = w[i];
-            if (!g[:on]) { continue; }
-            var left = g[:target] - g[:done];
-            // Paused goals say nothing of what is to go; one already met still says Done.
-            out[:rows].add({:name => g[:name], :done => g[:done], :target => g[:target], :frac => g[:frac], :boxes => g[:boxes],
-                :met => left <= 0, :paused => g[:paused], :text => left <= 0 ? "Done" : g[:paused] ? null : g[:goal] == Goals.STRENGTH ? left.toString() + " left" : left.toString() + "m"});
-        }
+        var plan = SnapText.sleep();
+        out[:bed] = SnapText.liveBed(plan, now, c[:tz]) ? plan["bt"] : null;
         return out;
     }
 

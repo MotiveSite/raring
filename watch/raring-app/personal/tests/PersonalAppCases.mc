@@ -836,7 +836,7 @@ module PersonalAppCases {
         require(PersonalReads.record()["revision"] == 1 && PersonalReads.stopped() && gets == 0 &&
             Menu.line(Nav.now()).equals("Sync stopped") && Menu.account(Nav.now()).equals("Sync stopped"),
             "failed replacement did not preserve the stopped connection");
-        require(dashboard[:reads].size() > 0 && dashboard[:status] == null, "stopped status hid good readings");
+        require(dashboard[:rec] != null && dashboard[:status] == null, "stopped status hid good readings");
         c[:dd] = null;
         require("Sync stopped".equals(Plan.dashboard(c)[:status]), "Dashboard did not show stopped fallback");
         var snap = SnapText.get();

@@ -72,7 +72,7 @@ module Pages {
 
     // Paints page `id`; returns how many of its rows didn't fit below `top`.
     function draw(dc, id, c, top) {
-        if (id == :dashboard) { dashboard(dc, c); }
+        if (id == :dashboard) { RaringPage.draw(dc, plan(:dashboard, c)); }
         else if (id == :today) { today(dc, c); }
         else if (id == :sleep) { SleepStory.tonight(dc, c); }
         else if (id == :sleepHistory) { SleepStory.timing(dc, c); }
@@ -285,184 +285,6 @@ module Pages {
 
     // The colour of a change: green better, amber worse, grey none.
     function mood(m) { return m > 0 ? Draw.good : m < 0 ? Draw.caution : Draw.grey; }
-
-    const DASHBOARD_SPLIT_X = 98;
-    const DASHBOARD_RULE_Y = 124;
-
-    // The dashboard, with the same layout as Raring Face: Exertion's column
-    // with the aim over it on the left; Recovery with last night's readings
-    // on the right; under a rule, what is left of each week goal.
-    function dashboard(dc, c) {
-        var t = plan(:dashboard, c);
-        var top = 40;
-        var bottom = 220;
-        var x = 81;
-        var w = 10;
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x, top, w, bottom - top);
-        var e = t[:e];
-        if (e != null && e > 0) {
-            var fy = bottom - (bottom - top) * e / 100.0;
-            dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(x, fy, w, bottom - fy);
-        }
-        if (t[:lo] != null) {
-            var yh = bottom - (bottom - top) * t[:hi] / 100.0;
-            var yl = bottom - (bottom - top) * t[:lo] / 100.0;
-            dc.setColor(t[:prov] == true ? Draw.grey : Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(2);
-            dc.drawRectangle(x - 4, yh, w + 8, yl - yh);
-            dc.setPenWidth(1);
-        }
-        var score = e == null ? "--" : e.toString();
-        var scoreSize = 42;
-        // Keep the three-digit score clear of the page dots with the wider AMOLED font.
-        if (Draw.amoled && e == 100) {
-            while (scoreSize > Draw.LEAST && Draw.width(dc, score, scoreSize) > 66 - Draw.inset(120, scoreSize)) {
-                scoreSize--;
-            }
-        }
-        Draw.text(dc, 66, 120, score, scoreSize, e == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_RIGHT);
-        var left = t[:left];
-        if (t[:sick]) {
-            // "Sick" in ink, then the usual band under it in grey, over three lines.
-            Draw.text(dc, 66, 156, left[0], 20, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-            for (var i = 1; i < left.size(); i++) { Draw.text(dc, 66, 156 + 18 * i, left[i], 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT); }
-        } else if (left != null) {
-            var quiet = t[:quiet];
-            var learning = left[1] != null && left[1].equals("learning");
-            // The wider learning line stays above the last dot and beside the aim box.
-            Draw.text(dc, learning ? 70 : 66, learning ? 142 : 158, left[0], learning ? 22 : quiet ? 18 : 20, quiet ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-            var labelSize = learning ? 18 : 14;
-            if (learning) {
-                while (labelSize > Draw.LEAST && Draw.width(dc, left[1], labelSize) > 74 - (130 - Draw.room(163, labelSize) / 2)) {
-                    labelSize--;
-                }
-            }
-            Draw.text(dc, learning ? 74 : 66, learning ? 163 : 176, left[1], labelSize, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-        }
-        dashboardNight(dc, t);
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(DASHBOARD_SPLIT_X, DASHBOARD_RULE_Y, 136, 2);
-        var rows = t[:rows];
-        var paused = t[:paused];
-        if (rows.size() == 0) {
-            Draw.text(dc, 166, 168, paused ? "Goals paused" : "Weekly goals off", 18, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-            return;
-        }
-        var leftEdge = DASHBOARD_SPLIT_X;
-        var rightEdge = 222;
-        var y0 = 176 - 15 * (rows.size() - 1);
-        var step = 30;
-        if (paused) {
-            // "Goals paused" takes a line between the rule and the rows, which close up under it.
-            Draw.text(dc, leftEdge, 140, "Goals paused", 16, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            step = 25;
-            y0 = 209 - step * (rows.size() - 1);
-        }
-        var barHeight = paused ? 3 : 5;
-        for (var i = 0; i < rows.size(); i++) {
-            var r = rows[i];
-            var y = y0 + step * i;
-            // Keep the bars aligned. A long amount can use space beyond its
-            // bar, up to the curve at its baseline (the amounts have no descenders).
-            var amountX = rightEdge;
-            var size = paused ? 20 : 22;
-            var amount = r[:text];
-            while (amount != null && size > 16) {
-                var need = leftEdge + Draw.width(dc, r[:name], size) + 8 + Draw.width(dc, amount, size);
-                if (need <= rightEdge) { break; }
-                if (size == 20) {
-                    var limit = 130 + Draw.room(y, 0) / 2;
-                    if (!Draw.amoled || need <= limit) {
-                        amountX = need < limit ? need : limit;
-                        break;
-                    }
-                }
-                size--;
-            }
-            Draw.text(dc, leftEdge, y, r[:name], size, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, amountX, y, amount, size, r[:met] ? Draw.good : Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-            var colour = r[:met] ? Draw.good : r[:paused] ? Draw.grey : Draw.ex;
-            // Leave a gap below descenders and above the next label.
-            if (r[:boxes]) { Draw.boxes(dc, leftEdge, y + 6, rightEdge - leftEdge, barHeight, r[:done], r[:target], colour); }
-            else { Draw.bar(dc, leftEdge, y + 6, rightEdge - leftEdge, barHeight, r[:frac], colour); }
-        }
-    }
-
-    function dashboardNight(dc, t) {
-        var left = DASHBOARD_SPLIT_X;
-        var rec = t[:rec];
-        var word = t[:word];
-        var score = rec == null ? "--" : rec.toString();
-        var x = left + 8;
-        var wordSize = 21;
-        var wordY = 69;
-        var gap = 4;
-        var scoreSize = 46;
-        var scoreWidth = Draw.width(dc, score, scoreSize);
-        if (word != null) {
-            // Leave room for the Start arc. A wider system font may need a
-            // smaller score even at the smallest status-label size.
-            while (true) {
-                var right = 130 + Draw.room(wordY, wordSize) / 2 - 6;
-                var start = right - scoreWidth - gap - Draw.width(dc, word, wordSize);
-                if (start >= left || scoreSize == 40) {
-                    if (start < x) { x = start < left ? left : start; }
-                    break;
-                }
-                if (wordSize > 18) { wordSize--; }
-                else { scoreSize--; scoreWidth = Draw.width(dc, score, scoreSize); }
-            }
-        }
-        Draw.text(dc, x, rec == null ? 60 : wordY, score, scoreSize, rec == null ? Draw.grey : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, x + scoreWidth + gap, wordY, word, wordSize, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-
-        var reads = t[:reads];
-        var firstY = 90;
-        if (reads.size() == 0 && t[:missing] != null) {
-            Draw.text(dc, x, 87, t[:missing], 16, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, x, 110, t[:sleep] == null ? t[:checked] : t[:sleep], 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            return;
-        }
-        if (t[:status] != null && t[:missing] == null) {
-            var lines = Draw.split(t[:status]);
-            for (var i = 0; i < lines.size(); i++) { Draw.text(dc, x, firstY + 26 * i, lines[i], 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT); }
-            return;
-        }
-        // Right-align both readings against the widest one, then start both
-        // changes at the same x. Measure the width from the first row's curve.
-        if (reads.size() == 0) { return; }
-        var detailSize = 21;
-        var readSize = 25;
-        var valueEnd = left;
-        while (true) {
-            var labelWidth = 0;
-            var valueWidth = 0;
-            var changeWidth = 0;
-            for (var i = 0; i < reads.size(); i++) {
-                var r = reads[i];
-                var lw = Draw.width(dc, r[0], detailSize);
-                var vw = Draw.width(dc, r[1], readSize);
-                var cw = r[2] == null ? 0 : Draw.width(dc, r[2][0], detailSize);
-                if (lw > labelWidth) { labelWidth = lw; }
-                if (vw > valueWidth) { valueWidth = vw; }
-                if (cw > changeWidth) { changeWidth = cw; }
-            }
-            valueEnd = left + labelWidth + 8 + valueWidth;
-            if (detailSize == 18 || valueEnd + 8 + changeWidth <= 130 + Draw.room(firstY, readSize) / 2) { break; }
-            detailSize--;
-            readSize--;
-        }
-        for (var i = 0; i < reads.size(); i++) {
-            var y = firstY + 26 * i;
-            var r = reads[i];
-            Draw.text(dc, left, y, r[0], detailSize, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, valueEnd, y, r[1], readSize, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-            if (r[2] != null) { Draw.text(dc, valueEnd + 8, y, r[2][0], detailSize, mood(r[2][1]), Graphics.TEXT_JUSTIFY_LEFT); }
-        }
-        if (reads.size() == 1 && t[:missing] != null) { Draw.text(dc, x, 115, t[:missing], 16, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT); }
-    }
 
     // Running VO2 max over six months as bars, resting heart rate and HRV
     // as lines, and Garmin's fitness age beside its 30-day direction.
@@ -983,18 +805,20 @@ class PageView extends WatchUi.View {
             WatchUi.requestUpdate();
             return true;
         }
-        if (x < Pages.DASHBOARD_SPLIT_X) {
+        var t = Pages.plan(:dashboard, c);
+        if (y >= RaringPage.FOOT_Y) {
+            id = t[:sick] ? :week : :sleep;
+            side = 0;
+            WatchUi.requestUpdate();
+        } else if (y >= RaringPage.SCORES_Y && x >= 130) {
             id = :today;
             WatchUi.requestUpdate();
-        } else if (y < Pages.DASHBOARD_RULE_Y) {
+        } else if (y >= RaringPage.SCORES_Y || t[:status] != null) {
             if (Pages.plan(:morning, c) != null || PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
                 push(:morning);
             } else if (PersonalAppHost.status(c[:now]) != null) {
                 push(:garmin);
             }
-        } else {
-            id = :week;
-            WatchUi.requestUpdate();
         }
         return true;
     }
@@ -1034,7 +858,7 @@ class PageView extends WatchUi.View {
             else { stopStress(); }
         }
         var at = loop.indexOf(id);
-        if (at >= 0) { Draw.dots(dc, loop.size(), at); }
+        if (at >= 0) { Draw.dots(dc, loop.size(), at, id == :dashboard ? RaringPage.DOTS_R : Draw.EDGE - 4); }
         var tabs = wind == null ? pageNames() : null;
         if (tabs != null) {
             Draw.pageTabs(dc, tabs, side);

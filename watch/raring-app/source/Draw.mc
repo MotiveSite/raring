@@ -317,9 +317,9 @@ module Draw {
 
     // Vertical pages: dots by the left edge, 7 degrees apart, the first at
     // the top, the current one larger and in ink.
-    function dots(dc, n, at) {
+    function dots(dc, n, at, r) {
         for (var i = 0; i < n; i++) {
-            var p = pol(270 + ((n - 1) / 2.0 - i) * 7, EDGE - 4);
+            var p = pol(270 + ((n - 1) / 2.0 - i) * 7, r);
             dc.setColor(i == at ? ink : track, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(p[0], p[1], i == at ? 3 : 2);
         }
