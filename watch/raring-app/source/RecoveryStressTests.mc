@@ -93,6 +93,17 @@ function sharedRecordingTimeCountsOnce(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function activityNamesSitOverTheirRecordings(logger as Test.Logger) as Boolean {
+    var d = Calendar.civil(2027, 1, 19);
+    var seven = local(d, 7, 0);
+    var dc = topicDc();
+    // Real epoch times: a midpoint taken by adding two of them overflows.
+    Stress.names(dc, [{:start => local(d, 16, 0), :end => local(d, 18, 0), :name => "Run"}], seven, local(d, 19, 0));
+    Test.assert(dc.text.size() == 1 && dc.text[0][0] == 38 + 184 * 10 / 12);
+    return true;
+}
+
+(:test)
 function activityPagesShowWhatWasCountedAndStepBetweenRecordings(logger as Test.Logger) as Boolean {
     fresh();
     try {
@@ -217,10 +228,18 @@ function tonightsNeedSaysWhenGarminsNumberWasRead(logger as Test.Logger) as Bool
         // A time from an earlier day does not vouch for tonight's number.
         Store.put("gz", [d - 1, 7 * 3600]);
         Test.assert(RecoveryPages.need(Nav.context())[:asOf].equals("read time unknown"));
+        // The app's debt is a fraction of a minute; the need shown is whole.
         night["pn"] = 0;
+        night["sdb"] = 5.4;
         Store.putDay(d, night);
-        Test.assert(RecoveryPages.need(Nav.context())[:from] == :estimate);
+        Store.putDay(d - 1, sleepNight(d - 1, 420, 480, 0));
+        n = RecoveryPages.need(Nav.context());
+        Test.assert(n[:from] == :estimate && n[:min] == 485 && n[:debt] == 5);
+        dc = topicDc();
+        RecoveryPages.drawNeed(dc, Nav.context());
+        Test.assert(dc.says("8h 05") && dc.says("+5 min"));
         Store.drop(Store.dayKey(d));
+        Store.drop(Store.dayKey(d - 1));
         dc = topicDc();
         RecoveryPages.drawNeed(dc, Nav.context());
         Test.assert(dc.says("None") && dc.says("no Garmin need") && !dc.starts("as of"));

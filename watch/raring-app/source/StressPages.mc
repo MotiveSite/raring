@@ -372,7 +372,7 @@ module Stress {
                 if (text.find(n) == null) { text += (text.length() == 0 ? "" : "+") + n; }
             }
             var half = Draw.width(dc, text, 14) / 2;
-            var mid = 38 + 184 * (Stats.clamp((g[:from] + g[:to]) / 2, from, to) - from) / (to - from);
+            var mid = 38 + 184 * (Stats.clamp(g[:from] + (g[:to] - g[:from]) / 2, from, to) - from) / (to - from);
             mid = Stats.clamp(mid, 38 + half, 224 - half);
             var free = true;
             for (var i = 0; i < taken.size(); i++) {

@@ -374,7 +374,7 @@ module RecoveryPages {
         var base = input["baseline"];
         var next = input["next"];
         var out = {:base => base, :min => null, :from => :none};
-        var min = next != null ? next : Bed.fallbackNeed(d, c[:tz], base, input["debt"]);
+        var min = next != null ? next : SnapText.wholeMinutes(Bed.fallbackNeed(d, c[:tz], base, input["debt"]));
         if (min == null || min < 240 || min > 720) { return out; }
         out[:min] = min;
         if (next != null) {
