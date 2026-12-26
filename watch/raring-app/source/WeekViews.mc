@@ -117,7 +117,7 @@ class WeekDayView extends WatchUi.View {
         WeekPages.title(dc, WeekPages.dated(day));
         var list = rows();
         if (list.size() == 0) {
-            Draw.centre(dc, 130, Store.day(day) == null ? "Not recorded" : "No saved activity", 21, Draw.grey);
+            Draw.centre(dc, 130, Week.recorded(Store.day(day)) ? "No saved activity" : day == today ? "Not read yet" : "Not recorded", 21, Draw.grey);
         }
         for (var i = 0; i < SHOWN && top + i < list.size(); i++) {
             var r = list[top + i];
@@ -181,11 +181,12 @@ class WeekCountedView extends WatchUi.View {
         var set = Goals.settings();
         var p = Goals.progress(goal, ws);
         WeekPages.title(dc, Goals.name(goal));
-        var total = goal == Goals.STRENGTH ? WeekPages.amount(goal, p[0]) : p[0] + (p[2] > 0 ? "+" : "") + " min";
-        Draw.centre(dc, 85, total, 40, Draw.ex);
+        var read = Week.anyRecorded(ws);
+        var total = !read ? "–" : goal == Goals.STRENGTH ? WeekPages.amount(goal, p[0]) : p[0] + (p[2] > 0 ? "+" : "") + " min";
+        Draw.centre(dc, 85, total, 40, read ? Draw.ex : Draw.grey);
         Draw.centre(dc, 107, set[goal][0] != 1 ? "goal off" : "of " + set[goal][1] + (goal == Goals.STRENGTH ? "" : " min"), 18, Draw.grey);
         var list = rows();
-        if (list.size() == 0) { Draw.centre(dc, 160, "Nothing yet this week", 20, Draw.grey); }
+        if (list.size() == 0) { Draw.centre(dc, 160, read ? "Nothing yet this week" : "Not read yet", 20, Draw.grey); }
         for (var i = 0; i < SHOWN && top + i < list.size(); i++) {
             var at = top + i;
             var d = list[at][0];
@@ -249,9 +250,9 @@ class WeekSumsView extends WatchUi.View {
     private function drawSleep(dc, ws, thisWeek) {
         var s = Week.sleep(ws, thisWeek);
         var running = ws == thisWeek;
-        var head = s[0] != null ? s[0] + "%" : running ? "No nights" : "Too few";
+        var head = s[0] != null ? s[0] + "%" : running || s[1] == 0 ? "No nights" : "Too few";
         Draw.centre(dc, 79, head, s[0] != null ? 40 : 34, Draw.ink);
-        var sub = s[0] == null ? s[1] + " of 7 nights counted" :
+        var sub = s[0] == null ? (s[1] == 0 ? "none counted" : s[1] + " of 7 nights counted") :
             running ? "so far, " + s[1] + (s[1] == 1 ? " night" : " nights") :
             WeekViews.duration(s[2]) + " of " + WeekViews.duration(s[3]);
         Draw.centre(dc, 100, sub, 17, Draw.grey);
@@ -304,7 +305,7 @@ class WeekSumsView extends WatchUi.View {
         Draw.centre(dc, 84, head, why == null ? 44 : 32, Draw.ink);
         Draw.centre(dc, 106, sub, 16, Draw.grey);
         var set = ws == thisWeek ? Goals.settings() : Week.targets(ws, thisWeek);
-        var kept = Store.range(ws, ws + 6).size() > 0;
+        var kept = Week.anyRecorded(ws);
         for (var g = 0; g < Goals.COUNT; g++) {
             var y = 134 + 31 * g;
             var on = set != null && set[g][0] == 1;
@@ -319,7 +320,8 @@ class WeekSumsView extends WatchUi.View {
             WeekPages.right(dc, 180, y, kept ? WeekPages.of(p[0], target, p[2]) : "–", 17, Draw.ink);
             var share = p[0] >= target ? 100 : p[0] * 100 / target;
             if (why == null) { WeekPages.right(dc, 228, y, share + "%", 17, Draw.ex); }
-            Draw.bar(dc, 34, y + 6, 194, 6, share / 100.0, Draw.ex);
+            Draw.bar(dc, 34, y + 6, 194, 6, kept ? share / 100.0 : 0.0, Draw.ex);
+            if (!kept) { WeekPages.hatch(dc, 34, y + 6, 228, 6); }
         }
     }
 }

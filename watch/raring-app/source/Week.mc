@@ -32,6 +32,19 @@ module Week {
         if (added) { Store.put(KEY, out); }
     }
 
+    // Whether the watch has read a day's activities: the collector leaves
+    // covered heart-rate seconds or activity rows. A night imported from
+    // Garmin alone says nothing about workouts.
+    function recorded(dd) { return dd != null && (dd["c"] != null || dd["as"] instanceof Array); }
+
+    // Whether any day of the week starting on `ws` has been read.
+    function anyRecorded(ws) {
+        for (var d = ws; d < ws + 7; d++) {
+            if (recorded(Store.day(d))) { return true; }
+        }
+        return false;
+    }
+
     function history() {
         var h = Store.get(KEY);
         return h instanceof Array ? h : [];
@@ -97,7 +110,7 @@ module Week {
             }
         }
         var why = Goals.sick(ws) || (now && Snap.sick()) ? :sick : now ? :now : set == null ? :unsaved :
-            parts.size() == 0 ? :off : Store.range(ws, ws + 6).size() == 0 ? :unread : null;
+            parts.size() == 0 ? :off : !anyRecorded(ws) ? :unread : null;
         if (why != null) { return [why, null, false, parts]; }
         // The average of each goal's share, each at most 1, rounded down once.
         var num = 0;

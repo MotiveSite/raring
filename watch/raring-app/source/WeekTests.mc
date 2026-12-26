@@ -112,9 +112,12 @@ function weekGoalScoreLeavesSickAndEmptyWeeksUnscored(logger as Test.Logger) as 
     fresh();
     var ws = weekMonday();
     Goals.confirm(ws, weekGoals(2, 150, 20));
-    // No day of the week was kept: unknown, not zero.
+    // No day of the week was read: unknown, not zero. A night from Garmin
+    // alone reads no workouts.
     Test.assert(Week.goals(ws, ws + 7)[0] == :unread);
-    Store.putDay(ws + 1, {});
+    Store.putDay(ws + 1, {"sl" => 480, "nd" => 480});
+    Test.assert(Week.goals(ws, ws + 7)[0] == :unread);
+    Store.putDay(ws + 1, {"c" => 0});
     Test.assert(Week.goals(ws, ws + 7)[1] == 0);
     Store.putDay(ws + 3, {"sk" => 1, "sl" => 480, "nd" => 480});
     var score = Week.goals(ws, ws + 7);
@@ -151,8 +154,8 @@ function weekPagesSayWhatIsLeftAndWhichDayAddedIt(logger as Test.Logger) as Bool
     Store.putDay(ws + 3, {"as" => [[4, 28, Act.CARDIO, 18, 8, 90]]});
     var p = WeekPages.thisWeek(weekContext(ws + 3));
     Test.assertEqual("3 days left", p[:head]);
-    Test.assertEqual("1 left", WeekPages.word(p[:rows][Goals.STRENGTH]));
-    Test.assertEqual("43+ of 150", WeekPages.word(p[:rows][Goals.ZONE2]));
+    Test.assertEqual("1 left", WeekPages.word(p[:rows][Goals.STRENGTH], p[:read]));
+    Test.assertEqual("43+ of 150", WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
     Test.assertEqual("Last day", WeekPages.thisWeek(weekContext(ws + 6))[:head]);
     var days = WeekPages.days(weekContext(ws + 3));
     Test.assertEqual("43+ of 150", days[:rows][Goals.ZONE2][:total]);
@@ -272,5 +275,65 @@ function weekTopicPaintsFourPagesAndOpensOnlyWhatItNames(logger as Test.Logger) 
     Test.assert(WeekPages.tapDays(90, 100, 3) == 0 && WeekPages.tapDays(154, 100, 3) == 3 && WeekPages.tapDays(176, 100, 3) == null);
     Test.assert(WeekPages.tapScores(52, 90)[0] == :sleepSums && WeekPages.tapScores(52, 90)[1] == 0);
     Test.assert(WeekPages.tapScores(182, 160)[0] == :goalSums && WeekPages.tapScores(182, 160)[1] == 5);
+    return true;
+}
+
+// Every string a page writes.
+(:debug)
+function weekWords(view) {
+    var dc = new WeekDc();
+    drawn(view, dc);
+    var out = [];
+    for (var i = 0; i < dc.text.size(); i++) { out.add(dc.text[i][1]); }
+    return out;
+}
+
+(:test)
+function weekWithNothingReadShowsNoZero(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Nav.context()[:d];
+    var ws = Clock.weekStart(d);
+    Goals.confirm(d, weekGoals(2, 150, 20));
+    // Nights imported from Garmin, this week and last, read no workouts.
+    Store.putDay(ws, {"sl" => 400, "nd" => 480});
+    Store.putDay(ws - 7, {"sl" => 400});
+    var p = WeekPages.thisWeek(weekContext(d));
+    Test.assert(!p[:read]);
+    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read yet", WeekPages.word(p[:rows][g], p[:read])); }
+    var days = WeekPages.days(weekContext(d));
+    Test.assertEqual("Not read yet", days[:note]);
+    for (var g = 0; g < Goals.COUNT; g++) {
+        Test.assertEqual("–", days[:rows][g][:total]);
+        for (var i = 0; i < 7; i++) { Test.assert(days[:rows][g][:cells][i] == null); }
+    }
+    Test.assertEqual("Not recorded", WeekPages.last(weekContext(d))[:note]);
+    var counted = weekWords(new WeekCountedView(Goals.ZONE2));
+    Test.assert(counted.indexOf("–") >= 0 && counted.indexOf("Not read yet") >= 0 && counted.indexOf("0 min") < 0);
+    Test.assert(weekWords(new WeekDayView(d)).indexOf("Not read yet") >= 0);
+    Test.assert(weekWords(new WeekSumsView(WeekPages.SHOWN, true)).indexOf("0 of 150") < 0);
+    // Read, with nothing done, is zero.
+    Store.putDay(d, {"c" => 600});
+    p = WeekPages.thisWeek(weekContext(d));
+    Test.assertEqual("150 min left", WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
+    days = WeekPages.days(weekContext(d));
+    Test.assertEqual("0 of 150", days[:rows][Goals.ZONE2][:total]);
+    Test.assert(days[:rows][Goals.ZONE2][:cells][d - ws][0] == 0 && days[:note] == null);
+    return true;
+}
+
+(:test)
+function weekScoresDashAWeekWithNoNights(logger as Test.Logger) as Boolean {
+    fresh();
+    // Goals set, so no review stands in front of the page.
+    Goals.confirm(Nav.context()[:d], weekGoals(2, 150, 20));
+    var view = new PageInputView(:week);
+    view.selectSide(2);
+    var words = weekWords(view);
+    Test.assert(words.indexOf("few") < 0 && words.indexOf("0") < 0 && words.indexOf("–") >= 0);
+    var head = weekWords(new WeekSumsView(0, false));
+    Test.assert(head.indexOf("No nights") >= 0 && head.indexOf("Too few") < 0);
+    // Too few nights to score still says so.
+    Store.putDay(Clock.weekStart(Nav.context()[:d]) - 7, {"sl" => 400, "nd" => 480});
+    Test.assert(weekWords(view).indexOf("few") >= 0);
     return true;
 }
