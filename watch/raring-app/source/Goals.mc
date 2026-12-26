@@ -31,25 +31,39 @@ module Goals {
         return out;
     }
 
+    // What one activity row adds to goal `g`: sessions or minutes, or -1 when
+    // it may add something the watch couldn't read.
+    function credit(r, g) {
+        if (g == STRENGTH) { return r[2] == Act.STRENGTH ? 1 : r[2] == Act.UNSURE ? -1 : 0; }
+        if (r[2] != Act.CARDIO) { return 0; }
+        var m = r[g == ZONE2 ? 3 : 4];
+        return m < 0 ? -1 : m;
+    }
+
+    // The activity rows a day keeps.
+    function activities(dd) { return dd == null || !(dd["as"] instanceof Array) ? [] : dd["as"]; }
+
     // [done, covered, unread] for goal `g` over the week starting on day `ws`.
     function progress(g, ws) {
         var done = 0;
         var unread = 0;
         for (var d = ws; d < ws + 7; d++) {
-            var dd = Store.day(d);
-            var rows = dd == null || !(dd["as"] instanceof Array) ? [] : dd["as"];
+            var rows = activities(Store.day(d));
             for (var i = 0; i < rows.size(); i++) {
-                var r = rows[i];
-                if (g == STRENGTH) {
-                    if (r[2] == Act.STRENGTH) { done++; }
-                    else if (r[2] == Act.UNSURE) { unread++; }
-                } else if (r[2] == Act.CARDIO) {
-                    var m = r[g == ZONE2 ? 3 : 4];
-                    if (m < 0) { unread++; } else { done += m; }
-                }
+                var c = credit(rows[i], g);
+                if (c < 0) { unread++; } else { done += c; }
             }
         }
         return [done, unread == 0, unread];
+    }
+
+    // Whether I'm sick was on at any time in the week starting on day `ws`.
+    function sick(ws) {
+        for (var d = ws; d < ws + 7; d++) {
+            var dd = Store.day(d);
+            if (dd != null && dd["sk"] == 1) { return true; }
+        }
+        return false;
     }
 
     function name(g) { return ["Strength", "Zone 2", "Zone 4–5"][g]; }
@@ -64,16 +78,11 @@ module Goals {
         var rows = [];
         var met = 0;
         var scored = 0;
-        // Whether I'm sick was on at any time in the week starting on day `ws`.
-        var sick = false;
-        for (var d = ws; d < ws + 7 && !sick; d++) {
-            var dd = Store.day(d);
-            sick = dd != null && dd["sk"] == 1;
-        }
+        var ill = sick(ws);
         for (var g = 0; g < COUNT; g++) {
             if (set[g][0] != 1) { continue; }
             var p = progress(g, ws);
-            var status = p[0] >= set[g][1] ? MET : sick ? PAUSED : p[1] ? MISSED : UNSCORED;
+            var status = p[0] >= set[g][1] ? MET : ill ? PAUSED : p[1] ? MISSED : UNSCORED;
             if (status != UNSCORED && status != PAUSED) { scored++; }
             if (status == MET) { met++; }
             rows.add([g, p[0], set[g][1], status]);
@@ -84,6 +93,7 @@ module Goals {
     // One confirmation covers any number of missed weeks: the review shows
     // the last closed week and its keeping starts the current one.
     function confirm(today, set) {
+        Week.closeWeeks(today);
         save(set);
         Store.put("rv", {"wk" => Clock.weekStart(today), "set" => set});
     }

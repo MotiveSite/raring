@@ -65,11 +65,11 @@ module Nav {
         return Plan.ctx(t, Clock.offset(t));
     }
 
-    // The service can replace today's summary while the foreground holds it.
-    // Read that one day from storage before routing or marking This evening.
+    // The service can replace today's summary while the foreground holds it,
+    // so from 18:00 that one day is read from storage again.
     function pageContext() {
         var c = context();
-        if (eveningTime(c)) { c[:dd] = Store.readDay(Store.dayKey(c[:d])); }
+        if (Clock.secondOf(c[:now], c[:tz]) >= 18 * 3600) { c[:dd] = Store.readDay(Store.dayKey(c[:d])); }
         return c;
     }
 
@@ -115,7 +115,7 @@ module Nav {
 
     function reviewScreen() {
         readReminder();
-        var v = new ReviewView(true);
+        var v = new ReviewView();
         return [v, new ReviewDelegate(v)];
     }
 
@@ -177,8 +177,6 @@ module Nav {
     function open(view, delegate) {
         WatchUi.pushView(view, delegate, WatchUi.SLIDE_LEFT);
     }
-
-    function eveningTime(c) { return Clock.secondOf(c[:now], c[:tz]) >= 18 * 3600; }
 
     // The first open of a morning with something to say about last night shows
     // that update once. Mornings are before noon; the update is marked shown

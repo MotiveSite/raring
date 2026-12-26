@@ -6,7 +6,7 @@ import Toybox.Time;
 import Toybox.Timer;
 
 module StartupCheck {
-    const NOW = 1797422400; // 12:00 UTC, away from the automatic morning and evening pages.
+    const NOW = 1797422400; // 12:00 UTC, away from the automatic morning page.
     var _timer;
     var _reply;
     var _requests = 0;

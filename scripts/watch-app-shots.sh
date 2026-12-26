@@ -9,9 +9,8 @@
 # past radius 124 (the glance: past its width) or an ellipsis, or any ink
 # outside the glance lies past radius 128 (the simulator's bezel starts at
 # 129). Run it under scripts/watch-isolated.sh. Writes <name>-<theme>.png and
-# .log. The overview shot (the dashboard) walks the pages using the
-# simulator's buttons and taps before capturing the dashboard again. The
-# eveningLoop shot starts with the automatic evening update and walks the wrap.
+# .log. The overview shot (Raring Today) walks the topics and pages
+# with the simulator's buttons, swipes and taps before capturing it again.
 # Wind down captures the foreground menu route using the simulator's Start button.
 # Each menu shot waits for the line the app logs when it pushes the
 # menu over the dashboard. Menu2 is drawn by the system, so its text isn't in
@@ -254,7 +253,6 @@ shot() { # name time open-screen fixture [extra demo keys]
     local built log png=$out/$name-$theme.png drawn= walk=
     case $name in
       overview) walk=scripts/watch-app-walk.sh ;;
-      eveningLoop) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .* page=evening ' ;;
       windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw .*page=menu$' ;;
     esac
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
@@ -366,9 +364,6 @@ shot sleepHistory 21:25 sleep bedtime '"side" => 1'
 shot windDown 22:00 "" bedtime '"menu" => true, "windDown" => true'
 shot windLate 22:54 "" bedtime '"menu" => true, "windDown" => true'
 shot sleepNoBed 21:25 sleep trained
-shot evening 19:20 evening bedtime
-shot eveningAfterBed 22:20 evening bedtime
-shot eveningLoop 22:20 "" bedtime '"autoEvening" => true'
 shot menu 07:20 "" dashboard '"menu" => true'
 shot menuGarmin 07:20 "" dashboard '"menu" => true'
 shot todayWaiting 08:20 today trained '"connected" => true'

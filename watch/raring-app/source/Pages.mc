@@ -53,8 +53,6 @@ module Pages {
         if (id == :today) { return Plan.summary(c, plan(:made, c)); }
         if (id == :made) { return Plan.made(c); }
         if (id == :sleepHistory) { return SleepStory.history(c); }
-        if (id == :evening) { return Plan.evening(c); }
-        if (id == :week) { return Plan.week(c); }
         if (id == :trends) { return Plan.trends(c); }
         if (id == :bigger) { return Plan.bigger(c); }
         return Plan.morning(c);
@@ -62,8 +60,7 @@ module Pages {
 
     // Paints a page no topic draws; returns how many of its rows didn't fit below `top`.
     function draw(dc, id, c, top) {
-        if (id == :evening) { evening(dc, c); }
-        else if (id == :morning) { return morning(dc, c, top); }
+        if (id == :morning) { return morning(dc, c, top); }
         else if (id == :made) { return made(dc, c, top); }
         return 0;
     }
@@ -140,60 +137,10 @@ module Pages {
         return rows.size() - top - shown;
     }
 
-    // The evening update: effort against the aim, beside Recovery when
-    // there is one, then the bedtime and the day's Zone 2 credit.
-    function evening(dc, c) {
-        var t = plan(:evening, c);
-        Draw.crumb(dc, "This evening");
-        Draw.centre(dc, 78, t[:head], 30, t.hasKey(:state) && !t[:sick] ? Draw.aimColour(t[:state], t[:prov]) : Draw.ink);
-        var e = t[:e] == null ? "--" : t[:e].toString();
-        var eColour = t[:e] == null ? Draw.grey : Draw.ex;
-        if (t[:rec] != null) {
-            hero(dc, 80, 138, t[:rec].toString(), 58, Draw.recColour(t[:rec]), "Recovery");
-            hero(dc, 180, 138, e, 58, eColour, "Exertion");
-        } else {
-            hero(dc, 130, 138, e, 64, eColour, "Exertion");
-        }
-        Draw.centre(dc, 184, t[:line], 20, Draw.grey);
-        var more = Plan.workouts(c[:dd]);
-        Draw.centre(dc, 208, more[0], 20, Draw.ink);
-        Draw.centre(dc, 230, more[1], 18, Draw.grey);
-    }
-
     // A large reading with its name in capitals under it.
     function hero(dc, cx, y, v, px, colour, name) {
         Draw.text(dc, cx, y, v, px, colour, Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, cx, y + 22, name.toUpper(), 18, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    // Each goal on its own line: name, count against target, and its bar;
-    // a goal met turns green.
-    function week(dc, c) {
-        var w = plan(:week, c);
-        Draw.crumb(dc, w[0][:sick] ? "Goals paused" : "This week");
-        var unread = false;
-        var x = Draw.inset(86 + 48 * (w.size() - 1) + 12, 24);
-        var green = Draw.good;
-        for (var i = 0; i < w.size(); i++) {
-            var g = w[i];
-            var y = 86 + 48 * i;
-            var met = g[:on] && g[:done] >= g[:target];
-            var value = g[:text];
-            var px = 24;
-            while (px > 18 && Draw.width(dc, g[:name], px) + 10 + Draw.width(dc, value, px) > 260 - 2 * x) { px -= 1; }
-            Draw.text(dc, x, y, g[:name], px, g[:on] ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            // Words this size take no hue: the bar carries met (green).
-            Draw.text(dc, 260 - x, y, value, px, g[:on] ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-            if (!g[:on]) { continue; }
-            // A paused goal's bar is grey: nothing is to be caught up.
-            var colour = met ? green : g[:paused] ? Draw.grey : Draw.ex;
-            if (g[:boxes]) { Draw.boxes(dc, x, y + 8, 260 - 2 * x, 7, g[:done], g[:target], colour); }
-            else { Draw.bar(dc, x, y + 8, 260 - 2 * x, 7, g[:frac], colour); }
-            if (g[:unread] > 0) { unread = true; }
-        }
-        // Each goal counts unread workouts its own way, so one workout can
-        // be unread for two goals: no number.
-        if (unread) { Draw.centre(dc, 226, "Workouts not read", 18, Draw.grey); }
     }
 
     // Each closed day's Exertion, with next morning's Recovery on the same scale.
@@ -564,7 +511,7 @@ class PageView extends WatchUi.View {
     function nextSide() { return selectSide(side + 1); }
 
     // Opening the app catches up on what the watch kept and, once, shows a
-    // morning or evening update that is due.
+    // morning update that is due.
     function onShow() {
         if (!pushed) { Nav.catchUp(); }
         // A demo shot of the menu: the dashboard, then the menu over it, once.
@@ -584,10 +531,9 @@ class PageView extends WatchUi.View {
         if (id == :stress) { _asked = true; }
         var data = Nav.takeReminder(c);
         if (data != null) { openReminder(data); }
-        if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
+        if (_asked || DEMO != null) { return; }
         _asked = true;
-        var due = Nav.dueUpdate(c);
-        if (due == :morning && DEMO == null) {
+        if (Nav.dueUpdate(c) == :morning) {
             Pages.markUpdate(c, "mu");
             Pages.open(:morning);
         }
@@ -806,7 +752,7 @@ class PageView extends WatchUi.View {
             Draw.dots(dc, order.size(), order.indexOf(id), home ? RaringPage.DOTS_R : Draw.EDGE - 4);
         }
         if (names != null) { Draw.pageDots(dc, names.size(), side); }
-        if (names != null || id == :week || home) { Draw.startHint(dc); }
+        if (names != null || home) { Draw.startHint(dc); }
         else if (t == null && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         // The first dashboard frame and the collector do not load Weight's cache.
         _weightAction = home && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
@@ -818,7 +764,7 @@ class PageView extends WatchUi.View {
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var labels = {:dashboard => "dashboard", :sleep => "sleep", :week => "week", :bigger => "bigger",
-                :morning => "morning", :evening => "evening", :made => "made", :stress => "stress"};
+                :morning => "morning", :made => "made", :stress => "stress"};
             var pageName = wind != null ? "winddown" : labels[id];
             if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
@@ -872,8 +818,7 @@ class SiblingPicker extends WatchUi.Menu2InputDelegate {
 
 // The weekly review (design, "Required weekly review"): last week's results
 // first, then this week's goals to keep or change. Without a closed week (the
-// first setup) it opens on the goals. The goals list is also the editor Start
-// opens from the Week page, where saving returns to that page.
+// first setup) it opens on the goals.
 //
 // On the goals, Up and Down move between them and Start edits the one in
 // focus: Up and Down then change it and Start confirms. The last row keeps
@@ -881,7 +826,6 @@ class SiblingPicker extends WatchUi.Menu2InputDelegate {
 class ReviewView extends WatchUi.View {
     var at = 0;
     var results;
-    private var _review;
     private var _original;
     private var _set;
     private var _editing = false;
@@ -901,9 +845,8 @@ class ReviewView extends WatchUi.View {
     const ROW_STEP = 42;
     const PILL_Y = 194;
 
-    function initialize(review) {
+    function initialize() {
         View.initialize();
-        _review = review;
         start();
         // Demo shots: the goals list, a row in focus, one being changed.
         if (DEMO != null && DEMO["focus"] instanceof Number) {
@@ -913,13 +856,13 @@ class ReviewView extends WatchUi.View {
         }
     }
 
-    // From the start: the week of today, its goals as kept, and for the
-    // review last week's results first when there was a last week.
+    // From the start: the week of today, its goals as kept, and last week's
+    // results first when there was a last week.
     private function start() {
         _week = Clock.weekStart(Nav.context()[:d]);
         _original = Goals.settings();
         _set = _original;
-        results = _review && Goals.closedSettings() != null;
+        results = Goals.closedSettings() != null;
         at = 0;
         _editing = false;
         _pill = 0;
@@ -957,38 +900,26 @@ class ReviewView extends WatchUi.View {
 
     private function save() {
         var d = Nav.context()[:d];
-        // A week that closed while this screen, or the Week page under the
-        // editor, was open is reviewed first. The review starts over on it;
-        // the editor goes back to the Week page, which returns to the
-        // dashboard, which opens the review.
-        if (Clock.weekStart(d) != _week || (!_review && Snap.reviewOwed(d) != null)) {
-            if (!_review) {
-                WatchUi.popView(WatchUi.SLIDE_RIGHT);
-                return true;
-            }
+        // A week that closed while this screen was open is reviewed first.
+        if (Clock.weekStart(d) != _week) {
             start();
             WatchUi.requestUpdate();
             return true;
         }
         Goals.confirm(d, _set);
         Snap.refresh(Nav.now(), false);
-        if (!_review) {
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
-            return true;
-        }
         var p = Nav.entry(Nav.context());
         WatchUi.switchToView(p[0], p[1], WatchUi.SLIDE_LEFT);
         return true;
     }
 
     // Back undoes the edit in progress, then steps from the goals to the
-    // results; from the review's first screen it leaves the app, and from
-    // the editor it returns to the Week page unsaved.
+    // results; from the review's first screen it leaves the app.
     function back() {
         if (_editing) {
             _set = _before;
             edit(false);
-        } else if (_review && !results && Goals.closedSettings() != null) {
+        } else if (!results && Goals.closedSettings() != null) {
             results = true;
             _pill = 0;
         } else {
@@ -1087,7 +1018,7 @@ class ReviewView extends WatchUi.View {
     // The goals as rows, the one in focus ringed and, while it's being
     // changed, filled; the last row keeps or saves them.
     private function goals(dc) {
-        Draw.crumb(dc, !_review ? "Edit goals" : Goals.closedSettings() == null ? "Set your week" : "This week");
+        Draw.crumb(dc, Goals.closedSettings() == null ? "Set your week" : "This week");
         var x = ROW_X;
         for (var g = 0; g < Goals.COUNT; g++) {
             var y = ROW_Y + ROW_STEP * g;
@@ -1110,7 +1041,7 @@ class ReviewView extends WatchUi.View {
             Draw.centre(dc, 214, "Up or Down to change", 18, Draw.grey);
             return;
         }
-        pill(dc, !_review ? "Save" : changed() ? "Save this week" : "Keep this week", at == Goals.COUNT);
+        pill(dc, changed() ? "Save this week" : "Keep this week", at == Goals.COUNT);
     }
 
     // The screen's one action at the bottom: filled when in focus.

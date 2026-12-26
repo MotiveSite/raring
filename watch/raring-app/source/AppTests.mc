@@ -265,9 +265,8 @@ function appFirstOpenShowsThePastWeekAndAnAimWithoutTodayHeartRate(logger as Tes
     for (var i = 0; i < 7; i++) {
         Test.assert(days[i][:e] == 46 && days[i][:est] && days[i][:rec] == null);
     }
-    var t = Plan.today(c);
+    var t = Plan.todayScores(c);
     Test.assert(t[:e] == null && t[:lo] == 59 && t[:hi] == 73 && t[:prov]);
-    Test.assert(t[:line].find("Early aim") == 0);
     return true;
 }
 
@@ -659,7 +658,7 @@ function appTopicPagesRunLeftToRightAndResetOnReentry(logger as Test.Logger) as 
     Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_RIGHT) as WatchUi.SwipeEvent) && v.id == :sleep && v.side == 0);
     v.selectSide(1);
     input.onNextPage();
-    Test.assert(v.id == :week && v.side == 0 && v.pageNames() == null);
+    Test.assert(v.id == :week && v.side == 0 && v.pageNames().size() == 4);
     input.onPreviousPage();
     Test.assert(v.id == :sleep && v.side == 0);
     Test.assert(input.onBack() && v.id == :dashboard);
@@ -757,14 +756,13 @@ function glanceIgnoresLegacyBedtimeAndStillShowsReview(logger as Test.Logger) as
 }
 
 (:test)
-function bedtimeIsNotDuplicatedInTheEveningUpdate(logger as Test.Logger) as Boolean {
+function tonightsBedtimeGoesAtBed(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     Nav.clock = local(d, 19, 20);
     Store.putDay(d, {"c" => 30000, "t" => 40.0});
     seedWind(d, bed);
-    Test.assert(Pages.plan(:evening, Nav.context())[:bed] == null);
     Test.assert(Pages.plan(:sleep, Nav.context())[:bed] != null);
     Nav.clock = bed;
     Test.assert(Pages.plan(:sleep, Nav.context())[:bed] == null);
@@ -1795,23 +1793,13 @@ function appSaveIsForTheWeekTheScreenOpenedFor(logger as Test.Logger) as Boolean
     Nav.clock = T0 + 7 * 86400;
     pressStart(input);
     Test.assert(view.results && Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
-    // The editor opened in a confirmed week saves nothing after it closes.
+    // The Week editor opened in a confirmed week saves nothing after it closes.
     Goals.confirm(Nav.context()[:d], Goals.settings());
-    var editor = new ReviewView(false);
-    input = new ReviewDelegate(editor);
-    pressStart(input);
-    input.onPreviousPage();
-    pressStart(input);
-    input.onPreviousPage();
+    var editor = new WeekGoalsView();
+    editor.tap(202, 72);
     Nav.clock = T0 + 14 * 86400;
-    pressStart(input);
+    editor.tap(130, 227);
     Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
-    // Nor does one opened after the week closed, from a Week page left open.
-    editor = new ReviewView(false);
-    input = new ReviewDelegate(editor);
-    input.onPreviousPage();
-    pressStart(input);
-    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
     Nav.clock = null;
     return true;
 }
@@ -4845,13 +4833,13 @@ function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Bool
     var week = new PageView(:week);
     var dc = new PageDc();
     drawn(week, dc);
-    Test.assert(wrote(week, "GOALS PAUSED") && !wrote(week, "THIS WEEK"));
+    Test.assert(wrote(week, "Goals paused"));
     var grey = 0;
     for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.grey) { grey++; } }
     // Strength's one box, Zone 2's and Zone 4-5's fills are grey, not Exertion's blue.
     Test.assert(grey == 3);
     Store.drop("sk");
-    Test.assert(wrote(new PageView(:week), "THIS WEEK") && !wrote(new PageView(:dashboard), "Week ›"));
+    Test.assert(!wrote(new PageView(:week), "Goals paused") && !wrote(new PageView(:dashboard), "Week ›"));
     Nav.clock = null;
     return true;
 }
@@ -4884,32 +4872,6 @@ function sickTodaySaysSickAndTheUsualBandWhateverExertionIs(logger as Test.Logge
     // Not sick it is as it was.
     Store.drop("sk");
     Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
-    return true;
-}
-
-(:test)
-function sickEveningHeadsAreAgainstTheUsualBand(logger as Test.Logger) as Boolean {
-    fresh();
-    var tz = Clock.offset(T0);
-    var d = Clock.day(T0, tz);
-    Store.put("sk", 1);
-    var heads = [[1.3, "Below usual"], [2.5, "In usual band"], [5.0, "A bit extra"], [73.0, "Past usual"]];
-    for (var i = 0; i < heads.size(); i++) {
-        Store.putDay(d, {"c" => 30000, "t" => heads[i][0], "tg" => [14, 22, false, true]});
-        var t = Plan.evening(Plan.ctx(T0, tz));
-        Test.assert(t[:head].equals(heads[i][1]) && t[:line].equals("Usual 14–22") && t[:sick]);
-    }
-    // Still being learned: the same words, no "learning".
-    Store.putDay(d, {"c" => 30000, "t" => 2.5, "tg" => [14, 22, true, true]});
-    Test.assert(Plan.evening(Plan.ctx(T0, tz))[:line].equals("Usual 14–22"));
-    // Before the aim is learned: "Sick", and the days it needs.
-    Store.putDay(d, {"c" => 30000, "t" => 2.5});
-    var early = Plan.evening(Plan.ctx(T0, tz));
-    Test.assert(early[:head].equals("Sick") && early[:line].equals("Aim ready in 3 days"));
-    // Not sick the old words stand.
-    Store.drop("sk");
-    Store.putDay(d, {"c" => 30000, "t" => 2.5, "tg" => [14, 22, false, false]});
-    Test.assert(Plan.evening(Plan.ctx(T0, tz))[:head].equals("In today's aim"));
     return true;
 }
 
@@ -4997,14 +4959,14 @@ function theReviewListsPausedGoalsInGreyAfterTheCountedOnes(logger as Test.Logge
     var r = Plan.review(Nav.context());
     Test.assert(r[:rows].size() == 1 && r[:rows][0][:status] == Goals.MET && r[:met] == 1 && r[:scored] == 1);
     Test.assert(r[:paused].size() == 2 && r[:paused][0][:name].equals("Zone 2") && r[:unscored].size() == 0);
-    var view = new ReviewView(true);
+    var view = new ReviewView();
     Test.assert(wrote(view, "1 of 1 met") && wrote(view, "2 paused · sick") && !wrote(view, "Week paused"));
     // With none counted the head says the week was paused.
     Store.putDay(ws, {"sk" => 1});
-    Test.assert(wrote(new ReviewView(true), "Week paused") && wrote(new ReviewView(true), "3 paused · sick"));
+    Test.assert(wrote(new ReviewView(), "Week paused") && wrote(new ReviewView(), "3 paused · sick"));
     // Without a sick day it reads as before.
     Store.putDay(ws, {});
-    Test.assert(wrote(new ReviewView(true), "0 of 3 met") && !wrote(new ReviewView(true), "3 paused · sick"));
+    Test.assert(wrote(new ReviewView(), "0 of 3 met") && !wrote(new ReviewView(), "3 paused · sick"));
     Nav.clock = null;
     return true;
 }
