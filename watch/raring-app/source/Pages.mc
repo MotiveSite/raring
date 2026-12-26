@@ -50,10 +50,8 @@ module Pages {
 
     function build(id, c) {
         if (id == :dashboard) { return Plan.dashboard(c); }
-        if (id == :today) { return Plan.summary(c, plan(:made, c)); }
         if (id == :made) { return Plan.made(c); }
         if (id == :sleepHistory) { return SleepStory.history(c); }
-        if (id == :trends) { return Plan.trends(c); }
         if (id == :bigger) { return Plan.bigger(c); }
         return Plan.morning(c);
     }
@@ -63,57 +61,6 @@ module Pages {
         if (id == :morning) { return morning(dc, c, top); }
         else if (id == :made) { return made(dc, c, top); }
         return 0;
-    }
-
-    // Today: Exertion large, where it stands against the aim, and the bar
-    // with the aim over it, its fill made of what went into it.
-    function today(dc, c) {
-        var t = plan(:today, c);
-        Draw.centre(dc, 40, "TODAY", 22, Draw.grey);
-        var e = t[:e];
-        Draw.centre(dc, 104, e == null ? "--" : e.toString(), 64, e == null ? Draw.grey : Draw.ex);
-        Draw.centre(dc, 133, t[:aim], 24, t[:sick] ? Draw.grey : Draw.ink);
-        var x = 36;
-        var y = 150;
-        var w = 188;
-        var h = 14;
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x, y, w, h);
-        // One piece for each part, a 2 px gap after all but the last.
-        var parts = t[:parts];
-        var from = 0;
-        var pieces = 0;
-        for (var i = 0; i < parts.size(); i++) {
-            if (parts[i][:share] <= 0) { continue; }
-            var to = from + parts[i][:share];
-            var left = x + w * from / 100;
-            var right = x + w * to / 100 - (to < e ? 2 : 0);
-            dc.setColor(Draw.shade(pieces), Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(left, y, right > left ? right - left : 1, h);
-            pieces++;
-            from = to;
-        }
-        if (t[:lo] != null) {
-            dc.setColor(t[:prov] ? Draw.grey : Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(2);
-            dc.drawRectangle(x + w * t[:lo] / 100, y - 5, w * (t[:hi] - t[:lo]) / 100, h + 10);
-            dc.setPenWidth(1);
-        }
-        var every = t[:every];
-        if (plan(:sleep, c)[:bed] != null) {
-            Draw.centre(dc, 186, t[:workouts], 22, Draw.ink);
-            Draw.centre(dc, 205, every, 16, Draw.grey);
-            Draw.centre(dc, 226, "Plan tonight ›", 17, Draw.ink);
-            return;
-        }
-        Draw.centre(dc, 194, t[:workouts], 26, Draw.ink);
-        if (every == null) { return; }
-        if (Draw.width(dc, every, 22) <= Draw.room(217, 22)) {
-            Draw.centre(dc, 217, every, 22, Draw.grey);
-        } else {
-            var lines = Draw.split(every);
-            for (var i = 0; i < lines.size(); i++) { Draw.centre(dc, 217 + 21 * i, lines[i], 22, Draw.grey); }
-        }
     }
 
     // What made Exertion: a row for each part, the points it added in a
@@ -141,76 +88,6 @@ module Pages {
     function hero(dc, cx, y, v, px, colour, name) {
         Draw.text(dc, cx, y, v, px, colour, Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, cx, y + 22, name.toUpper(), 18, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    // Each closed day's Exertion, with next morning's Recovery on the same scale.
-    function trends(dc, c) {
-        var days = plan(:trends, c);
-        var step = 32;
-        var first = 130 - 3 * step;
-        var base = 111;
-        var h = 48;
-        Draw.centre(dc, 47, "LAST 7 DAYS", 23, Draw.ink);
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(first - 12, base, 6 * step + 24, 2);
-        var estimates = false;
-        for (var i = 0; i < days.size(); i++) {
-            var cx = first + i * step;
-            var day = days[i];
-            var e = day[:e];
-            var bh = e == null ? 3 : h * e / 100.0;
-            if (bh < 3) { bh = 3; }
-            dc.setColor(e == null ? Draw.track : Draw.ex, Graphics.COLOR_TRANSPARENT);
-            if (day[:est]) {
-                estimates = true;
-                dc.drawRectangle(cx - 9, base - bh, 18, bh);
-            } else {
-                dc.fillRectangle(cx - 9, base - bh, 18, bh);
-            }
-        }
-        // Paint the line first so it does not cross over the dots.
-        var px = null;
-        var py = null;
-        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(2);
-        for (var i = 0; i < days.size(); i++) {
-            var r = days[i][:rec];
-            if (r == null) { continue; }
-            var cx = first + i * step;
-            var y = base - h * r / 100.0;
-            if (px != null) { dc.drawLine(px, py, cx, y); }
-            px = cx;
-            py = y;
-        }
-        dc.setPenWidth(1);
-        for (var i = 0; i < days.size(); i++) {
-            var cx = first + i * step;
-            var day = days[i];
-            var r = day[:rec];
-            var colour = r == null ? Draw.grey : Draw.recColour(r);
-            if (r != null) {
-                dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(cx, base - h * r / 100.0, 5);
-            }
-            Draw.text(dc, cx, 136, day[:name], 21, i == days.size() - 1 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-            trendNumber(dc, cx, 160, step - 2, day[:e], day[:e] == null ? Draw.grey : Draw.ex);
-            trendNumber(dc, cx, 182, step - 2, r, colour);
-        }
-        var legendSize = 20;
-        if (Draw.amoled) {
-            while (legendSize > 16 && Draw.width(dc, "EXERTION", legendSize) + 10
-                + Draw.width(dc, "RECOVERY", legendSize) > Draw.room(205, legendSize)) { legendSize--; }
-        }
-        Draw.runs(dc, 205, [["EXERTION", legendSize, Draw.ex], 10, ["RECOVERY", legendSize, Draw.good]], 130);
-        if (estimates) { Draw.centre(dc, 229, "Outline = est.", 19, Draw.grey); }
-    }
-
-    function trendNumber(dc, x, y, width, value, colour) {
-        var text = value == null ? "–" : value.toString();
-        var size = 24;
-        var floor = value == 100 ? 18 : 22;
-        while (size > floor && Draw.width(dc, text, size) > width) { size--; }
-        Draw.text(dc, x, y, text, size, colour, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // The colour of a change: green better, amber worse, grey none.

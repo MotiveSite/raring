@@ -260,10 +260,10 @@ function appFirstOpenShowsThePastWeekAndAnAimWithoutTodayHeartRate(logger as Tes
     Store.putDay(d, {});
     Snap.refresh(T0, false);
     var c = Plan.ctx(T0, tz);
-    var days = Plan.trends(c);
-    Test.assert(days.size() == 7 && days[0][:day] == d - 7 && days[6][:day] == d - 1);
-    for (var i = 0; i < 7; i++) {
-        Test.assert(days[i][:e] == 46 && days[i][:est] && days[i][:rec] == null);
+    var days = RaringPages.fit(c);
+    Test.assert(days.size() == 14 && days[7][:day] == d - 7 && days[13][:day] == d - 1);
+    for (var i = 7; i < 14; i++) {
+        Test.assert(days[i][:e] == 46 && days[i][:est]);
     }
     var t = Plan.todayScores(c);
     Test.assert(t[:e] == null && t[:lo] == 59 && t[:hi] == 73 && t[:prov]);
@@ -276,11 +276,10 @@ function appReadEffortTakesPrecedenceOverTheEstimate(logger as Test.Logger) as B
     var d = Clock.day(T0, TZ);
     Store.putDay(d - 1, {"est" => 24.0, "c" => 5000, "t" => 100.0});
     var c = Plan.ctx(T0, TZ);
-    Test.assert(Plan.trends(c)[6][:e] == 46 && Plan.trends(c)[6][:est]);
+    Test.assert(RaringPages.fit(c)[13][:e] == 46 && RaringPages.fit(c)[13][:est]);
     Store.putDay(d - 1, {"est" => 24.0, "c" => 80000, "t" => 100.0});
-    Store.putDay(d, {"rc" => 72});
-    var read = Plan.trends(c)[6];
-    Test.assert(read[:e] == 66 && !read[:est] && read[:rec] == 72);
+    var read = RaringPages.fit(c)[13];
+    Test.assert(read[:e] == 66 && !read[:est]);
     return true;
 }
 
@@ -295,7 +294,7 @@ function appThreeReadDaysTakeOverTeachingTheAim(logger as Test.Logger) as Boolea
     Store.putDay(d - 3, {"est" => 24.0, "c" => 80000, "t" => 150.0});
     var aim = Score.aim(d, null, load, false);
     Test.assert(aim[0] == 93 && aim[1] == 100);
-    Test.assert(Plan.trends(Plan.ctx(T0, TZ))[0][:est]);
+    Test.assert(RaringPages.fit(Plan.ctx(T0, TZ))[7][:est]);
     return true;
 }
 
@@ -1416,14 +1415,14 @@ function appCollectorImportsOnlyAvailableClosedDaysOnFirstPass(logger as Test.Lo
     Feed.days = [new FakeDaily(start - 5 * 86400, 5000, new FakeActiveMinutes(10, 6))];
     Collect.run(start + 43260);
     Source.dailyFeed = null;
-    var days = Plan.trends(Plan.ctx(start + 43260, tz));
-    Test.assert(days[6][:e] == 46 && days[6][:est]);
+    var days = RaringPages.fit(Plan.ctx(start + 43260, tz));
+    Test.assert(days[13][:e] == 46 && days[13][:est]);
     // All zero totals don't establish that the watch was worn.
-    Test.assert(days[5][:e] == null && !days[5][:est]);
+    Test.assert(days[12][:e] == null && !days[12][:est]);
     // Recorded intensity is evidence even with no steps (for example, cycling).
-    Test.assert(days[1][:e] == 43 && days[1][:est]);
-    Test.assert(days[4][:e] == 66 && !days[4][:est] && Store.day(d - 3)["est"] == null);
-    Test.assert(days[3][:e] == null && days[2][:e] == null);
+    Test.assert(days[8][:e] == 43 && days[8][:est]);
+    Test.assert(days[11][:e] == 66 && !days[11][:est] && Store.day(d - 3)["est"] == null);
+    Test.assert(days[10][:e] == null && days[9][:e] == null);
     Test.assert(Store.day(d)["est"] == null && Store.day(d - 8) == null);
     Test.assert(Plan.morning(Plan.ctx(start + 43260, tz)) == null);
     return true;
@@ -1684,39 +1683,9 @@ function appTrendsLeaveOutDaysTheWatchWasMostlyOff(logger as Test.Logger) as Boo
     Store.putDay(d - 1, {"c" => 80000, "t" => 100.0});
     Store.putDay(d - 2, {"c" => 5000, "t" => 3.0});
     Store.putDay(d, {"c" => 5000, "t" => 3.0});
-    var t = Plan.trends(Plan.ctx(T0, TZ));
-    // A closed day under a quarter worn is not a low day; today isn't in the past week.
-    Test.assert(t[6][:e] != null && t[5][:e] == null && t[6][:day] == d - 1);
-    return true;
-}
-
-(:test)
-function appTrendsDrawEachDaysExertionAndTheNextMorningsRecovery(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.day(T0, TZ);
-    Store.putDay(d - 4, {"rc" => 24});
-    Store.putDay(d - 2, {"est" => 24.0, "rc" => 50});
-    Store.putDay(d, {"rc" => 72});
-    var dc = new ChartsDc();
-    Pages.trends(dc, Plan.ctx(T0, TZ));
-    Test.assert(dc.textAt(130, "LAST 7 DAYS", Draw.ink));
-    Test.assert(dc.textAt(98, "–", Draw.grey) && dc.textAt(98, "24", Draw.recColour(24)));
-    Test.assert(dc.textAt(162, "–", Draw.grey) && dc.textAt(162, "50", Draw.recColour(50)));
-    Test.assert(dc.textAt(194, "W", Draw.grey) && dc.textAt(194, "46", Draw.ex) && dc.textAt(194, "–", Draw.grey));
-    Test.assert(dc.textAt(226, "T", Draw.ink) && dc.textAt(226, "72", Draw.recColour(72)));
-    Test.assert(dc.colours["EXERTION"] == Draw.ex && dc.colours["RECOVERY"] == Draw.good);
-    Test.assert(dc.outlines == 1);
-    // Missing Recovery contributes no dots; the two segments span the gaps.
-    Test.assert(dc.circles.size() == 3 && dc.segments.size() == 2);
-    Test.assert(dc.circles[1][0] == 162 && dc.circles[1][1] == 87 && dc.circles[1][2] == Draw.recColour(50));
-    Test.assert(dc.segments[0][0] == 98 && dc.segments[0][2] == 162 && dc.segments[0][4] == Draw.ink);
-    Test.assert(dc.segments[1][0] == 162 && dc.segments[1][2] == 226);
-    for (var i = 0; i < dc.segments.size(); i++) {
-        var a = dc.circles[i];
-        var b = dc.circles[i + 1];
-        var s = dc.segments[i];
-        Test.assert(s[0] == a[0] && s[1] == a[1] && s[2] == b[0] && s[3] == b[1]);
-    }
+    var t = RaringPages.fit(Plan.ctx(T0, TZ));
+    // A closed day under a quarter worn is not a low day; today isn't one of them.
+    Test.assert(t[13][:e] != null && t[12][:e] == null && t[13][:day] == d - 1);
     return true;
 }
 
@@ -1946,44 +1915,6 @@ function appWhatMadeExertionWithoutWorkoutsOrExertion(logger as Test.Logger) as 
     return true;
 }
 
-(:test)
-function appTodaySummarySaysWhereTheDayStands(logger as Test.Logger) as Boolean {
-    fresh();
-    var rows = [savedRow(6, 30, 20, Act.CARDIO, 14.0, Act.K_ROW), savedRow(12, 10, 32, Act.CARDIO, 24.0, Act.K_RUN)];
-    var c = workoutDay(100.0, 38.0, 0.0, rows);
-    var dd = c[:dd];
-    dd["tg"] = [55, 70, false];
-    Store.putDay(c[:d], dd);
-    var s = Plan.summary(c, Plan.made(c));
-    Test.assert(s[:e] == 66);
-    Test.assert(s[:workouts].equals("2 workouts") && s[:every].equals("and everyday moving"));
-    Test.assert(s[:aim].equals("IN AIM"));
-    dd["tg"] = [40, 54, false];
-    Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("12 PAST AIM"));
-    dd["tg"] = [70, 84, false];
-    Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("4 TO AIM"));
-    dd["tg"] = [70, 84, true];
-    Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("EARLY AIM"));
-    dd["tg"] = null;
-    Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
-    // One workout, no everyday moving; none at all.
-    c = workoutDay(40.0, 40.0, 0.0, [savedRow(6, 30, 20, Act.CARDIO, 40.0, Act.K_ROW)]);
-    var one = Plan.summary(c, Plan.made(c));
-    Test.assert(one[:workouts].equals("1 workout") && one[:every] == null);
-    c = workoutDay(40.0, 0.0, 0.0, []);
-    var none = Plan.summary(c, Plan.made(c));
-    Test.assert(none[:workouts].equals("No workouts yet") && none[:every].equals("everyday moving"));
-    // Nothing read is dashes and "not read yet", and no bar.
-    Store.putDay(c[:d], {});
-    var blank = Plan.summary(Plan.ctx(T0, Clock.offset(T0)), Plan.made(Plan.ctx(T0, Clock.offset(T0))));
-    Test.assert(blank[:e] == null && blank[:aim].equals("NOT READ YET") && blank[:parts].size() == 0);
-    return true;
-}
-
 // A page painted into a recording screen. The screen is a stand-in for Dc,
 // so it goes in untyped.
 (:debug)
@@ -2196,61 +2127,6 @@ function appWhatMadeListScrollsThreeRowsAtATimeWithinBounds(logger as Test.Logge
     Store.flush();
     v = new PageInputView(:made);
     Test.assert(wrote(v, "Rowing") && !wrote(v, "1–2 of 2") && !wrote(v, "1–3 of 2"));
-    Nav.clock = null;
-    return true;
-}
-
-(:test)
-function appStartOrATapOnTodayOpensWhatMadeItWhenThereIsSomething(logger as Test.Logger) as Boolean {
-    fresh();
-    Nav.clock = T0;
-    Goals.confirm(Nav.context()[:d], Goals.settings());
-    workoutDay(100.0, 14.0, 0.0, [savedRow(6, 30, 20, Act.CARDIO, 14.0, Act.K_ROW)]);
-    var v = new PageInputView(:today);
-    Test.assert(v.start() && v.pushedTo == :made);
-    v = new PageInputView(:today);
-    Test.assert(v.tap(130, 130) && v.pushedTo == :made);
-    // The day with nothing read has nothing to explain.
-    Store.putDay(Nav.context()[:d], {});
-    v = new PageInputView(:today);
-    Test.assert(v.start() && v.pushedTo != :made && v.id == :dashboard && v.side == 1);
-    Test.assert(wrote(new PageInputView(:today), "TODAY"));
-    Nav.clock = null;
-    return true;
-}
-
-(:test)
-function appTodayBarIsMadeOfItsPartsWithGapsBetween(logger as Test.Logger) as Boolean {
-    fresh();
-    Nav.clock = T0;
-    var rows = [savedRow(6, 30, 20, Act.CARDIO, 14.0, Act.K_ROW), savedRow(12, 10, 32, Act.CARDIO, 24.0, Act.K_RUN)];
-    var c = workoutDay(100.0, 38.0, 0.0, rows);
-    var dd = c[:dd];
-    dd["tg"] = [55, 70, false];
-    Store.putDay(c[:d], dd);
-    var dc = new PageDc();
-    drawn(new PageInputView(:today), dc);
-    // The track, then a piece for each of the three parts, 2 px apart but
-    // for the last, the first two at their share's width less the gap.
-    var m = Plan.made(c);
-    var pieces = [] as Array<Array>;
-    for (var i = 1; i < dc.rects.size(); i++) { if (dc.rects[i][1] == 150 && dc.rects[i][3] == 14) { pieces.add(dc.rects[i]); } }
-    Test.assert(dc.rects[0][2] == 188 && pieces.size() == 3);
-    var cum = 0;
-    for (var i = 0; i < 3; i++) {
-        var from = 36 + 188 * cum / 100;
-        cum += m[:rows][i][:share];
-        var to = 36 + 188 * cum / 100;
-        Test.assert(pieces[i][0] == from && pieces[i][0] + pieces[i][2] == to - (i < 2 ? 2 : 0));
-    }
-    Test.assert(pieces[0][4] != pieces[1][4] && pieces[1][4] != pieces[2][4]);
-    var caption = null;
-    for (var i = 0; i < dc.text.size(); i++) {
-        var line = dc.text[i][1];
-        if (caption != null) { caption += " " + line; }
-        else if (line.equals("2 workouts")) { caption = line; }
-    }
-    Test.assert(caption != null && caption.equals("2 workouts and everyday moving"));
     Nav.clock = null;
     return true;
 }
@@ -4841,37 +4717,6 @@ function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Bool
     Store.drop("sk");
     Test.assert(!wrote(new PageView(:week), "Goals paused") && !wrote(new PageView(:dashboard), "Week ›"));
     Nav.clock = null;
-    return true;
-}
-
-(:test)
-function sickTodaySaysSickAndTheUsualBandWhateverExertionIs(logger as Test.Logger) as Boolean {
-    fresh();
-    var tz = Clock.offset(T0);
-    var d = Clock.day(T0, tz);
-    teachDays(d, 1, 3, 2.0);
-    Store.put("sk", 1);
-    Store.putDay(d, {"c" => 30000, "t" => 2.5});
-    Snap.refresh(T0, false);
-    var c = Plan.ctx(T0, tz);
-    var s = Plan.summary(c, Plan.made(c));
-    Test.assert(s[:aim].equals("SICK · USUAL 8–16") && s[:lo] == 8 && s[:hi] == 16 && s[:sick]);
-    // Before any Exertion is read, and with a band still being learned, it says the same.
-    Store.putDay(d, {});
-    Snap.refresh(T0, false);
-    c = Plan.ctx(T0, tz);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("SICK · USUAL 8–16"));
-    // No band without three taught days.
-    fresh();
-    Store.put("sk", 1);
-    Store.putDay(d, {"c" => 30000, "t" => 2.5});
-    Snap.refresh(T0, false);
-    c = Plan.ctx(T0, tz);
-    s = Plan.summary(c, Plan.made(c));
-    Test.assert(s[:aim].equals("SICK") && s[:lo] == null);
-    // Not sick it is as it was.
-    Store.drop("sk");
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
     return true;
 }
 
