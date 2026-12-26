@@ -64,12 +64,12 @@ module Pages {
 
     // The change from the first reading to the last, naming the months between
     // them when that is less than the title's span.
-    function changed(dc, p, s, x, y, lowerBetter) {
+    function changed(dc, p, s, x, y, px, lowerBetter) {
         if (s[:first] == null || s[:first] == s[:at]) { return; }
         var diff = s[:v] - s[:points][s[:first]];
         var t = signed(diff);
         if (s[:first] != p[:first] || s[:at] != Reads.MONTHS - 1) { t += " " + (s[:at] - s[:first]) + "mo"; }
-        WeekPages.middle(dc, x, y, t, 17, better(diff, lowerBetter));
+        WeekPages.middle(dc, x, y, t, px, better(diff, lowerBetter));
     }
 
     function value(dc, x, y, v, px) {
@@ -126,7 +126,7 @@ module Pages {
             var h = v == null ? 3 : hi == lo ? 18 : 10 + 14 * (v - lo) / (hi - lo);
             block(dc, 46 + i * 12, 118 - h, 9, h, 1, v == null ? Draw.track : i == vo[:at] ? Draw.ink : Draw.grey);
         }
-        changed(dc, p, vo, 80, 134, false);
+        changed(dc, p, vo, 80, 134, 17, false);
 
         var age = p[:age];
         WeekPages.middle(dc, 180, 52, "Fit age", 16, Draw.grey);
@@ -139,7 +139,7 @@ module Pages {
             WeekPages.middle(dc, 180, 134, "in 30 days", 14, Draw.grey);
         }
 
-        month(dc, p, p[:rhr], 66, "Rest HR", true);
+        month(dc, p, p[:rhr], 72, "Rest HR", true);
         month(dc, p, p[:hrv], 130, "HRV", false);
         drawScale(dc, p[:weight]);
     }
@@ -162,7 +162,7 @@ module Pages {
         WeekPages.middle(dc, x, 156, name, 15, Draw.grey);
         value(dc, x, 184, s[:v], 30);
         sparkline(dc, s[:points], x - 22, 191, 44, 12);
-        changed(dc, p, s, x, 219, lowerBetter);
+        changed(dc, p, s, x, 219, 15, lowerBetter);
     }
 
     function drawScale(dc, w) {
@@ -177,9 +177,9 @@ module Pages {
             trend == null ? AMBER : Draw.ink);
         plot(dc, w, 170, 218, 190, 204, 1);
         if (w[:change] != null) {
-            WeekPages.middle(dc, 186, 219, Weight.fmt(w[:change][0], Weight.WEIGHT, w[:pounds], true) + " 1mo", 15, WeekPages.pink());
+            WeekPages.middle(dc, 184, 219, Weight.fmt(w[:change][0], Weight.WEIGHT, w[:pounds], true) + " 1mo", 15, WeekPages.pink());
         } else if (trend == null) {
-            WeekPages.middle(dc, 186, 219, "no trend", 14, Draw.grey);
+            WeekPages.middle(dc, 184, 219, "no trend", 14, Draw.grey);
         }
     }
 
