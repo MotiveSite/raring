@@ -551,7 +551,7 @@ class PageView extends WatchUi.View {
             move(from[0], from[1]);
             return true;
         }
-        if (side > 0) { return selectSide(side - 1); }
+        if (side > 0 && !pushed && !windShown()) { return selectSide(side - 1); }
         if (!pushed && topic() != null) {
             if (id == :dashboard) { return false; }
             move(:dashboard, 0);

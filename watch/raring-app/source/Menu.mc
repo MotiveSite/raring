@@ -215,8 +215,9 @@ module Menu {
         } else if (id == :wind) {
             var v = new PageView(:sleep);
             v.pushed = true;
-            if (v.openWind(Nav.context())) { Nav.open(v, new PageDelegate(v)); }
-            else { Pages.open(:sleep); }
+            v.show(:sleep, :tonight);
+            v.openWind(Nav.context());
+            Nav.open(v, new PageDelegate(v));
         } else if (id == :remind) {
             SleepCueMenu.open(0, null);
         } else if (id == :garmin) {
