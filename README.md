@@ -16,11 +16,11 @@ If Garmin rejects a replacement key, Raring keeps the old one. Check what you pa
 
 ## Use Raring
 
-- **Today:** Use Recovery to understand how you came into the day and Exertion against your daily aim to decide what more is reasonable. See which workouts and everyday movement added effort.
+- **Today:** Use Recovery to understand how you came into the day and Effort against your daily aim to decide what more is reasonable. See which workouts and everyday movement added it up, and how the last two weeks fit their aims.
 - **This week:** Choose attainable Strength, Zone 2 and Zone 4–5 goals. See what counts and what is left, then review the week before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
-- **Over time:** See how effort relates to the following morning's Recovery. Use longer trends such as resting heart rate, HRV, VO₂ max and Garmin's Fitness Age when available to notice change, not to judge a single day.
+- **Over time:** Use longer trends such as resting heart rate, HRV, VO₂ max, weight and Garmin's Fitness Age when available to notice change, not to judge a single day.
 
-On the dashboard, tap Exertion for Today, Recovery for Last night, or the goals for Week. Up and Down move between sections and open the first page in each. In Stress and Sleep, swipe left or use Start to pick another page in the section. Back goes to the previous page in the section, then to the dashboard, and exits from there. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
+Raring opens on Today. Up and Down move between five topics: Raring, Stress, Recovery, Week and Bigger picture. Swipe left for a topic's next page and tap a number or a pink line to open what is behind it. Start opens the menu on Today, and elsewhere the page's own action or a list of its pages. Back returns to where you came from, then to Today, and leaves from there. The app is black day and night; only Raring Face has a light theme. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.
 
 ## What comes next
 
