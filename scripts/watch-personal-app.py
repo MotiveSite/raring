@@ -338,7 +338,7 @@ def overlay(name, source, case=None):
         patch('        PersonalAppHost.enter();', '        PersonalAppCases.prepare();\n        PersonalAppHost.enter();')
         if case in INSTALL:
             # The app only reports what is registered when it opens; the wake under test is never this one.
-            patch('import Toybox.Time;\n', 'import Toybox.Time;\nimport Toybox.System;\n')
+            patch('import Toybox.Time;\n', 'import Toybox.Lang;\nimport Toybox.System;\nimport Toybox.Time;\n')
             registration = '        ' + registered % 'launch' + '\n'
             if case == 'install-update':
                 registration = '''        if (BUILD_ID.equals("personal-app-changed")) {
@@ -568,9 +568,9 @@ class PersonalPassiveTransport {
     resources = f'{APP}/resources'
     if (APP / f'resources-{runner.DEVICE}').is_dir():
         resources += f';{APP}/resources-{runner.DEVICE}'
+    annotations = f'base.excludeAnnotations = {excluded}\n' if excluded else ''
     jungle.write_text(f'project.manifest = manifest.xml\nbase.resourcePath = {resources}\n'
-                      f'base.sourcePath = {";".join(map(str, paths))}\n'
-                      f'base.excludeAnnotations = {excluded}\n')
+                      f'base.sourcePath = {";".join(map(str, paths))}\n' + annotations)
     prg = directory / f'{BASENAME}.prg'
     flags = ['-r', '-O', '2z', '--build-stats', '0'] if case in CLOSED else []
     with tempfile.TemporaryFile() as log:
