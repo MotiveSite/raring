@@ -61,8 +61,8 @@ module WeekViews {
 
     // ‹ and › at the foot of a page that steps through days or weeks.
     function arrows(dc, before, after, word) {
-        if (before) { WeekPages.middle(dc, 92, 241, "‹ " + word, 16, WeekPages.pink()); }
-        if (after) { WeekPages.middle(dc, 168, 241, word + " ›", 16, WeekPages.pink()); }
+        if (before) { WeekPages.middle(dc, 100, 239, "‹ " + word, 16, WeekPages.pink()); }
+        if (after) { WeekPages.middle(dc, 160, 239, word + " ›", 16, WeekPages.pink()); }
     }
 
     // -1 or 1 for a tap on an arrow, else 0.
@@ -169,9 +169,9 @@ class WeekCountedView extends WatchUi.View {
     function back() { return false; }
 
     function tap(x, y) {
-        var i = y - 117;
+        var i = y - 113;
         var list = rows();
-        if (i >= 0 && i / 29 < SHOWN && top + i / 29 < list.size()) { WeekViews.openDay(list[top + i / 29][0]); }
+        if (i >= 0 && i / 28 < SHOWN && top + i / 28 < list.size()) { WeekViews.openDay(list[top + i / 28][0]); }
         return true;
     }
 
@@ -190,11 +190,11 @@ class WeekCountedView extends WatchUi.View {
             var at = top + i;
             var d = list[at][0];
             var v = list[at][2];
-            var y = 136 + 29 * i;
-            WeekPages.left(dc, 38, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 18, Draw.ink);
+            var y = 132 + 28 * i;
+            WeekPages.left(dc, 42, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 17, Draw.ink);
             var t = v < 0 ? "? not read ›" : (goal == Goals.STRENGTH ? "+" + v : v + " min") + " ›";
-            WeekPages.right(dc, 222, y, t, 18, v < 0 ? Draw.caution : Draw.ex);
-            if (at == focus) { Draw.ring(dc, 30, y - 21, 200, 28); }
+            WeekPages.right(dc, 218, y, t, 17, v < 0 ? Draw.caution : Draw.ex);
+            if (at == focus) { Draw.ring(dc, 34, y - 20, 192, 27); }
         }
         if (list.size() > SHOWN) { Draw.scroll(dc, top, list.size() - SHOWN + 1); }
     }
@@ -261,36 +261,36 @@ class WeekSumsView extends WatchUi.View {
             var slept = n == null ? null : n[0];
             var need = n == null ? null : n[1];
             if (slept == null) {
-                WeekPages.middle(dc, x, 196, "–", 14, Draw.grey);
+                WeekPages.middle(dc, x, 188, "–", 14, Draw.grey);
             } else {
                 var top = barTop(slept);
                 if (need == null) {
                     dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
-                    dc.drawRoundedRectangle(x - 8, top, 16, 181 - top, 2);
+                    dc.drawRoundedRectangle(x - 8, top, 16, 173 - top, 2);
                 } else {
                     var full = barTop(slept < need ? slept : need);
                     dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
-                    dc.fillRoundedRectangle(x - 8, full, 16, 181 - full, 2);
+                    dc.fillRoundedRectangle(x - 8, full, 16, 173 - full, 2);
                     if (slept > need && top < full) {
                         dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
                         dc.drawRoundedRectangle(x - 7, top, 14, full - top, 1);
                     }
                 }
-                WeekPages.middle(dc, x, 196, WeekViews.hours(slept), 14, Draw.ink);
+                WeekPages.middle(dc, x, 188, WeekViews.hours(slept), 14, Draw.ink);
             }
             if (need != null) {
                 dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                 dc.fillRectangle(x - 10, barTop(need) - 1, 20, 3);
             }
-            WeekPages.middle(dc, x, 212, ["M", "T", "W", "T", "F", "S", "S"][i], 14, Draw.grey);
+            WeekPages.middle(dc, x, 203, ["M", "T", "W", "T", "F", "S", "S"][i], 14, Draw.grey);
         }
-        Draw.centre(dc, 227, "line: need · outline: not counted", 14, Draw.grey);
+        Draw.centre(dc, 219, "line: need · outline: not used", 14, Draw.grey);
     }
 
     // A night's bar top, four to ten hours over the plot's height.
     private function barTop(min) {
         var m = min < 240 ? 240 : min > 600 ? 600 : min;
-        return 180 - (m - 240) * 22 / 100;
+        return 172 - (m - 240) * 18 / 100;
     }
 
     private function drawGoals(dc, ws, thisWeek) {

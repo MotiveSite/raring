@@ -108,8 +108,8 @@ module WeekPages {
             if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, 19) - 19, y - 7, 13, colour); }
             goalBar(dc, y + 6, row, met ? Draw.good : row[:paused] ? Draw.grey : Draw.ex);
         }
-        middle(dc, 96, 236, "By day ›", 17, pink());
-        middle(dc, 166, 236, "Goals ›", 17, pink());
+        middle(dc, 99, 232, "By day ›", 17, pink());
+        middle(dc, 162, 232, "Goals ›", 17, pink());
     }
 
     // Strength counts its sessions one by one; minutes fill one bar.
@@ -247,9 +247,9 @@ module WeekPages {
                 bar(dc, x, GOAL_BASE, score[1], goalLabel(score), false);
             }
         }
-        middle(dc, SCORE_X, 213, date(weeks[0][0]), 14, Draw.grey);
-        right(dc, SCORE_X + SCORE_STEP * (now - 1) + 9, 213, date(weeks[now - 1][0]), 14, Draw.grey);
-        middle(dc, SCORE_X + SCORE_STEP * now, 213, "now", 14, Draw.ink);
+        left(dc, 40, 212, date(weeks[0][0]), 14, Draw.grey);
+        right(dc, SCORE_X + SCORE_STEP * (now - 1) + 9, 212, date(weeks[now - 1][0]), 14, Draw.grey);
+        middle(dc, SCORE_X + SCORE_STEP * now, 212, "now", 14, Draw.ink);
         Draw.centre(dc, 232, "hollow: week so far", 14, Draw.grey);
     }
 

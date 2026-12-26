@@ -326,35 +326,6 @@ module Plan {
         return {:total => total, :rows => out};
     }
 
-    // The Today page: Exertion against its aim, the bar made of what went
-    // into it, and how many workouts and whether everyday moving counted.
-    function summary(c, parts) {
-        var dd = c[:dd];
-        var e = Score.exertion(dd);
-        var tg = dd == null ? null : dd["tg"];
-        var out = {:e => e == null ? null : e.toNumber(), :lo => tg == null ? null : tg[0], :hi => tg == null ? null : tg[1],
-            :prov => tg == null ? false : tg[2] == true, :parts => parts[:rows], :sick => Snap.sick()};
-        if (out[:sick]) {
-            out[:aim] = tg == null ? "SICK" : "SICK · USUAL " + tg[0] + "–" + tg[1];
-        } else if (e == null) {
-            out[:aim] = "NOT READ YET";
-        } else if (tg == null) {
-            out[:aim] = "NO AIM YET";
-        } else if (out[:prov]) {
-            out[:aim] = "EARLY AIM";
-        } else {
-            var a = SnapText.toAim(out[:e], tg[0], tg[1]);
-            out[:aim] = (a[1] == null ? a[0] : a[0] + " " + a[1] + (a[1].equals("past") ? " aim" : "")).toUpper();
-        }
-        var rows = parts[:rows];
-        var workouts = rows.size();
-        var every = workouts > 0 && rows[workouts - 1][:every];
-        if (every) { workouts--; }
-        out[:workouts] = workouts == 0 ? "No workouts yet" : workouts == 1 ? "1 workout" : workouts.toString() + " workouts";
-        out[:every] = every ? (workouts == 0 ? "everyday moving" : "and everyday moving") : null;
-        return out;
-    }
-
     // ------------------------------------------------------------ week
 
     // One row per goal that is on, and the goals that are off. While I'm
@@ -374,24 +345,6 @@ module Plan {
                 :unread => p[2], :boxes => g == Goals.STRENGTH && t <= 7, :paused => sick && on && p[0] < t, :sick => sick});
         }
         return rows;
-    }
-
-    // ------------------------------------------------------------ trends
-
-    // Each closed day's Exertion beside the following morning's Recovery.
-    function trends(c) {
-        var out = [];
-        for (var i = Score.TREND_DAYS; i > 0; i--) {
-            var d = c[:d] - i;
-            var dd = Store.day(d);
-            var e = Score.closedExertion(dd);
-            var estimated = e == null && dd != null && dd["est"] != null;
-            if (estimated) { e = Score.effortScore(dd["est"], 0); }
-            var next = Store.day(d + 1);
-            out.add({:day => d, :name => Calendar.weekdayName(d).substring(0, 1), :e => e == null ? null : e.toNumber(),
-                :est => estimated, :rec => next == null ? null : next["rc"]});
-        }
-        return out;
     }
 
     // ------------------------------------------------------------ morning
