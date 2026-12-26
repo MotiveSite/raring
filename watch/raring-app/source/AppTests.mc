@@ -5599,6 +5599,29 @@ function windDownKeepsItsPlanThroughOneEmptyScheduleReply(logger as Test.Logger)
 }
 
 (:test)
+function reminderOpenedWindDownAsksAgainAfterOneEmptyScheduleReply(logger as Test.Logger) as Boolean {
+    var d = Calendar.civil(2026, 12, 16);
+    var bed = local(d, 22, 10);
+    for (var returns = 0; returns < 2; returns++) {
+        fresh();
+        Goals.confirm(d, Goals.settings());
+        var app = new RaringApp();
+        app.onStart(sentReminder(d, bed));
+        var good = Source.scheduleFeed;
+        Source.scheduleFeed = [null, null];
+        var page = app.getInitialView()[0] as PageView;
+        Test.assert(!wrote(page, "WIND DOWN"));
+        if (returns == 1) { Source.scheduleFeed = good; }
+        Nav.clock += 10;
+        askedWithinAMinute();
+        Test.assert(wrote(page, "WIND DOWN") == (returns == 1));
+        page.onHide();
+    }
+    fresh();
+    return true;
+}
+
+(:test)
 function tonightDoesNotTellTheWearerToSetAnUnavailableSchedule(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");

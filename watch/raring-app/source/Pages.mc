@@ -700,7 +700,7 @@ class PageView extends WatchUi.View {
     }
 
     function selectSide(next) {
-        if (_windEvening != null) { return false; }
+        if (windShown()) { return false; }
         var c = Nav.pageContext();
         if (inputBlocked(c, Pages.loop(c))) { return true; }
         var names = pageNames();
@@ -803,6 +803,8 @@ class PageView extends WatchUi.View {
         _windAt = null;
     }
 
+    private function windShown() { return _windEvening != null && _windRead; }
+
     private function leaveWind() {
         _windEvening = null;
         stopWindTimer();
@@ -812,7 +814,8 @@ class PageView extends WatchUi.View {
         if (_windEvening == null) { return null; }
         var p = WindDown.plan(_windEvening, c);
         if (p != null) { SleepStory._emptyAt = null; }
-        if (p == null && _windRead && emptyReply(c)) { return {:bed => _windBed, :wake => _windWake}; }
+        // A reminder's plan stays unshown until the schedule bears it out.
+        if (p == null && emptyReply(c)) { return _windRead ? {:bed => _windBed, :wake => _windWake} : null; }
         if (p == null || p[:bed] != _windBed || p[:wake] != _windWake) {
             leaveWind();
             return null;
@@ -935,10 +938,10 @@ class PageView extends WatchUi.View {
             var v = new ReviewView(false);
             Nav.open(v, new ReviewDelegate(v));
         } else if (id == :sleep) {
-            if (_windEvening != null) {
-                leaveWind();
-                WatchUi.requestUpdate();
-            } else { openPages(SLEEP_PAGES); }
+            var shown = windShown();
+            leaveWind();
+            if (shown) { WatchUi.requestUpdate(); }
+            else { openPages(SLEEP_PAGES); }
         } else if (id == :today) {
             if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
             else if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); }
@@ -957,7 +960,7 @@ class PageView extends WatchUi.View {
     // Last night (or the Garmin account's page when they aren't there to
     // open); the goals open Week.
     function tap(x, y) {
-        if ((id == :sleep && _windEvening == null) || id == :stress) {
+        if ((id == :sleep && !windShown()) || id == :stress) {
             var names = pageNames();
             if (names == null || y < 211 || y > 234 || x < 55 || x > 205) { return false; }
             var last = names.size() - 1;
