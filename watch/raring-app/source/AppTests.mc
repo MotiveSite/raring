@@ -2373,7 +2373,7 @@ function stressShowsOnlyTodaysPortionOfAnOvernightWorkout(logger as Test.Logger)
         var lane = 0;
         for (var i = 0; i < dc.rects.size(); i++) {
             var bar = dc.rects[i];
-            if (bar[1] == 169 && bar[4] == Draw.ex) {
+            if (bar[1] == 163 && bar[4] == Draw.ex) {
                 Test.assert(bar[0] == Stress.X && bar[2] == Stress.PLOT_WIDTH / 2 && bar[3] == 4);
                 lane++;
             }
