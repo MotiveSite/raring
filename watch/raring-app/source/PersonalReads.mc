@@ -400,7 +400,10 @@ module PersonalForegroundReads {
     function saveAge(now, body) {
         var d = PersonalReads.today(now);
         var v = PersonalFitness.age(body, d);
-        if (v != null) { Reads.putAge(d, v); }
+        if (v != null) {
+            Reads.putAge(d, v);
+            Plan.takeAge(body, d);
+        }
         Store.put("fx", now);
     }
 
@@ -898,6 +901,7 @@ class PersonalHistory extends PersonalReadJob {
         if (code != 200) { ended(code); return; }
         if (kind == :age) {
             _q["fitness"] = PersonalFitness.age(body, _from);
+            if (_q["fitness"] != null) { Plan.takeAge(body, _from); }
         } else if (kind == :vo2) {
             _q["fitness"] = PersonalFitness.running(body, Calendar.firstOf(_from), _to);
         } else if (kind == :hr) {
