@@ -4071,19 +4071,19 @@ function sentReminder(d, bed) {
 }
 
 (:test)
-function appRetainsOnlyLaunchDataItUses(logger as Test.Logger) as Boolean {
+function serviceDoesNotRetainLaunchState(logger as Test.Logger) as Boolean {
     fresh();
     var app = new RaringApp();
-    app.onStart({:resume => true, :unrelated => [1, 2, 3]});
-    Test.assert(RaringApp.launchState == null);
-    app.onStart({:launchedFromComplication => 1, :unrelated => [1, 2, 3]});
-    Test.assert(RaringApp.launchState == null);
-    app.onStart({:launchedFromComplication => 3, :unrelated => [1, 2, 3]});
-    Test.assertEqual(3, RaringApp.launchState);
-    Test.assert(Nav.takeStressLaunch() && RaringApp.launchState == null);
     var notice = [Remind.MARKER, 1, T0 + 3600, T0 + 8 * 3600];
+    app.onStart({:resume => true, :launchedFromNotification => notice, :unrelated => [1, 2, 3]});
+    app.getServiceDelegate();
+    Test.assert(RaringApp.launchState == null);
+
+    app.onStart({:launchedFromComplication => 1, :unrelated => [1, 2, 3]});
+    Test.assert(!Nav.takeStressLaunch());
+    app.onStart({:launchedFromComplication => 3, :unrelated => [1, 2, 3]});
+    Test.assert(Nav.takeStressLaunch() && RaringApp.launchState == null);
     app.onStart({:launchedFromNotification => notice, :unrelated => [1, 2, 3]});
-    Test.assert(RaringApp.launchState == notice);
     Nav.readReminder();
     Test.assert(RaringApp.launchState == null && Nav._pendingReminder == notice);
     fresh();

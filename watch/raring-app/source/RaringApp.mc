@@ -27,19 +27,14 @@ class RaringApp extends Application.AppBase {
     function getGlanceView() { return [new RaringGlance()]; }
 
     function onStart(state as Dictionary or Null) as Void {
-        // The service and glance also call onStart. Retain the launch payload,
-        // not the SDK's dictionary and its unrelated fields.
-        launchState = null;
-        if (state == null) { return; }
-        if (state[:launchedFromComplication] == 3) { launchState = 3; }
-        else {
-            var data = state[:launchedFromNotification];
-            if (data instanceof Array) { launchState = data; }
-        }
+        launchState = state;
     }
 
-    // Only the foreground view enables Store.keep; the service and glance do not carry PersonalAppHost.
-    function onSettingsChanged() as Void { if (Store.keep) { PersonalAppHost.settingsChanged(); } }
+    // Settings and key-flow shutdown are only installed in the foreground.
+    private var _settings = null;
+    private var _exit = null;
+
+    function onSettingsChanged() as Void { if (_settings != null) { _settings.invoke(); } }
 
     function onStorageChanged() as Void {
         if (Store.keep) {
@@ -47,9 +42,9 @@ class RaringApp extends Application.AppBase {
             WatchUi.requestUpdate();
         }
     }
-    function onStop(state as Dictionary or Null) as Void { if (Store.keep) { PersonalAppHost.exit(); } }
+    function onStop(state as Dictionary or Null) as Void { if (_exit != null) { _exit.invoke(); } }
 
-    function getInitialView() { return Launch.open(); }
+    function getInitialView() { return Launch.open(self); }
 
     // Both run in the background, before the app is ever opened. Opening the
     // app or the glance registers the same wakes.
@@ -60,11 +55,20 @@ class RaringApp extends Application.AppBase {
     }
 
     function onAppUpdate() as Void { onAppInstall(); }
+
+    function hook(settings, exit) {
+        _settings = settings;
+        _exit = exit;
+    }
 }
 
 (:background)
 class RaringService extends System.ServiceDelegate {
-    function initialize() { ServiceDelegate.initialize(); }
+    function initialize() {
+        ServiceDelegate.initialize();
+        // onStart also runs for the service, which never consumes launch input.
+        RaringApp.launchState = null;
+    }
 
     // The service ends only when this morning's request (if one is due) has
     // been answered; every other pass ends at once.

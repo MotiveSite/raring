@@ -16,14 +16,16 @@ module Nav {
     var _openedReminder = null;
 
     function takeStressLaunch() {
-        if (RaringApp.launchState != 3) { return false; }
+        var state = RaringApp.launchState;
+        if (state == null || state[:launchedFromComplication] != 3) { return false; }
         RaringApp.launchState = null;
         return true;
     }
 
     function readReminder() {
-        var data = RaringApp.launchState;
+        var state = RaringApp.launchState;
         RaringApp.launchState = null;
+        var data = state == null ? null : state[:launchedFromNotification];
         if (data != null) {
             var valid = data instanceof Array && data.size() == 4 && Remind.MARKER.equals(data[0]) &&
                 data[1] instanceof Number && data[1] != _openedReminder &&

@@ -43,8 +43,7 @@ def build(root, device, mode, workload):
           '        Background.exit(null);')
     patch(source / 'Launch.mc', '        PersonalAppHost.enter();',
           '        StartupCheck.prepare();\n        PersonalAppHost.enter();')
-    patch(source / 'RaringApp.mc', 'if (Store.keep) { PersonalAppHost.exit(); }',
-          'if (Store.keep) { StartupCheck.close(); }')
+    patch(source / 'Launch.mc', 'new Lang.Method(PersonalAppHost, :exit)', 'new Lang.Method(StartupCheck, :close)')
     patch(source / 'Launch.mc', '        return Nav.first();',
           '        var entry = Nav.first();\n        StartupCheck.trace("initial-view");\n        return entry;')
     patch(source / 'Pages.mc', '    function turn(d) {',
