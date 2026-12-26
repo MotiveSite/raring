@@ -17,7 +17,7 @@ module Stress {
         return activities(c, Clock.start(c[:d], c[:tz])).size() > 0;
     }
 
-    function lavender() { return Draw.light ? 0x5500AA : 0xAAAAFF; }
+    function lavender() { return 0xAAAAFF; }
     function deep() { return 0x0000AA; }
 
     function hhmm(t) { return Calendar.hhmm(Clock.secondOf(t, Clock.offset(t))); }

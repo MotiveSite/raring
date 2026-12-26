@@ -72,7 +72,7 @@ class StressDetailView extends WatchUi.View {
         else { Stress.drawActivity(dc, s, c); }
         if (DEMO != null) {
             var label = page == :stressWindow ? "stress-window" : page == :stressActs ? "stress-acts" : "stress-act";
-            System.println("Raring demo draw light=" + Draw.light + " page=" + label);
+            System.println("Raring demo draw light=false page=" + label);
         }
     }
 

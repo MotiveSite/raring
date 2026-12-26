@@ -11,7 +11,7 @@ module RecoveryPages {
     // Sleep this far under need (1.5 of Recovery's sleep spreads) is well short.
     const WELL_SHORT = 0.85;
 
-    function pink() { return Draw.light ? 0xAA00AA : 0xFFAAFF; }
+    function pink() { return 0xFFAAFF; }
 
     function title(dc, t) { Draw.centre(dc, 35, t, t.length() > 14 ? 17 : 19, pink()); }
     function action(dc, y, label, px) { Draw.centre(dc, y, label + " ›", px, pink()); }
