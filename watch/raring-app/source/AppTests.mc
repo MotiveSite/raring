@@ -265,9 +265,8 @@ function appFirstOpenShowsThePastWeekAndAnAimWithoutTodayHeartRate(logger as Tes
     for (var i = 0; i < 7; i++) {
         Test.assert(days[i][:e] == 46 && days[i][:est] && days[i][:rec] == null);
     }
-    var t = Plan.today(c);
+    var t = Plan.todayScores(c);
     Test.assert(t[:e] == null && t[:lo] == 59 && t[:hi] == 73 && t[:prov]);
-    Test.assert(t[:line].find("Early aim") == 0);
     return true;
 }
 
@@ -757,14 +756,13 @@ function glanceIgnoresLegacyBedtimeAndStillShowsReview(logger as Test.Logger) as
 }
 
 (:test)
-function bedtimeIsNotDuplicatedInTheEveningUpdate(logger as Test.Logger) as Boolean {
+function tonightsBedtimeGoesAtBed(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     Nav.clock = local(d, 19, 20);
     Store.putDay(d, {"c" => 30000, "t" => 40.0});
     seedWind(d, bed);
-    Test.assert(Pages.plan(:evening, Nav.context())[:bed] == null);
     Test.assert(Pages.plan(:sleep, Nav.context())[:bed] != null);
     Nav.clock = bed;
     Test.assert(Pages.plan(:sleep, Nav.context())[:bed] == null);
@@ -4884,32 +4882,6 @@ function sickTodaySaysSickAndTheUsualBandWhateverExertionIs(logger as Test.Logge
     // Not sick it is as it was.
     Store.drop("sk");
     Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
-    return true;
-}
-
-(:test)
-function sickEveningHeadsAreAgainstTheUsualBand(logger as Test.Logger) as Boolean {
-    fresh();
-    var tz = Clock.offset(T0);
-    var d = Clock.day(T0, tz);
-    Store.put("sk", 1);
-    var heads = [[1.3, "Below usual"], [2.5, "In usual band"], [5.0, "A bit extra"], [73.0, "Past usual"]];
-    for (var i = 0; i < heads.size(); i++) {
-        Store.putDay(d, {"c" => 30000, "t" => heads[i][0], "tg" => [14, 22, false, true]});
-        var t = Plan.evening(Plan.ctx(T0, tz));
-        Test.assert(t[:head].equals(heads[i][1]) && t[:line].equals("Usual 14–22") && t[:sick]);
-    }
-    // Still being learned: the same words, no "learning".
-    Store.putDay(d, {"c" => 30000, "t" => 2.5, "tg" => [14, 22, true, true]});
-    Test.assert(Plan.evening(Plan.ctx(T0, tz))[:line].equals("Usual 14–22"));
-    // Before the aim is learned: "Sick", and the days it needs.
-    Store.putDay(d, {"c" => 30000, "t" => 2.5});
-    var early = Plan.evening(Plan.ctx(T0, tz));
-    Test.assert(early[:head].equals("Sick") && early[:line].equals("Aim ready in 3 days"));
-    // Not sick the old words stand.
-    Store.drop("sk");
-    Store.putDay(d, {"c" => 30000, "t" => 2.5, "tg" => [14, 22, false, false]});
-    Test.assert(Plan.evening(Plan.ctx(T0, tz))[:head].equals("In today's aim"));
     return true;
 }
 

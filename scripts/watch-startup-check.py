@@ -21,10 +21,10 @@ runner = importlib.import_module('watch-personal-check')
 key_check = importlib.import_module('watch-personal-key-check')
 APP = key_check.APP
 DEVICES = ('fenix9prosolar47mm', 'fenix9pro47mm')
-WALK = (('down', 'today'), ('down', 'stress'), ('up', 'today'), ('up', 'dashboard'),
-        ('up', 'bigger'), ('swipe-down', 'trends'), ('swipe-down', 'week'), ('up', 'sleep'),
-        ('up', 'stress'), ('up', 'today'), ('up', 'dashboard'),
-        ('tap', 'sleep'), ('down', 'week'), ('down', 'trends'), ('down', 'bigger'), ('down', 'dashboard'))
+WALK = (('down', 'stress'), ('down', 'sleep'), ('up', 'stress'), ('up', 'dashboard'),
+        ('up', 'bigger'), ('swipe-down', 'week'), ('swipe-down', 'sleep'),
+        ('up', 'stress'), ('up', 'dashboard'),
+        ('tap', 'sleep'), ('down', 'week'), ('down', 'bigger'), ('down', 'dashboard'))
 UP_FIRST = (('up', 'bigger'), ('down', 'dashboard'), *WALK)
 # Generous ceilings to detect a stall, not a simulator-to-watch latency target.
 MOVE_LIMIT_MS = 250

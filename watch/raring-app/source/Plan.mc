@@ -178,45 +178,12 @@ module Plan {
 
     // ------------------------------------------------------------ today
 
-    const AIM_WORDS = ["Aim still open", "In today's aim", "A bit extra", "Past today's aim"];
-    // The same states while I'm sick, against the usual band.
-    const SICK_WORDS = ["Below usual", "In usual band", "A bit extra", "Past usual"];
-
     function todayScores(c) {
         var dd = c[:dd];
         var e = Score.exertion(dd);
         var tg = dd == null ? null : dd["tg"];
         return {:e => e == null ? null : e.toNumber(), :lo => tg == null ? null : tg[0], :hi => tg == null ? null : tg[1],
             :prov => tg == null ? null : tg[2], :rec => dd == null ? null : dd["rc"], :sick => Snap.sick()};
-    }
-
-    // Exertion against the aim. The aim is absent until three closed days
-    // taught it, and then says it is still being learned until every rung
-    // of the ladder has its own days.
-    function today(c) {
-        var out = todayScores(c);
-        var dd = c[:dd];
-        var tg = dd == null ? null : dd["tg"];
-        var e = out[:e];
-        var lo = out[:lo];
-        var hi = out[:hi];
-        var sick = out[:sick];
-        var aimLine = tg == null ? null : sick ? "Usual " + lo + "–" + hi : tg[2] ? "Early aim " + lo + "–" + hi + " so far" : "Aim " + lo + "–" + hi;
-        if (e == null) {
-            out[:head] = "Not read yet";
-            out[:line] = aimLine == null ? "No heart rate today" : aimLine;
-        } else if (tg == null) {
-            out[:head] = sick ? "Sick" : "Learning your days";
-            var left = Score.AIM_DAYS - Score.ladder(c[:d], new Lang.Method(Store, :day))[2];
-            if (left < 1) { left = 1; }
-            out[:line] = "Aim ready in " + left + (left == 1 ? " day" : " days");
-        } else {
-            var state = Edge.aimState(e, lo, hi);
-            out[:state] = state;
-            out[:head] = sick ? SICK_WORDS[state] : AIM_WORDS[state];
-            out[:line] = aimLine;
-        }
-        return out;
     }
 
     // The day's saved workouts: [the one, or how many and how long in all;
@@ -528,10 +495,6 @@ module Plan {
             :expired => !live && s["bt"] != null,
             :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};
     }
-
-    // ------------------------------------------------------------ evening
-
-    function evening(c) { return today(c); }
 
     // ------------------------------------------------------------ review
 

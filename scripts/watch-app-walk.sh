@@ -16,12 +16,12 @@ read -r back_x back_y < <(button esc)
 read -r screen_x screen_y < <(jq -r '.display.location | [(1 + .x), (26 + .y)] | @tsv' "$info")
 
 show() {
-  local page=$1 x=$2 y=$3 end_y=${4:-} first ready
+  local page=$1 x=$2 y=$3 end_x=${4:-} end_y=${5:-} first ready
   ready="^Raring demo draw .* page=$page "
   [[ $page != review* ]] || ready="^Raring demo draw .* $page$"
   first=$(( $(wc -l <"$log") + 1 ))
   if [[ -n $end_y ]]; then
-    xdotool mousemove --window "$win" "$x" "$y" mousedown 1 mousemove --window "$win" "$x" "$end_y" mouseup 1
+    xdotool mousemove --window "$win" "$x" "$y" mousedown 1 mousemove --window "$win" "$end_x" "$end_y" mouseup 1
   else
     xdotool mousemove --window "$win" "$x" "$y" click 1
   fi
@@ -37,39 +37,31 @@ if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; the
   exit 0
 fi
 
-if [[ ${WATCH_APP_WALK:-} == eveningLoop ]]; then
-  # The first completed draw is This evening, from the real onShow route.
-  show dashboard "$back_x" "$back_y"
-  show evening "$up_x" "$up_y"
-  show bigger "$up_x" "$up_y"
-  show evening "$down_x" "$down_y"
-  show dashboard "$down_x" "$down_y"
-  # A swipe down shows the previous page; a swipe up shows the next page.
-  show evening "$((screen_x + 130))" "$((screen_y + 75))" "$((screen_y + 185))"
-  show dashboard "$((screen_x + 130))" "$((screen_y + 185))" "$((screen_y + 75))"
-  echo 'This evening automatic opening, button and swipe walk passed'
-  exit 0
-fi
-
-# Up and Down loop through the pages and wrap; Back goes to the dashboard.
-show today "$down_x" "$down_y"
+# Up and Down walk the five topics and wrap; Back goes to Raring Today.
 show stress "$down_x" "$down_y"
-show 'sleep' "$down_x" "$down_y"
+show sleep "$down_x" "$down_y"
 show week "$down_x" "$down_y"
-show trends "$down_x" "$down_y"
 show bigger "$down_x" "$down_y"
 show dashboard "$down_x" "$down_y"
 show bigger "$up_x" "$up_y"
-show trends "$up_x" "$up_y"
+show week "$up_x" "$up_y"
 show dashboard "$back_x" "$back_y"
-# A tap on Effort, on the bottom line and on Recovery opens Today, Sleep and Last night.
+# A swipe up shows the next topic; a swipe down the one before.
+show stress "$((screen_x + 130))" "$((screen_y + 185))" "$((screen_x + 130))" "$((screen_y + 75))"
+show dashboard "$((screen_x + 130))" "$((screen_y + 75))" "$((screen_x + 130))" "$((screen_y + 185))"
+# A swipe left shows Raring's next page; Back returns a page at a time.
+show today "$((screen_x + 195))" "$((screen_y + 130))" "$((screen_x + 65))" "$((screen_y + 130))"
+show trends "$((screen_x + 195))" "$((screen_y + 130))" "$((screen_x + 65))" "$((screen_y + 130))"
+show today "$back_x" "$back_y"
+show dashboard "$back_x" "$back_y"
+# A tap on Effort opens what added up, and a tap there its parts.
 show today "$((screen_x + 180))" "$((screen_y + 130))"
-# A tap on Today opens what made its Exertion; Back returns to Today.
 show made "$((screen_x + 130))" "$((screen_y + 130))"
 show today "$back_x" "$back_y"
 show dashboard "$back_x" "$back_y"
+# The bottom line opens Tonight and Recovery opens Last night.
 show sleep "$((screen_x + 130))" "$((screen_y + 208))"
 show dashboard "$back_x" "$back_y"
 show morning "$((screen_x + 80))" "$((screen_y + 130))"
 show dashboard "$back_x" "$back_y"
-echo 'Dashboard button and tap walk passed'
+echo 'Raring Today button, swipe and tap walk passed'

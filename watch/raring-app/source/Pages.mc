@@ -53,7 +53,6 @@ module Pages {
         if (id == :today) { return Plan.summary(c, plan(:made, c)); }
         if (id == :made) { return Plan.made(c); }
         if (id == :sleepHistory) { return SleepStory.history(c); }
-        if (id == :evening) { return Plan.evening(c); }
         if (id == :week) { return Plan.week(c); }
         if (id == :trends) { return Plan.trends(c); }
         if (id == :bigger) { return Plan.bigger(c); }
@@ -62,8 +61,7 @@ module Pages {
 
     // Paints a page no topic draws; returns how many of its rows didn't fit below `top`.
     function draw(dc, id, c, top) {
-        if (id == :evening) { evening(dc, c); }
-        else if (id == :morning) { return morning(dc, c, top); }
+        if (id == :morning) { return morning(dc, c, top); }
         else if (id == :made) { return made(dc, c, top); }
         return 0;
     }
@@ -138,26 +136,6 @@ module Pages {
         }
         if (rows.size() > 3) { Draw.centre(dc, 236, (top + 1).toString() + "–" + (top + shown).toString() + " of " + rows.size().toString(), 14, Draw.grey); }
         return rows.size() - top - shown;
-    }
-
-    // The evening update: effort against the aim, beside Recovery when
-    // there is one, then the bedtime and the day's Zone 2 credit.
-    function evening(dc, c) {
-        var t = plan(:evening, c);
-        Draw.crumb(dc, "This evening");
-        Draw.centre(dc, 78, t[:head], 30, t.hasKey(:state) && !t[:sick] ? Draw.aimColour(t[:state], t[:prov]) : Draw.ink);
-        var e = t[:e] == null ? "--" : t[:e].toString();
-        var eColour = t[:e] == null ? Draw.grey : Draw.ex;
-        if (t[:rec] != null) {
-            hero(dc, 80, 138, t[:rec].toString(), 58, Draw.recColour(t[:rec]), "Recovery");
-            hero(dc, 180, 138, e, 58, eColour, "Exertion");
-        } else {
-            hero(dc, 130, 138, e, 64, eColour, "Exertion");
-        }
-        Draw.centre(dc, 184, t[:line], 20, Draw.grey);
-        var more = Plan.workouts(c[:dd]);
-        Draw.centre(dc, 208, more[0], 20, Draw.ink);
-        Draw.centre(dc, 230, more[1], 18, Draw.grey);
     }
 
     // A large reading with its name in capitals under it.
@@ -564,7 +542,7 @@ class PageView extends WatchUi.View {
     function nextSide() { return selectSide(side + 1); }
 
     // Opening the app catches up on what the watch kept and, once, shows a
-    // morning or evening update that is due.
+    // morning update that is due.
     function onShow() {
         if (!pushed) { Nav.catchUp(); }
         // A demo shot of the menu: the dashboard, then the menu over it, once.
@@ -584,10 +562,9 @@ class PageView extends WatchUi.View {
         if (id == :stress) { _asked = true; }
         var data = Nav.takeReminder(c);
         if (data != null) { openReminder(data); }
-        if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
+        if (_asked || DEMO != null) { return; }
         _asked = true;
-        var due = Nav.dueUpdate(c);
-        if (due == :morning && DEMO == null) {
+        if (Nav.dueUpdate(c) == :morning) {
             Pages.markUpdate(c, "mu");
             Pages.open(:morning);
         }
@@ -818,7 +795,7 @@ class PageView extends WatchUi.View {
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var labels = {:dashboard => "dashboard", :sleep => "sleep", :week => "week", :bigger => "bigger",
-                :morning => "morning", :evening => "evening", :made => "made", :stress => "stress"};
+                :morning => "morning", :made => "made", :stress => "stress"};
             var pageName = wind != null ? "winddown" : labels[id];
             if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
