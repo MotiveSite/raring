@@ -111,7 +111,7 @@ module RecoveryPages {
     // The arrow says whether the reading is on the good side of its reference.
     function readingRow(dc, y, name, value, ref, level, same) {
         var colour = same ? Draw.ink : rowColour(level);
-        Draw.text(dc, 42, y, name, 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 49, y, name, 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
         Draw.text(dc, 169, y + 1, value, 22, colour, Graphics.TEXT_JUSTIFY_RIGHT);
         Draw.text(dc, 173, y, ref, 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
         if (level == null || same) { return; }
@@ -228,20 +228,20 @@ module RecoveryPages {
             var x = 49 + i * 27;
             var s = p[:slept][i];
             var n = p[:need][i];
-            var top = s == null ? null : 165 - (s - lo) * 92 / (hi - lo);
-            var mark = n == null ? null : 165 - (n - lo) * 92 / (hi - lo);
+            var top = s == null ? null : 162 - (s - lo) * 88 / (hi - lo);
+            var mark = n == null ? null : 162 - (n - lo) * 88 / (hi - lo);
             if (top != null) {
                 if (mark != null && mark < top) { Stress.hatch(dc, x - 8, x + 8, mark, top); }
                 dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x - 8, top, 16, 165 - top, 3);
+                dc.fillRoundedRectangle(x - 8, top, 16, 162 - top, 3);
             }
             if (mark != null) {
                 dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                 dc.fillRectangle(x - 9, mark - 1, 18, 3);
             }
-            Draw.text(dc, x, 181, weekdayLetter(p[:last] - 6 + i), 15, i == 6 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-            Draw.text(dc, x, 199, s == null ? "–" : colon(s), 14, pink(), Graphics.TEXT_JUSTIFY_CENTER);
-            Draw.text(dc, x, 216, n == null ? "–" : colon(n), 14, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 178, weekdayLetter(p[:last] - 6 + i), 15, i == 6 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 194, s == null ? "–" : colon(s), 14, pink(), Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 209, n == null ? "–" : colon(n), 14, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         Draw.text(dc, 100, 238, "Need ›", 18, pink(), Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, 164, 238, "Debt ›", 18, pink(), Graphics.TEXT_JUSTIFY_CENTER);

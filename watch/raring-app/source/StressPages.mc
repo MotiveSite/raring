@@ -434,9 +434,9 @@ module Stress {
         dc.setColor(deep(), Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(48, 207, 10, 10);
         Draw.text(dc, 62, 217, "activity", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        hatch(dc, 140, 150, 207, 217);
-        dc.drawRectangle(140, 207, 11, 11);
-        Draw.text(dc, 155, 217, "no reading", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+        hatch(dc, 134, 144, 207, 217);
+        dc.drawRectangle(134, 207, 11, 11);
+        Draw.text(dc, 149, 217, "no reading", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
         var all = today(c).size();
         if (all > 0) { RecoveryPages.action(dc, 240, all + (all == 1 ? " recording" : " recordings"), 18); }
     }
@@ -480,12 +480,12 @@ module Stress {
         RecoveryPages.title(dc, "Stress " + partName(i));
         Draw.runs(dc, 56, [[duration(r.partElevated[i]), 19, lavender()], 5, ["above 50", 16, Draw.grey]], 130);
         var list = activities(c, r.dayFrom);
-        dayPlot(dc, r, list, from, to, 49, 211, 66, 124);
-        for (var v = 0; v <= 100; v += 50) { Draw.text(dc, 45, 129 - v * 58 / 100, v.toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT); }
+        dayPlot(dc, r, list, from, to, 53, 211, 66, 124);
+        for (var v = 0; v <= 100; v += 50) { Draw.text(dc, 49, 129 - v * 58 / 100, v.toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT); }
         var step = to - from > 5 * HOUR ? 2 * HOUR : HOUR;
         for (var t = from; t <= to; t += step) {
             if (t != from && t != to && to - t < 35 * 60) { continue; }
-            Draw.text(dc, 49 + 162 * (t - from) / (to - from), 154, hourMark(t), 14, Draw.grey,
+            Draw.text(dc, 53 + 158 * (t - from) / (to - from), 154, hourMark(t), 14, Draw.grey,
                 t == from ? Graphics.TEXT_JUSTIFY_LEFT : t == to ? Graphics.TEXT_JUSTIFY_RIGHT : Graphics.TEXT_JUSTIFY_CENTER);
         }
         if ((to - from) % step != 0) { Draw.text(dc, 211, 154, clock(to), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT); }
@@ -501,8 +501,8 @@ module Stress {
             var note = gap != null ? "No reading " + span(gap[0], gap[1]) : rows == 0 ? "No saved activity" : null;
             Draw.centre(dc, 180 + rows * 29, note, 17, Draw.grey);
         }
-        if (i > 0) { Draw.text(dc, 94, 240, "‹ earlier", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
-        if (i < w[:count] - 1) { Draw.text(dc, 166, 240, "later ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i > 0) { Draw.text(dc, 98, 232, "‹ earlier", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i < w[:count] - 1) { Draw.text(dc, 166, 232, "later ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
     }
 
     // ------------------------------------------------------------ activities today
@@ -565,8 +565,8 @@ module Stress {
         Draw.centre(dc, 170, beside(list, i), 17, Draw.ink);
         Draw.centre(dc, 198, "Stress not recorded", 16, Draw.grey);
         Draw.centre(dc, 216, "while this was running", 16, Draw.grey);
-        if (i > 0) { Draw.text(dc, 94, 240, "‹ before", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
-        if (i < list.size() - 1) { Draw.text(dc, 166, 240, "after ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i > 0) { Draw.text(dc, 98, 232, "‹ before", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i < list.size() - 1) { Draw.text(dc, 166, 232, "after ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
     }
 
     // ------------------------------------------------------------ taps
