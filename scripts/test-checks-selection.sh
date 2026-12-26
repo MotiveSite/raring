@@ -4,6 +4,10 @@ set -euo pipefail
 here=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
 scratch=$("$here/scripts/scratch-dir.sh" raring-test-checks-selection)
 trap 'rm -rf "$scratch"' EXIT
+# A display numbered by the X server must stay off the shared /tmp; watch-sim.sh says why.
+if grep -nE 'xvfb-run (-d|"\$\{display)' "$here"/scripts/watch-*.sh | grep -v -- '-nolisten unix'; then
+  echo 'FAIL: these displays would take over a live session'"'"'s socket in /tmp' >&2; exit 1
+fi
 cd "$scratch"
 git init -q
 mkdir -p scripts watch/raring-app/source

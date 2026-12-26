@@ -91,7 +91,8 @@ build() {
 }
 
 run_tests() {
-  scripts/watch-isolated.sh xvfb-run -d -s '-screen 0 1280x1024x24' "$0" --sim "$out/$1.prg" "$out/$2" "$device" ${test_name:+"$test_name"}
+  # -nolisten unix keeps a live session's /tmp socket; watch-sim.sh says why.
+  scripts/watch-isolated.sh xvfb-run -d -s '-screen 0 1280x1024x24 -nolisten unix' "$0" --sim "$out/$1.prg" "$out/$2" "$device" ${test_name:+"$test_name"}
 }
 
 if [[ $app == raring-face && ! $private ]]; then
