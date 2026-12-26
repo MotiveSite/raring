@@ -94,12 +94,15 @@ def one_run(key_check, run_dir, prg, device, evidence):
                     raise NotJudged('the next hour began before the app closed')
                 # The collector logs RUN once an hour, so the next one is a timed pass in the next hour.
                 wait_for(log, rf'^RUN at=(?!{opened[0].decode()}\b)', sim.pid, NEXT_HOUR_TIMEOUT)
+                # Asked now: the simulator can also end during the wait for a crash log.
+                ended = sim.poll() is not None
                 # A crash late in a pass is written after its first line: give it five more simulated minutes.
                 wait_for(log.parent / 'CIQ_LOG.YML', '^Error', sim.pid, 10)
                 if crash() is not None:
                     return f'crashed closed: {crash()}'
                 if b'RUN at=' not in log.read_bytes()[len(before):]:
-                    return 'no timed pass after closing'
+                    why = 'the simulator ended' if ended else f'the {NEXT_HOUR_TIMEOUT} s wait ran out'
+                    return f'no timed pass after closing, {why} (rerun on a quiet host to tell a busy host from a real fault)'
                 return 'passed'
     except (key_check.SimulatorNotStarted, key_check.Failure, subprocess.SubprocessError) as error:
         if crash() is not None:
