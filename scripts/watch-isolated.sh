@@ -4,7 +4,8 @@
 # A simulator listens on port 1234 and exits quietly when it finds another
 # instance through HOME, so the command gets its own loopback network and a
 # HOME of its own whose ConnectIQ devices, SDK and keys link to the real
-# ones. The command has no other network unless requested with --network.
+# ones, and a TMPDIR of its own, where the simulator keeps the watch's files.
+# The command has no other network unless requested with --network.
 # Private fixture invocation (inside nix develop .#watch and scripts/heavy):
 #   scripts/watch-isolated.sh --private [--evidence /fresh/empty/dir] -- cmd [args...]
 # Use WATCH_PRIVATE_ROOT for all raw work and WATCH_PRIVATE_EVIDENCE, if set,
@@ -196,7 +197,7 @@ network=
 if [[ ${1:-} == --network ]]; then network=1; shift; fi
 home=$(mktemp -d "${TMPDIR:-/tmp}/raring-sim-home.XXXXXX")
 trap 'rm -rf "$home"' EXIT
-mkdir -p "$home/.Garmin/ConnectIQ" "$home/.cache" "$home/.config"
+mkdir -p "$home/.Garmin/ConnectIQ" "$home/.cache" "$home/.config" "$home/tmp"
 for f in Devices Fonts Sdks current-sdk.cfg sdkmanager-location.cfg sdkmanager-config.ini; do
   [[ -e $HOME/.Garmin/ConnectIQ/$f ]] && ln -sfn "$HOME/.Garmin/ConnectIQ/$f" "$home/.Garmin/ConnectIQ/$f"
 done
@@ -204,9 +205,9 @@ ln -sfn "$HOME/.cache/raring" "$home/.cache/raring"
 ln -sfn "$HOME/.config/raring" "$home/.config/raring"
 if [[ $network == 1 ]]; then
   # Keep simulator and ticket ports private even when the guest can reach Garmin.
-  pasta -4 --config-net --no-map-gw -t none -u none -T none -U none -- env HOME="$home" "$@"
+  pasta -4 --config-net --no-map-gw -t none -u none -T none -U none -- env HOME="$home" TMPDIR="$home/tmp" "$@"
   exit
 fi
 # Root in the outer namespace may raise lo; the inner one maps back to us.
-unshare -rn bash -c 'ip link set lo up && exec unshare --map-user="$1" --map-group="$2" env HOME="$3" "${@:4}"' \
+unshare -rn bash -c 'ip link set lo up && exec unshare --map-user="$1" --map-group="$2" env HOME="$3" TMPDIR="$3/tmp" "${@:4}"' \
   _ "$(id -u)" "$(id -g)" "$home" "$@"
