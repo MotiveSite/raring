@@ -79,14 +79,17 @@ module WeekPages {
                 sub = (a.month == info(last).month ? Calendar.weekdayName(from) + " " + a.day : dated(from)) + " – " + dated(last);
             }
         }
-        return {:head => head, :sub => sub, :rows => Plan.week(c)};
+        return {:head => head, :sub => sub, :rows => Plan.week(c), :read => Week.anyRecorded(ws)};
     }
 
-    function word(row) {
+    // `read` is false when no day of the week has been read: nothing is then
+    // known to be done, and no zero is shown.
+    function word(row, read) {
         if (!row[:on]) { return "Off"; }
         var done = row[:done];
         if (done >= row[:target]) { return "Done"; }
         if (row[:paused]) { return "Paused"; }
+        if (!read) { return "not read yet"; }
         if (row[:unread] > 0) { return of(done, row[:target], row[:unread]); }
         var more = row[:target] - done;
         return more + (row[:goal] == Goals.STRENGTH ? " left" : " min left");
@@ -101,12 +104,17 @@ module WeekPages {
             var row = rows[i];
             var y = ROW_Y + ROW_STEP * i;
             var met = row[:on] && row[:done] >= row[:target];
-            var value = word(row);
+            var value = word(row, p[:read]);
             var colour = met ? Draw.good : row[:on] ? Draw.ink : Draw.grey;
             left(dc, 34, y, row[:name], 20, row[:on] ? Draw.ink : Draw.grey);
             right(dc, 226, y, value, 19, colour);
             if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, 19) - 19, y - 7, 13, colour); }
-            goalBar(dc, y + 6, row, met ? Draw.good : row[:paused] ? Draw.grey : Draw.ex);
+            if (p[:read] || !row[:on]) {
+                goalBar(dc, y + 6, row, met ? Draw.good : row[:paused] ? Draw.grey : Draw.ex);
+            } else {
+                Draw.bar(dc, 34, y + 6, 192, 11, 0.0, Draw.ex);
+                hatch(dc, 34, y + 6, 226, 11);
+            }
         }
         middle(dc, 99, 232, "By day ›", 17, pink());
         middle(dc, 162, 232, "Goals ›", 17, pink());
@@ -132,12 +140,19 @@ module WeekPages {
     // ------------------------------------------------------------ day by day
 
     // For each goal, its total and each day's [added, unread], null for a day
-    // still to come or one nothing was kept for.
+    // still to come or not read.
     function days(c) {
         var ws = Clock.weekStart(c[:d]);
         var set = Goals.settings();
         var kept = new [7];
-        for (var i = 0; i < 7; i++) { kept[i] = ws + i <= c[:d] ? Store.day(ws + i) : null; }
+        var read = false;
+        for (var i = 0; i < 7; i++) {
+            var dd = ws + i <= c[:d] ? Store.day(ws + i) : null;
+            if (Week.recorded(dd)) {
+                kept[i] = dd;
+                read = true;
+            }
+        }
         var rows = [];
         var zones = false;
         var strength = false;
@@ -155,10 +170,10 @@ module WeekPages {
             if (unread > 0) {
                 if (g == Goals.STRENGTH) { strength = true; } else { zones = true; }
             }
-            var total = set[g][0] != 1 ? "off" : of(done, set[g][1], unread);
+            var total = set[g][0] != 1 ? "off" : !read ? "–" : of(done, set[g][1], unread);
             rows.add({:name => Goals.name(g), :total => total, :cells => cells});
         }
-        var note = zones ? "? heart rate not read" : strength ? "? strength not confirmed" : null;
+        var note = !read ? "Not read yet" : zones ? "? heart rate not read" : strength ? "? strength not confirmed" : null;
         return {:today => c[:d] - ws, :rows => rows, :note => note};
     }
 
@@ -188,8 +203,11 @@ module WeekPages {
             left(dc, 26, y + 17, rows[g][:total], 14, Draw.grey);
             for (var i = 0; i < 7; i++) {
                 var cell = rows[g][:cells][i];
-                if (cell == null) { continue; }
                 var x = COL_X + COL_STEP * i;
+                if (cell == null) {
+                    if (i <= today) { middle(dc, x, y + 4, "–", 17, Draw.grey); }
+                    continue;
+                }
                 if (cell[0] > 0) {
                     var t = cell[0] + (cell[1] > 0 ? "+" : "");
                     middle(dc, x, y + 4, t, t.length() > 2 ? 14 : 17, Draw.ex);
@@ -198,10 +216,10 @@ module WeekPages {
                 }
             }
             dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(24, y + 24, 236, y + 24);
+            dc.drawLine(28, y + 24, 232, y + 24);
         }
         Draw.centre(dc, 216, "sessions · minutes · minutes", 14, Draw.grey);
-        if (p[:note] != null) { Draw.centre(dc, 234, p[:note], 15, Draw.caution); }
+        if (p[:note] != null) { Draw.centre(dc, 234, p[:note], 15, p[:note].find("?") == 0 ? Draw.caution : Draw.grey); }
     }
 
     // The day column a tap lands on, 0 Monday, or null.
@@ -238,7 +256,7 @@ module WeekPages {
         for (var i = 0; i <= now; i++) {
             var x = SCORE_X + SCORE_STEP * i;
             var sleep = weeks[i][1][0];
-            bar(dc, x, SLEEP_BASE, sleep, sleep != null ? sleep.toString() : i == now ? "–" : "few", i == now);
+            bar(dc, x, SLEEP_BASE, sleep, sleep != null ? sleep.toString() : i == now || weeks[i][1][1] == 0 ? "–" : "few", i == now);
             var score = weeks[i][2];
             if (score[0] == :now) {
                 dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
@@ -290,7 +308,7 @@ module WeekPages {
         var ws = Clock.weekStart(c[:d]);
         var from = ws - 7;
         var out = {:span => span(from, from + 6), :rows => [], :note => null};
-        if (Store.range(from, from + 6).size() == 0) {
+        if (!Week.anyRecorded(from)) {
             out[:note] = "Not recorded";
             return out;
         }
