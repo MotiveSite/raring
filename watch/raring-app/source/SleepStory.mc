@@ -158,7 +158,7 @@ module SleepStory {
             Draw.text(dc, 153, 189, "Prior 7", 15, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var trend = direction(p[:change]);
-        if (trend != null) { Draw.centre(dc, 207, "Est. debt: " + trend, 15, Draw.grey); }
+        if (trend != null) { Draw.centre(dc, 204, "Est. debt: " + trend, 15, Draw.grey); }
     }
 
     function debtBars(dc, values) {
@@ -219,7 +219,7 @@ module SleepStory {
             var amount = SnapText.dur(p[:debt]);
             Draw.text(dc, 51, 191, amount, 24, p[:debt] == 0 ? Draw.good : Draw.debtColour(SnapText.debtLevel(p[:debt])), Graphics.TEXT_JUSTIFY_LEFT);
             debtBars(dc, Pages.plan(:sleepHistory, c)[:debt]);
-            Draw.centre(dc, 207, p[:debt] == 0 ? "No estimated debt" : p[:change], 15, Draw.grey);
+            Draw.centre(dc, 204, p[:debt] == 0 ? "No estimated debt" : p[:change], 15, Draw.grey);
         }
     }
 }

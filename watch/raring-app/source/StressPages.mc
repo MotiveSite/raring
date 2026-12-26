@@ -211,7 +211,7 @@ module Stress {
             }
             previous = y;
         }
-        Draw.text(dc, X - 8, bottom + 18, hhmm(plot.from), 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, END_X + 6, bottom + 18, hhmm(plot.until), 15, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+        Draw.text(dc, X - 8, bottom + 20, hhmm(plot.from), 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, END_X + 6, bottom + 20, hhmm(plot.until), 15, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
     }
 }
