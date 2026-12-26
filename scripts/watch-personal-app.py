@@ -281,8 +281,8 @@ def overlay(name, source, case=None):
         patch('        Background.exit(null);\n    }\n\n    function onAppUpdate() as Void { onAppInstall(); }',
               '        ' + registered % 'install' + '\n        Background.exit(null);\n    }\n\n'
               '    function onAppUpdate() as Void { System.println("APP update"); onAppInstall(); }')
-        patch('function onStop(state as Dictionary or Null) as Void { if (_exit != null) { _exit.invoke(); } }',
-              'function onStop(state as Dictionary or Null) as Void { System.println("APP stop"); if (_exit != null) { _exit.invoke(); } }')
+        patch('function onStop(state as Dictionary or Null) as Void { if (Store.keep) { PersonalAppHost.exit(); } }',
+              'function onStop(state as Dictionary or Null) as Void { System.println("APP stop"); if (Store.keep) { PersonalAppHost.exit(); } }')
         # What the scheduled service turns do is the shipped code; these lines only mark where a turn starts and ends.
         patch('    function onTemporalEvent() as Void {\n', '    function onTemporalEvent() as Void {\n        System.println("APP service temporal start");\n')
         patch('false, true)) { finishTemporal(); }', 'false, true)) { System.println("APP service temporal done"); finishTemporal(); }')
@@ -298,6 +298,7 @@ def overlay(name, source, case=None):
         patch('{ Background.registerForActivityCompletedEvent(); }\n',
               '{ System.println("APP glance registers activity"); Background.registerForActivityCompletedEvent(); }\n        ' + registered % 'glance' + '\n')
     elif name == 'RaringApp.mc':
+        patch('if (Store.keep) { PersonalAppHost.exit(); }', 'if (Store.keep) { PersonalAppCases.close(); }')
         if case in LAYOUT and LAYOUT[case][2]:
             patch('    function initialize() { ServiceDelegate.initialize(); }\n',
                   '    function initialize() { ServiceDelegate.initialize(); }\n'
@@ -335,10 +336,9 @@ def overlay(name, source, case=None):
     elif name == 'Launch.mc':
         patch('        Store.keep = true;', '        Connect.transport = new PersonalCheckTransport();\n        Store.keep = true;')
         patch('        PersonalAppHost.enter();', '        PersonalAppCases.prepare();\n        PersonalAppHost.enter();')
-        patch('new Lang.Method(PersonalAppHost, :exit)', 'new Lang.Method(PersonalAppCases, :close)')
         if case in INSTALL:
             # The app only reports what is registered when it opens; the wake under test is never this one.
-            patch('import Toybox.Lang;\n', 'import Toybox.Lang;\nimport Toybox.System;\n')
+            patch('import Toybox.Time;\n', 'import Toybox.Time;\nimport Toybox.System;\n')
             registration = '        ' + registered % 'launch' + '\n'
             if case == 'install-update':
                 registration = '''        if (BUILD_ID.equals("personal-app-changed")) {

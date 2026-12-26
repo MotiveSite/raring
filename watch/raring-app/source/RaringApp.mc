@@ -38,11 +38,8 @@ class RaringApp extends Application.AppBase {
         }
     }
 
-    // Settings and key-flow shutdown are only installed in the foreground.
-    private var _settings = null;
-    private var _exit = null;
-
-    function onSettingsChanged() as Void { if (_settings != null) { _settings.invoke(); } }
+    // Only the foreground view enables Store.keep; the service and glance do not carry PersonalAppHost.
+    function onSettingsChanged() as Void { if (Store.keep) { PersonalAppHost.settingsChanged(); } }
 
     function onStorageChanged() as Void {
         if (Store.keep) {
@@ -50,9 +47,9 @@ class RaringApp extends Application.AppBase {
             WatchUi.requestUpdate();
         }
     }
-    function onStop(state as Dictionary or Null) as Void { if (_exit != null) { _exit.invoke(); } }
+    function onStop(state as Dictionary or Null) as Void { if (Store.keep) { PersonalAppHost.exit(); } }
 
-    function getInitialView() { return Launch.open(self); }
+    function getInitialView() { return Launch.open(); }
 
     // Both run in the background, before the app is ever opened. Opening the
     // app or the glance registers the same wakes.
@@ -63,11 +60,6 @@ class RaringApp extends Application.AppBase {
     }
 
     function onAppUpdate() as Void { onAppInstall(); }
-
-    function hook(settings, exit) {
-        _settings = settings;
-        _exit = exit;
-    }
 }
 
 (:background)
