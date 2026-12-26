@@ -27,6 +27,10 @@ class RecoveryTopic extends Topic {
     function tap(view, c, x, y, key) {
         // A tap on Wind down does what Start does: it leaves it.
         if (view.windShown()) { return false; }
+        if (key == :recovery && y < 126 && RecoveryPages.blocked(c)) {
+            view.push(:garmin);
+            return true;
+        }
         var to = RecoveryPages.target(c, key, x, y);
         if (to == :need || to == :cue) { RecoveryPushedView.open(to); }
         else if (to == :windDown) { RecoveryPushedView.windDown(c); }
@@ -35,9 +39,11 @@ class RecoveryTopic extends Topic {
     }
 
     function start(view, c, key) {
+        // Wind down opened over a page goes back to it.
         if (view.windShown()) {
             view.leaveWind();
-            WatchUi.requestUpdate();
+            if (view.pushed) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+            else { WatchUi.requestUpdate(); }
             return true;
         }
         if (key != :tonight) { return false; }

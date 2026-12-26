@@ -398,7 +398,7 @@ module RecoveryPages {
         if (bed[:bed] == null) {
             var status = bed[:status];
             out[:why] = bed[:limited] ? "Too far before your bedtime" : bed[:expired] ? "Bedtime has passed" :
-                n[:min] != null ? "No planned wake" :
+                n[:min] != null ? "Garmin wake unavailable" :
                 status != null && !PersonalAppHost.WAITING.equals(status) ? status : "No recent Garmin sleep need";
         }
         return out;
@@ -412,10 +412,12 @@ module RecoveryPages {
     }
 
     function moon(dc, x, y, r) {
+        dc.setAntiAlias(true);
         dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x, y, r);
         dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x + r * 9 / 20, y - r * 7 / 20, r * 17 / 20);
+        dc.setAntiAlias(false);
     }
 
     function bigTime(dc, y, at, px) { Draw.centre(dc, y, SleepStory.shortTime(at), px, pink()); }
@@ -624,6 +626,12 @@ module RecoveryPages {
     }
 
     // ------------------------------------------------------------ taps
+
+    // Whether the account, not the night, is what keeps Readiness waiting.
+    function blocked(c) {
+        var p = readiness(c);
+        return p[:rec] == null && p[:checked] == null && p[:why].equals(PersonalAppHost.status(c[:now]));
+    }
 
     // The page a tap on `key` at (x, y) opens, or null.
     function target(c, key, x, y) {

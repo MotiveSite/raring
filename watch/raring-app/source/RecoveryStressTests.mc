@@ -74,8 +74,7 @@ function todaySoFarAddsNothingUpBeforeTwoHoursAreRead(logger as Test.Logger) as 
         var r = new Stress.Read(at, c[:tz], true);
         feedStress(r, local(d, 7, 0), at, 40);
         var s = daySession(r);
-        Test.assert(Stress.todayWhy(s, c).equals("1h 00 read since " + Stress.sevenText()) ||
-            Stress.todayWhy(s, c).equals("1h read since " + Stress.sevenText()));
+        Test.assert(Stress.todayWhy(s, c).equals("1h 00 read since " + Stress.sevenText()));
         var dc = topicDc();
         Stress.drawToday(dc, s, c);
         Test.assert(dc.says("Too early") && !dc.starts("above 50 of"));
@@ -174,7 +173,9 @@ function sleepVsNeedCountsOnlyNightsWithBoth(logger as Test.Logger) as Boolean {
         RecoveryPages.drawSleepNeed(dc, Nav.context());
         Test.assert(dc.says("7:00") && dc.says("8:00") && dc.says("–"));
         Store.drop(Store.dayKey(d));
-        // Before 5 pm the night not yet read leaves the week ending yesterday.
+        // By day a night not read is a gap; before 4 am the week still ends yesterday.
+        Test.assertEqual(d, RecoveryPages.lastNight(Nav.context()));
+        Nav.clock = local(d, 2, 0);
         Test.assertEqual(d - 1, RecoveryPages.lastNight(Nav.context()));
     } finally { fresh(); }
     return true;

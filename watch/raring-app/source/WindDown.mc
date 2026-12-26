@@ -1,4 +1,3 @@
-import Toybox.Graphics;
 import Toybox.Lang;
 
 module WindDown {
@@ -17,19 +16,10 @@ module WindDown {
     }
 
     function draw(dc, p) {
-        var blue = Draw.light ? 0x0000AA : 0x55AAFF;
-        dc.setAntiAlias(true);
-        dc.setColor(blue, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(129, 73, 21);
-        dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(138, 66, 18);
-        dc.setColor(blue, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon([[145, 50], [147, 57], [154, 59], [147, 61], [145, 68], [143, 61], [136, 59], [143, 57]]);
-        dc.setAntiAlias(false);
-        Draw.centre(dc, 38, "WIND DOWN", 16, Draw.grey);
-        Draw.centre(dc, 115, "BED BY", 16, Draw.grey);
-        Draw.centre(dc, 170, SleepStory.time(p[:bed]), 59, Draw.ink);
-        Draw.centre(dc, 199, "Dim the lights, if you like", 17, blue);
-        if (p[:wake] != null) { Draw.centre(dc, 221, "Wake " + SleepStory.time(p[:wake]), 16, Draw.grey); }
+        RecoveryPages.moon(dc, 130, 58, 23);
+        Draw.centre(dc, 108, "Bed by", 20, Draw.grey);
+        RecoveryPages.bigTime(dc, 164, p[:bed], 62);
+        if (p[:wake] != null) { Draw.centre(dc, 195, "Wake " + SleepStory.time(p[:wake]), 25, Draw.ink); }
+        Draw.centre(dc, 228, "Put the phone down", 19, Draw.grey);
     }
 }

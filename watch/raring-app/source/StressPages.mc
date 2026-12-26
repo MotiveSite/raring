@@ -24,15 +24,10 @@ module Stress {
     function clock(t) { return SleepStory.shortTime(t); }
     function span(a, b) { return clock(a) + "–" + clock(b); }
 
-    function duration(seconds) {
-        var minutes = seconds / 60;
-        return seconds > 0 && minutes == 0 ? "<1 min" : Plan.dur(minutes);
-    }
-
     // "1h 00", or minutes under an hour.
-    function hours(seconds) {
+    function duration(seconds) {
         var m = seconds / 60;
-        return m < 60 ? duration(seconds) : RecoveryPages.hm(m);
+        return seconds > 0 && m == 0 ? "<1 min" : RecoveryPages.short(m);
     }
 
     // ------------------------------------------------------------ activities
@@ -423,10 +418,10 @@ module Stress {
         var list = activities(c, r.dayFrom);
         if (Snap.sick()) {
             Draw.centre(dc, 62, "Keep it quiet", 23, Draw.ink);
-            Draw.runs(dc, 86, [[hours(r.elevated), 21, lavender()], 5, ["above 50 of " + hours(r.covered), 17, Draw.grey]], 130);
+            Draw.runs(dc, 86, [[duration(r.elevated), 21, lavender()], 5, ["above 50 of " + duration(r.covered), 17, Draw.grey]], 130);
         } else {
-            Draw.centre(dc, 66, hours(r.elevated), 30, lavender());
-            Draw.centre(dc, 86, "above 50 of " + hours(r.covered) + " read", 17, Draw.grey);
+            Draw.centre(dc, 66, duration(r.elevated), 30, lavender());
+            Draw.centre(dc, 86, "above 50 of " + duration(r.covered) + " read", 17, Draw.grey);
         }
         dayPlot(dc, r, list, r.dayFrom, r.at, 38, 222, 108, 164);
         names(dc, list, r.dayFrom, r.at);
