@@ -66,7 +66,15 @@ readable_text() {
   local name=$1 log=$2 expected
   case $name in
     todayLearningNone)
-      expected=$'20 TODAY\n22 EARLY AIM\n24 No workouts yet\n20 everyday moving' ;;
+      expected=$'19 Effort today\n19 early aim 39–53\n17 Everyday\n20 Week ›' ;;
+    trends)
+      expected=$'19 Effort vs aim\n24 10 of 12 days fit\n16 need met 6/12' ;;
+    trendsGaps)
+      expected=$'24 7 of 8 days fit\n16 need met 3/8' ;;
+    trendsEdges)
+      expected=$'24 10 of 12 days fit\n16 need met 5/12' ;;
+    trendsFresh|trendsFirstWeek)
+      expected=$'22 No days to compare' ;;
     overviewLearning)
       expected=$'19 Raring\n52 55\n17 Recovery\n17 Effort\n20 Tonight ›' ;;
     overviewWide)
@@ -180,66 +188,6 @@ bigger_text() {
     }' <<<"$log" >&2
 }
 
-trends_text() {
-  local name=$1 theme=$2 log=$3 exertion recovery note=0
-  case $name in
-    trends) exertion='– – 41 36 44 46 69'; recovery='65 25 60 38 69 28 49' ;;
-    trendsGaps) exertion='– – 41 36 44 100 100'; recovery='65 – 60 – 69 100 100'; note=1 ;;
-    trendsFresh) exertion='– – – – – – –'; recovery=$exertion ;;
-    trendsFirstWeek) exertion='40 31 53 37 45 48 34'; recovery='– – – – – – –'; note=1 ;;
-    trendsEdges) exertion='100 46 0 5 44 46 100'; recovery='100 25 0 7 69 28 100' ;;
-  esac
-  # The chart draws the initial and both scores for each column in turn.
-  awk -v exertion="$exertion" -v recovery="$recovery" -v note="$note" -v theme="$theme" '
-    function expect(label, floor) {
-      want[++n] = label
-      minimum[n] = floor
-    }
-    BEGIN {
-      marker = "^Raring demo draw light=" (theme == "light" ? "true" : "false") " page=trends "
-      split("T W T F S S M", days)
-      split(exertion, e)
-      split(recovery, r)
-      expect("LAST 7 DAYS", 20)
-      for (i = 1; i <= 7; i++) {
-        expect(days[i], 20)
-        expect(e[i], e[i] == "100" ? 18 : 22)
-        expect(r[i], r[i] == "100" ? 18 : 22)
-      }
-      expect("EXERTION", 18)
-      expect("RECOVERY", 18)
-      if (note) expect("Outline = est.", 18)
-    }
-    /^Raring text [0-9]+: / {
-      fitted[++count] = $3 + 0
-      sub(/^Raring text [0-9]+: /, "")
-      seen[count] = $0
-    }
-    /^Raring demo draw / {
-      if ($0 ~ marker) {
-        draws++
-        if (count != n) {
-          printf "  draw %d: expected %d lines, got %d\n", draws, n, count
-          failed = 1
-        }
-        for (i = 1; i <= n; i++) {
-          if (seen[i] != want[i] || fitted[i] < minimum[i]) {
-            printf "  draw %d line %d: %s at %d px (need %s at %d px or larger)\n",
-              draws, i, (i in seen ? seen[i] : "not drawn"), fitted[i], want[i], minimum[i]
-            failed = 1
-          }
-        }
-      }
-      count = 0
-      delete seen
-      delete fitted
-    }
-    END {
-      if (!draws) print "  no complete Trends draw in the expected theme"
-      exit failed || !draws
-    }' <<<"$log" >&2
-}
-
 shot() { # name time open-screen fixture [extra demo keys]
   local name=$1 time=$2 open=$3 fixture=$4 extra=${5:-}
   [[ -n $only && ! $name =~ ^($only)$ ]] && return 0
@@ -276,10 +224,6 @@ shot() { # name time open-screen fixture [extra demo keys]
     if [[ $name == fitness* ]]; then
       if ! bigger_text "$name" "$theme" "$log"; then
         echo "$name-$theme: incorrect Bigger picture text or fitted size" >&2; failed=1
-      fi
-    elif [[ $name == trends* ]]; then
-      if ! trends_text "$name" "$theme" "$log"; then
-        echo "$name-$theme: incorrect Trends text or fitted size" >&2; failed=1
       fi
     elif ! readable_text "$name" "$log"; then
       echo "$name-$theme: fitted text below minimum or missing" >&2; failed=1

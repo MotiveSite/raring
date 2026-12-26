@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Math;
 
 // Synthetic days for simulator screenshots (scripts/watch-app-shots.sh): a
 // demo build's DEMO dictionary names the fixture, the screen and the clock.
@@ -66,32 +67,23 @@ module Demo {
             return;
         }
         if (fixture == :trends) {
-            var effort = [null, null, 17.0, 11.5, 21.0, 24.0, 119.0];
-            var rec = [65, 25, 60, 38, 69, 28, 49];
-            var gaps = DEMO["gaps"] == true;
+            // Two weeks of closed days: [Effort, aim low, aim high, minutes slept].
+            var days = [[58, 55, 69, 492], [66, 55, 69, 505], [61, 40, 52, 430], [31, 49, 63, 500], null,
+                [64, 55, 69, 498], [57, 45, 58, 440], [60, 40, 52, 450], [41, 40, 53, 455], null,
+                [25, 55, 69, 470], [52, 52, 66, 468], [66, 55, 69, 495], [64, 55, 69, 490]];
             if (DEMO["edges"] == true) {
-                effort = [1018.0, 24.0, 0.0, 0.5, 21.0, 24.0, 1018.0];
-                rec = [100, 25, 0, 7, 69, 28, 100];
-            } else if (gaps) {
-                effort[5] = 1018.0;
-                effort[6] = 1018.0;
-                rec[1] = null;
-                rec[3] = null;
-                rec[5] = 100;
-                rec[6] = 100;
+                days[0] = [100, 86, 100, 700];
+                days[1] = [0, 0, 14, 0];
+                days[13] = [100, 86, 100, 485];
             }
-            for (var i = 0; i <= effort.size(); i++) {
-                var dd = {};
-                if (i > 0 && rec[i - 1] != null) { dd["rc"] = rec[i - 1]; }
-                if (i < effort.size() && effort[i] != null) {
-                    if (gaps && i == 2) {
-                        dd["est"] = effort[i];
-                    } else {
-                        dd["c"] = 70000;
-                        dd["t"] = effort[i];
-                    }
-                }
-                Store.putDay(d - effort.size() + i, dd);
+            var gaps = DEMO["gaps"] == true;
+            for (var i = 0; i < days.size(); i++) {
+                var row = days[i];
+                if (row == null) { continue; }
+                var dd = {"c" => 70000, "t" => Math.pow(Math.E, row[0] * Math.ln(1.0 + Score.TMAX) / 100.0) - 1.0 + 0.05,
+                    "tg" => [row[1], row[2], false], "sl" => row[3], "nd" => 485};
+                if (gaps && i % 3 == 0) { dd = i < 7 ? {} : {"est" => 24.0}; }
+                Store.putDay(d - days.size() + i, dd);
             }
             Goals.confirm(d, Goals.settings());
             Snap.refresh(now, false);
