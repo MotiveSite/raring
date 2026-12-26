@@ -115,7 +115,7 @@ module Nav {
 
     function reviewScreen() {
         readReminder();
-        var v = new ReviewView(true);
+        var v = new ReviewView();
         return [v, new ReviewDelegate(v)];
     }
 
