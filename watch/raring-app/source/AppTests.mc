@@ -1926,7 +1926,8 @@ function pressStart(buttons) { return buttons.onKey(new StartKey()); }
 // Paints a view once off-screen, as the watch would before a tap.
 (:debug)
 function paint(view) {
-    view.onUpdate(Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc());
+    var screen = System.getDeviceSettings();
+    view.onUpdate(Graphics.createBufferedBitmap({:width => screen.screenWidth, :height => screen.screenHeight}).get().getDc());
 }
 
 (:test)
