@@ -262,7 +262,7 @@ shot overviewAhead 07:20 "" ahead
 shot overviewNoRecovery 07:20 "" trained
 shot overviewWaiting 08:20 "" trained '"connected" => true'
 shot overviewWaitingForHrv 06:10 "" waitingForHrv '"connected" => true'
-shot lastNightWaitingForHrv 06:10 morning waitingForHrv '"connected" => true'
+shot lastNightWaitingForHrv 06:10 sleep waitingForHrv '"connected" => true'
 shot overviewEmpty 07:20 "" empty
 shot thisMorning 09:20 thisMorning empty '"mornings" => true'
 shot overviewFresh 17:20 "" fresh
@@ -297,9 +297,9 @@ shot fitnessUnread 07:20 bigger trained
 shot fitnessSparse 07:20 bigger fitnessSparse
 # January through June includes both March and May.
 day=2026-06-09 shot fitnessWide 07:20 bigger fitnessWide
-shot morning 07:20 morning night
+shot morning 07:20 sleep night
 shot 'sleep' 21:25 sleep bedtime
-shot sleepRecovery 07:30 morning bedtime
+shot sleepRecovery 07:30 sleep bedtime
 shot sleepToday 13:10 today bedtime
 shot sleepLimited 21:25 sleep bedtime '"limited" => true'
 shot sleepHistory 21:25 sleep bedtime '"side" => 1'
@@ -315,7 +315,7 @@ shot sick 07:20 "" dashboard '"sick" => true'
 shot sickToday 19:40 today made '"sick" => true'
 shot sickEvening 19:20 evening trained '"sick" => true'
 shot sickWeek 17:20 week trained '"sick" => true'
-shot suggest 07:20 morning night '"suggest" => true, "top" => 4'
+shot suggest 07:20 sleep night '"suggest" => true'
 shot glanceSick 07:20 glance trained '"snap" => {"e" => 18, "lo" => 14, "hi" => 22, "pv" => false, "rv" => false, "r" => 41, "sk" => true}'
 shot glanceSickEarly 07:20 glance trained '"snap" => {"e" => null, "lo" => 14, "hi" => 22, "pv" => false, "rv" => false, "sk" => true}'
 shot glanceSickNoBand 07:20 glance trained '"snap" => {"e" => 18, "lo" => null, "hi" => null, "pv" => null, "rv" => false, "r" => 41, "sk" => true}'

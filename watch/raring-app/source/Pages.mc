@@ -58,8 +58,7 @@ module Pages {
 
     // Paints a page no topic draws; returns how many of its rows didn't fit below `top`.
     function draw(dc, id, c, top) {
-        if (id == :morning) { return morning(dc, c, top); }
-        else if (id == :made) { return made(dc, c, top); }
+        if (id == :made) { return made(dc, c, top); }
         return 0;
     }
 
@@ -82,12 +81,6 @@ module Pages {
         }
         if (rows.size() > 3) { Draw.centre(dc, 236, (top + 1).toString() + "–" + (top + shown).toString() + " of " + rows.size().toString(), 14, Draw.grey); }
         return rows.size() - top - shown;
-    }
-
-    // A large reading with its name in capitals under it.
-    function hero(dc, cx, y, v, px, colour, name) {
-        Draw.text(dc, cx, y, v, px, colour, Graphics.TEXT_JUSTIFY_CENTER);
-        Draw.text(dc, cx, y + 22, name.toUpper(), 18, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // The colour of a change: green better, amber worse, grey none.
@@ -241,45 +234,6 @@ module Pages {
         dc.fillCircle(px, py, 3);
     }
 
-    // Last night: Recovery large when there is one, then each reading the
-    // watch had, beside its usual. Rows past the screen scroll.
-    function morning(dc, c, top) {
-        Draw.crumb(dc, "Last night");
-        var rows = plan(:morning, c);
-        var lines = [];
-        var y = 84;
-        if (PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
-            lines.add([Plan.missingNight(c[:dd]), null, Draw.ink]);
-            lines.add([Plan.nightChecked(c), null, Draw.grey]);
-            lines.add(["Sync in Garmin Connect", null, Draw.grey]);
-        }
-        for (var i = 0; rows != null && i < rows.size(); i++) {
-            var r = rows[i];
-            if (r[3] == :recovery) {
-                hero(dc, 130, 104, r[1], 50, Draw.recColour(c[:dd]["rc"]), "Recovery");
-                y = 150;
-                continue;
-            }
-            if (r[3] == :suggest) {
-                lines.add([r[0], null, Draw.caution]);
-                continue;
-            }
-            lines.add([r[0], r[1], r[3] == :debt ? Draw.debtColour(r[4]) : Draw.ink]);
-            if (r[2] != null) {
-                if (r[3] == :debt) { lines.add([r[2], null, Draw.grey]); }
-                else { lines.add(["usual", r[2].substring(6, null), Draw.grey]); }
-            }
-        }
-        var fit = (216 - y) / 22 + 1;
-        var shown = lines.size() - top < fit ? lines.size() - top : fit;
-        var x = Draw.inset(y + 22 * (shown - 1) + 4, 20);
-        for (var i = 0; i < shown; i++) {
-            var l = lines[top + i];
-            // The suggestion stands alone, centred, in amber.
-            if (l[1] == null) { Draw.centre(dc, y + 22 * i, l[0], 20, l[2]); } else { Draw.pair(dc, x, y + 22 * i, l[0], l[1], 20, l[2]); }
-        }
-        return lines.size() - top - shown;
-    }
 }
 
 class PageView extends WatchUi.View {
@@ -412,7 +366,7 @@ class PageView extends WatchUi.View {
         _asked = true;
         if (Nav.dueUpdate(c) == :morning) {
             Pages.markUpdate(c, "mu");
-            Pages.open(:morning);
+            go(:sleep, :recovery);
         }
     }
 
@@ -593,10 +547,9 @@ class PageView extends WatchUi.View {
         return start();
     }
 
-    // Puts what made Exertion, the Last night page, the menu or the Garmin
-    // account's page over this one.
+    // Puts what made Exertion, the menu or the Garmin account's page over this one.
     function push(which) {
-        if (which == :morning || which == :made) {
+        if (which == :made) {
             Pages.open(which);
         } else if (which == :menu) {
             Menu.open();
@@ -641,7 +594,7 @@ class PageView extends WatchUi.View {
         if (DEMO != null) {
             var stats = System.getSystemStats();
             var labels = {:dashboard => "dashboard", :sleep => "sleep", :week => "week", :bigger => "bigger",
-                :morning => "morning", :made => "made", :stress => "stress"};
+                :made => "made", :stress => "stress"};
             var pageName = wind != null ? "winddown" : labels[id];
             if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
@@ -666,7 +619,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function onSwipe(evt) {
         // Mapped page behaviors are consumed above; handle raw vertical
         // swipes on the loop without changing detail-list gestures.
-        if (_view.id == :morning || _view.id == :made) { return false; }
+        if (_view.id == :made) { return false; }
         var direction = evt.getDirection();
         if (direction == WatchUi.SWIPE_UP) { return onNextPage(); }
         if (direction == WatchUi.SWIPE_DOWN) { return onPreviousPage(); }
