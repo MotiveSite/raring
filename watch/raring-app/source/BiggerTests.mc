@@ -155,7 +155,7 @@ function biggerWeightShowsNoChangeBeyondWhatIsKept(logger as Test.Logger) as Boo
     Nav.clock = T0 + 2 * Clock.DAY;
     var old = Plan.weightPage(Nav.context(), Weight.WEIGHT, 30);
     Test.assert(old[:problem].equals("Waiting for Garmin") && old[:change] == null && old[:latest] != null);
-    var topic = new BiggerTopic();
+    var topic = new Pages.BiggerTopic();
     Test.assert(biggerPage(topic, Nav.context(), :weight).indexOf("Only 100 days are kept") < 0);
     Nav.clock = T0;
     Test.assert(biggerPage(topic, Nav.context(), :weight).indexOf("Only 100 days are kept") >= 0);
@@ -171,7 +171,7 @@ function biggerEmptyWatchShowsNoZero(logger as Test.Logger) as Boolean {
     Nav.clock = T0;
     Plan.vo2Profile = [1980, UserProfile.GENDER_MALE];
     var c = Nav.context();
-    var topic = new BiggerTopic();
+    var topic = new Pages.BiggerTopic();
     var keys = topic.pages(null);
     for (var i = 0; i < keys.size(); i++) {
         var t = biggerPage(topic, c, keys[i]);
@@ -200,7 +200,7 @@ function biggerPagesSayWhatTheReadingsShow(logger as Test.Logger) as Boolean {
     biggerNights(Calendar.firstOf(m - 1), d, 53);
     PersonalForegroundReads.saveAge(T0, biggerReply(d, 47));
     var c = Nav.context();
-    var topic = new BiggerTopic();
+    var topic = new Pages.BiggerTopic();
     var overview = biggerPage(topic, c, :longer);
     // VO2 max spans the title's months; resting HR has only two, and says so.
     Test.assert(overview.indexOf("Aug – Jan") >= 0 && overview.indexOf("+3") >= 0 && overview.indexOf("0 1mo") >= 0 &&

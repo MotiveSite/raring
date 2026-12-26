@@ -93,7 +93,7 @@ module Goals {
     // One confirmation covers any number of missed weeks: the review shows
     // the last closed week and its keeping starts the current one.
     function confirm(today, set) {
-        Week.closeWeeks(today);
+        Plan.Week.closeWeeks(today);
         save(set);
         Store.put("rv", {"wk" => Clock.weekStart(today), "set" => set});
     }

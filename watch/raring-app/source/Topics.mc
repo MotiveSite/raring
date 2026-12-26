@@ -29,8 +29,8 @@ module Topics {
         if (id == :dashboard) { return new RaringTopic(); }
         if (id == :stress) { return new StressTopic(); }
         if (id == :sleep) { return new RecoveryTopic(); }
-        if (id == :week) { return new WeekTopic(); }
-        if (id == :bigger) { return new BiggerTopic(); }
+        if (id == :week) { return new Pages.WeekTopic(); }
+        if (id == :bigger) { return new Pages.BiggerTopic(); }
         return null;
     }
 }

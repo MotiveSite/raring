@@ -201,7 +201,7 @@ module Plan {
             return [[detail["actual"]], female];
         }
         if (!(p[0] instanceof Number) || p[0] < 1900) { return :profile; }
-        var years = WeekPages.info(today).year - p[0];
+        var years = Pages.WeekPages.info(today).year - p[0];
         return [[years, years - 1], female];
     }
 

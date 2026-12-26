@@ -1766,7 +1766,7 @@ function appSaveIsForTheWeekTheScreenOpenedFor(logger as Test.Logger) as Boolean
     Test.assert(view.results && Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.STRENGTH][1] == 2);
     // The Week editor opened in a confirmed week saves nothing after it closes.
     Goals.confirm(Nav.context()[:d], Goals.settings());
-    var editor = new WeekGoalsView();
+    var editor = new Pages.WeekGoalsView();
     editor.tap(202, 72);
     Nav.clock = T0 + 14 * 86400;
     editor.tap(130, 227);

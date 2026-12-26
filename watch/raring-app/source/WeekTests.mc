@@ -20,16 +20,16 @@ function weekTargetsAreSavedBeforeTheyChange(logger as Test.Logger) as Boolean {
     Goals.confirm(ws + 2, first);
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 60, Act.CARDIO, 90, 10, 90]]});
     // Two weeks on, both closed weeks ran under the first targets.
-    Test.assert(Week.targets(ws, ws + 14) != null && Week.goals(ws, ws + 14)[1] == 53);
+    Test.assert(Plan.Week.targets(ws, ws + 14) != null && Plan.Week.goals(ws, ws + 14)[1] == 53);
     Goals.confirm(ws + 15, later);
-    Test.assert(Week.history().size() == 2);
-    Test.assert(Week.targets(ws, ws + 14)[Goals.ZONE2][1] == 150 && Week.targets(ws + 7, ws + 14)[Goals.ZONE2][1] == 150);
-    Test.assert(Week.goals(ws, ws + 14)[1] == 53);
+    Test.assert(Plan.Week.history().size() == 2);
+    Test.assert(Plan.Week.targets(ws, ws + 14)[Goals.ZONE2][1] == 150 && Plan.Week.targets(ws + 7, ws + 14)[Goals.ZONE2][1] == 150);
+    Test.assert(Plan.Week.goals(ws, ws + 14)[1] == 53);
     // An edit during the running week changes no closed week.
     Goals.confirm(ws + 17, weekGoals(3, 300, 60));
-    Test.assert(Week.history().size() == 2 && Week.targets(ws, ws + 14)[Goals.ZONE2][1] == 150);
+    Test.assert(Plan.Week.history().size() == 2 && Plan.Week.targets(ws, ws + 14)[Goals.ZONE2][1] == 150);
     // The running week has no saved targets of its own.
-    Test.assert(Week.targets(ws + 14, ws + 14) == null);
+    Test.assert(Plan.Week.targets(ws + 14, ws + 14) == null);
     return true;
 }
 
@@ -41,10 +41,10 @@ function weekBeforeTheFirstSavedTargetsIsNotScored(logger as Test.Logger) as Boo
     Store.put("gl", weekGoals(2, 150, 20));
     Store.put("rv", {"wk" => ws, "set" => weekGoals(2, 150, 20)});
     Store.putDay(ws - 7, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
-    var score = Week.goals(ws - 7, ws);
+    var score = Plan.Week.goals(ws - 7, ws);
     Test.assert(score[0] == :unsaved && score[1] == null && score[3].size() == 0);
     Goals.confirm(ws + 1, weekGoals(1, 30, 0));
-    Test.assert(Week.history().size() == 0 && Week.goals(ws - 7, ws)[0] == :unsaved);
+    Test.assert(Plan.Week.history().size() == 0 && Plan.Week.goals(ws - 7, ws)[0] == :unsaved);
     return true;
 }
 
@@ -54,10 +54,10 @@ function weekTargetsOlderThanTheKeptDaysAreDropped(logger as Test.Logger) as Boo
     var ws = weekMonday();
     Goals.confirm(ws, weekGoals(2, 150, 20));
     Goals.confirm(ws + 7 * 40, weekGoals(1, 150, 20));
-    Test.assert(Week.history().size() == Week.KEPT);
+    Test.assert(Plan.Week.history().size() == Plan.Week.KEPT);
     Goals.confirm(ws + 7 * 41, weekGoals(1, 150, 20));
-    var kept = Week.history();
-    Test.assert(kept.size() == Week.KEPT && kept[0][0] == ws + 7 * 32 && kept[Week.KEPT - 1][0] == ws + 7 * 40);
+    var kept = Plan.Week.history();
+    Test.assert(kept.size() == Plan.Week.KEPT && kept[0][0] == ws + 7 * 32 && kept[Plan.Week.KEPT - 1][0] == ws + 7 * 40);
     return true;
 }
 
@@ -70,15 +70,15 @@ function weekSleepShareCapsEachNightAndNeedsFive(logger as Test.Logger) as Boole
     // A night without a need, and a need without a night, are not counted.
     Store.putDay(ws + 4, {"sl" => 500});
     Store.putDay(ws + 5, {"nd" => 480});
-    var closed = Week.sleep(ws, ws + 7);
+    var closed = Plan.Week.sleep(ws, ws + 7);
     Test.assert(closed[0] == null && closed[1] == 4);
     // The running week shows what it has: 480 + 400 + 420 + 390 of 1920, rounded down.
-    var running = Week.sleep(ws, ws);
+    var running = Plan.Week.sleep(ws, ws);
     Test.assert(running[0] == 88 && running[2] == 1690 && running[3] == 1920);
     Store.putDay(ws + 6, {"sl" => 479, "nd" => 480});
-    closed = Week.sleep(ws, ws + 7);
+    closed = Plan.Week.sleep(ws, ws + 7);
     Test.assert(closed[0] == 90 && closed[1] == 5);
-    Test.assert(Week.sleep(ws + 7, ws + 7)[0] == null);
+    Test.assert(Plan.Week.sleep(ws + 7, ws + 7)[0] == null);
     return true;
 }
 
@@ -89,21 +89,21 @@ function weekGoalScoreCapsEachGoalAndRoundsDownOnce(logger as Test.Logger) as Bo
     Goals.confirm(ws, weekGoals(3, 150, 20));
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 90, Act.CARDIO, 100, 60, 90]]});
     // 1/3, 100/150 and a capped 1: exactly two thirds.
-    var score = Week.goals(ws, ws + 7);
+    var score = Plan.Week.goals(ws, ws + 7);
     Test.assert(score[0] == null && score[1] == 66 && !score[2]);
-    Test.assert(Week.goals(ws, ws)[0] == :now && Week.goals(ws, ws)[1] == null);
+    Test.assert(Plan.Week.goals(ws, ws)[0] == :now && Plan.Week.goals(ws, ws)[1] == null);
     // A workout not read leaves a floor, unless the goals it affects are met.
     Store.putDay(ws + 1, {"as" => [[3, 30, Act.CARDIO, -1, -1, 10]]});
-    score = Week.goals(ws, ws + 7);
+    score = Plan.Week.goals(ws, ws + 7);
     Test.assert(score[1] == 66 && score[2]);
     Store.putDay(ws + 2, {"as" => [[4, 90, Act.CARDIO, 60, 0, 90]]});
-    Test.assert(!Week.goals(ws, ws + 7)[2]);
+    Test.assert(!Plan.Week.goals(ws, ws + 7)[2]);
     // A goal that is off is left out of the average.
-    Store.put(Week.KEY, [[ws, weekGoals(0, 300, 0)]]);
-    score = Week.goals(ws, ws + 7);
+    Store.put(Plan.Week.KEY, [[ws, weekGoals(0, 300, 0)]]);
+    score = Plan.Week.goals(ws, ws + 7);
     Test.assert(score[1] == 53 && score[2] && score[3].size() == 1);
-    Store.put(Week.KEY, [[ws, weekGoals(0, 0, 0)]]);
-    Test.assert(Week.goals(ws, ws + 7)[0] == :off);
+    Store.put(Plan.Week.KEY, [[ws, weekGoals(0, 0, 0)]]);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :off);
     return true;
 }
 
@@ -114,17 +114,17 @@ function weekGoalScoreLeavesSickAndEmptyWeeksUnscored(logger as Test.Logger) as 
     Goals.confirm(ws, weekGoals(2, 150, 20));
     // No day of the week was read: unknown, not zero. A night from Garmin
     // alone reads no workouts.
-    Test.assert(Week.goals(ws, ws + 7)[0] == :unread);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :unread);
     Store.putDay(ws + 1, {"sl" => 480, "nd" => 480});
-    Test.assert(Week.goals(ws, ws + 7)[0] == :unread);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :unread);
     Store.putDay(ws + 1, {"c" => 0});
-    Test.assert(Week.goals(ws, ws + 7)[1] == 0);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[1] == 0);
     Store.putDay(ws + 3, {"sk" => 1, "sl" => 480, "nd" => 480});
-    var score = Week.goals(ws, ws + 7);
+    var score = Plan.Week.goals(ws, ws + 7);
     Test.assert(score[0] == :sick && score[1] == null && score[3].size() == 3);
-    Test.assert(Week.sleep(ws, ws)[0] == 100);
+    Test.assert(Plan.Week.sleep(ws, ws)[0] == 100);
     Store.put("sk", 1);
-    Test.assert(Week.goals(ws + 7, ws + 7)[0] == :sick);
+    Test.assert(Plan.Week.goals(ws + 7, ws + 7)[0] == :sick);
     return true;
 }
 
@@ -133,8 +133,8 @@ function weekUnreadCountsEachActivityOnce(logger as Test.Logger) as Boolean {
     fresh();
     var ws = weekMonday();
     Store.putDay(ws, {"as" => [[1, 30, Act.CARDIO, -1, -1, 10], [2, 45, Act.UNSURE, -1, -1, 80], [3, 20, Act.OTHER, -1, -1, 80]]});
-    Test.assert(Week.unread(ws, null) == 2);
-    Test.assert(Week.unread(ws, weekGoals(0, 150, 20)) == 1);
+    Test.assert(Plan.Week.unread(ws, null) == 2);
+    Test.assert(Plan.Week.unread(ws, weekGoals(0, 150, 20)) == 1);
     Test.assert(Goals.credit([2, 45, Act.UNSURE, -1, -1, 80], Goals.STRENGTH) == -1);
     Test.assert(Goals.credit([2, 45, Act.OTHER, -1, -1, 80], Goals.ZONE2) == 0);
     return true;
@@ -152,21 +152,21 @@ function weekPagesSayWhatIsLeftAndWhichDayAddedIt(logger as Test.Logger) as Bool
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 40, Act.CARDIO, 25, 0, 90]]});
     Store.putDay(ws + 2, {"as" => [[3, 30, Act.CARDIO, -1, -1, 10]]});
     Store.putDay(ws + 3, {"as" => [[4, 28, Act.CARDIO, 18, 8, 90]]});
-    var p = WeekPages.thisWeek(weekContext(ws + 3));
+    var p = Pages.WeekPages.thisWeek(weekContext(ws + 3));
     Test.assertEqual("3 days left", p[:head]);
-    Test.assertEqual("1 left", WeekPages.word(p[:rows][Goals.STRENGTH], p[:read]));
-    Test.assertEqual("43+ of 150", WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
-    Test.assertEqual("Last day", WeekPages.thisWeek(weekContext(ws + 6))[:head]);
-    var days = WeekPages.days(weekContext(ws + 3));
+    Test.assertEqual("1 left", Pages.WeekPages.word(p[:rows][Goals.STRENGTH], p[:read]));
+    Test.assertEqual("43+ of 150", Pages.WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
+    Test.assertEqual("Last day", Pages.WeekPages.thisWeek(weekContext(ws + 6))[:head]);
+    var days = Pages.WeekPages.days(weekContext(ws + 3));
     Test.assertEqual("43+ of 150", days[:rows][Goals.ZONE2][:total]);
     var cells = days[:rows][Goals.ZONE2][:cells];
     Test.assert(cells[0][0] == 25 && cells[2][0] == 0 && cells[2][1] == 1 && cells[3][0] == 18);
     // A day nothing was kept for, and days to come, have no cell.
     Test.assert(cells[1] == null && cells[4] == null);
     Test.assertEqual("? heart rate not read", days[:note]);
-    var list = WeekViews.counted(Goals.ZONE45, ws);
+    var list = Pages.WeekViews.counted(Goals.ZONE45, ws);
     Test.assert(list.size() == 2 && list[0][2] == -1 && list[1][2] == 8);
-    Test.assertEqual("Str 1 · Z2 25 · Z4–5 0", WeekViews.sum(Plan.savedWorkouts(Store.day(ws))));
+    Test.assertEqual("Str 1 · Z2 25 · Z4–5 0", Pages.WeekViews.sum(Plan.savedWorkouts(Store.day(ws))));
     return true;
 }
 
@@ -174,19 +174,19 @@ function weekPagesSayWhatIsLeftAndWhichDayAddedIt(logger as Test.Logger) as Bool
 function weekLastShowsWhatItAllowedAgainstItsOwnTargets(logger as Test.Logger) as Boolean {
     fresh();
     var ws = weekMonday();
-    Test.assertEqual("Not recorded", WeekPages.last(weekContext(ws + 7))[:note]);
+    Test.assertEqual("Not recorded", Pages.WeekPages.last(weekContext(ws + 7))[:note]);
     Goals.confirm(ws, weekGoals(2, 150, 20));
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 45, Act.STRENGTH, -1, -1, 80],
         [3, 90, Act.CARDIO, 90, 12, 90], [4, 30, Act.CARDIO, -1, -1, 10]]});
     // This week's new targets leave last week's alone.
     Goals.confirm(ws + 7, weekGoals(1, 60, 5));
-    var p = WeekPages.last(weekContext(ws + 8));
+    var p = Pages.WeekPages.last(weekContext(ws + 8));
     Test.assert(p[:rows][0][:met] && p[:rows][0][:text].equals("2 of 2"));
     Test.assertEqual("90+ of 150", p[:rows][1][:text]);
     Test.assertEqual("1 workout not read", p[:note]);
     // Without saved targets the amounts stand alone.
-    Store.drop(Week.KEY);
-    p = WeekPages.last(weekContext(ws + 8));
+    Store.drop(Plan.Week.KEY);
+    p = Pages.WeekPages.last(weekContext(ws + 8));
     Test.assert(p[:rows][0][:target] == null && p[:rows][0][:text].equals("2 sessions"));
     Test.assertEqual("90+ min", p[:rows][1][:text]);
     Test.assertEqual("Goals not saved then", p[:note]);
@@ -201,13 +201,13 @@ function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) a
     var ws = Clock.weekStart(d);
     Goals.confirm(d, weekGoals(2, 150, 20));
     Store.putDay(d, {"sl" => 420, "nd" => 480, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 30, Act.CARDIO, -1, -1, 10]]});
-    paint(new WeekDayView(d));
-    paint(new WeekCountedView(Goals.STRENGTH));
-    paint(new WeekSumsView(WeekPages.SHOWN, false));
-    paint(new WeekSumsView(WeekPages.SHOWN, true));
-    paint(new WeekSumsView(0, false));
-    paint(new WeekSumsView(0, true));
-    var view = new WeekGoalsView();
+    paint(new Pages.WeekDayView(d));
+    paint(new Pages.WeekCountedView(Goals.STRENGTH));
+    paint(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, false));
+    paint(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true));
+    paint(new Pages.WeekSumsView(0, false));
+    paint(new Pages.WeekSumsView(0, true));
+    var view = new Pages.WeekGoalsView();
     paint(view);
     view.tap(202, 126);
     Test.assert(Goals.settings()[Goals.ZONE2][1] == 150);
@@ -217,7 +217,7 @@ function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) a
     view.move(-1);
     view.back();
     Test.assert(!view.back());
-    var again = new WeekGoalsView();
+    var again = new Pages.WeekGoalsView();
     again.tap(202, 126);
     again.tap(130, 227);
     Test.assert(Goals.settings()[Goals.ZONE2][1] == 165);
@@ -270,11 +270,11 @@ function weekTopicPaintsFourPagesAndOpensOnlyWhatItNames(logger as Test.Logger) 
     Test.assert(view.tap(130, 66) && view.side == 0);
     Test.assert(view.tap(96, 232) && view.side == 1);
     Test.assert(view.back() && view.side == 0);
-    Test.assert(WeekPages.tapThisWeek(166, 232)[0] == :goals);
-    Test.assert(WeekPages.tapThisWeek(130, 111)[1] == Goals.STRENGTH && WeekPages.tapThisWeek(130, 187)[1] == Goals.ZONE45);
-    Test.assert(WeekPages.tapDays(90, 100, 3) == 0 && WeekPages.tapDays(154, 100, 3) == 3 && WeekPages.tapDays(176, 100, 3) == null);
-    Test.assert(WeekPages.tapScores(52, 90)[0] == :sleepSums && WeekPages.tapScores(52, 90)[1] == 0);
-    Test.assert(WeekPages.tapScores(182, 160)[0] == :goalSums && WeekPages.tapScores(182, 160)[1] == 5);
+    Test.assert(Pages.WeekPages.tapThisWeek(166, 232)[0] == :goals);
+    Test.assert(Pages.WeekPages.tapThisWeek(130, 111)[1] == Goals.STRENGTH && Pages.WeekPages.tapThisWeek(130, 187)[1] == Goals.ZONE45);
+    Test.assert(Pages.WeekPages.tapDays(90, 100, 3) == 0 && Pages.WeekPages.tapDays(154, 100, 3) == 3 && Pages.WeekPages.tapDays(176, 100, 3) == null);
+    Test.assert(Pages.WeekPages.tapScores(52, 90)[0] == :sleepSums && Pages.WeekPages.tapScores(52, 90)[1] == 0);
+    Test.assert(Pages.WeekPages.tapScores(182, 160)[0] == :goalSums && Pages.WeekPages.tapScores(182, 160)[1] == 5);
     return true;
 }
 
@@ -297,25 +297,25 @@ function weekWithNothingReadShowsNoZero(logger as Test.Logger) as Boolean {
     // Nights imported from Garmin, this week and last, read no workouts.
     Store.putDay(ws, {"sl" => 400, "nd" => 480});
     Store.putDay(ws - 7, {"sl" => 400});
-    var p = WeekPages.thisWeek(weekContext(d));
+    var p = Pages.WeekPages.thisWeek(weekContext(d));
     Test.assert(!p[:read]);
-    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read yet", WeekPages.word(p[:rows][g], p[:read])); }
-    var days = WeekPages.days(weekContext(d));
+    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read yet", Pages.WeekPages.word(p[:rows][g], p[:read])); }
+    var days = Pages.WeekPages.days(weekContext(d));
     Test.assertEqual("Not read yet", days[:note]);
     for (var g = 0; g < Goals.COUNT; g++) {
         Test.assertEqual("–", days[:rows][g][:total]);
         for (var i = 0; i < 7; i++) { Test.assert(days[:rows][g][:cells][i] == null); }
     }
-    Test.assertEqual("Not recorded", WeekPages.last(weekContext(d))[:note]);
-    var counted = weekWords(new WeekCountedView(Goals.ZONE2));
+    Test.assertEqual("Not recorded", Pages.WeekPages.last(weekContext(d))[:note]);
+    var counted = weekWords(new Pages.WeekCountedView(Goals.ZONE2));
     Test.assert(counted.indexOf("–") >= 0 && counted.indexOf("Not read yet") >= 0 && counted.indexOf("0 min") < 0);
-    Test.assert(weekWords(new WeekDayView(d)).indexOf("Not read yet") >= 0);
-    Test.assert(weekWords(new WeekSumsView(WeekPages.SHOWN, true)).indexOf("0 of 150") < 0);
+    Test.assert(weekWords(new Pages.WeekDayView(d)).indexOf("Not read yet") >= 0);
+    Test.assert(weekWords(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true)).indexOf("0 of 150") < 0);
     // Read, with nothing done, is zero.
     Store.putDay(d, {"c" => 600});
-    p = WeekPages.thisWeek(weekContext(d));
-    Test.assertEqual("150 min left", WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
-    days = WeekPages.days(weekContext(d));
+    p = Pages.WeekPages.thisWeek(weekContext(d));
+    Test.assertEqual("150 min left", Pages.WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
+    days = Pages.WeekPages.days(weekContext(d));
     Test.assertEqual("0 of 150", days[:rows][Goals.ZONE2][:total]);
     Test.assert(days[:rows][Goals.ZONE2][:cells][d - ws][0] == 0 && days[:note] == null);
     return true;
@@ -330,7 +330,7 @@ function weekScoresDashAWeekWithNoNights(logger as Test.Logger) as Boolean {
     view.selectSide(2);
     var words = weekWords(view);
     Test.assert(words.indexOf("few") < 0 && words.indexOf("0") < 0 && words.indexOf("–") >= 0);
-    var head = weekWords(new WeekSumsView(0, false));
+    var head = weekWords(new Pages.WeekSumsView(0, false));
     Test.assert(head.indexOf("No nights") >= 0 && head.indexOf("Too few") < 0);
     // Too few nights to score still says so.
     Store.putDay(Clock.weekStart(Nav.context()[:d]) - 7, {"sl" => 400, "nd" => 480});

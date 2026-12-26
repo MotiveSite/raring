@@ -38,7 +38,7 @@ module RaringPages {
     function x(v, top) { return 38 + (184 * v / top.toFloat()).toNumber(); }
 
     function drawEffort(dc, t) {
-        WeekPages.title(dc, "Effort today");
+        Pages.WeekPages.title(dc, "Effort today");
         var e = t[:e];
         var lo = t[:lo];
         var hi = t[:hi];
@@ -59,13 +59,13 @@ module RaringPages {
             dc.setPenWidth(3);
             dc.drawRoundedRectangle(x(lo, top), 114, x(hi, top) - x(lo, top), 30, 6);
             dc.setPenWidth(1);
-            WeekPages.middle(dc, x(lo, top), 161, lo.toString(), 16, Draw.grey);
-            WeekPages.middle(dc, x(hi, top), 161, hi.toString(), 16, Draw.grey);
+            Pages.WeekPages.middle(dc, x(lo, top), 161, lo.toString(), 16, Draw.grey);
+            Pages.WeekPages.middle(dc, x(hi, top), 161, hi.toString(), 16, Draw.grey);
         }
-        WeekPages.left(dc, 38, 161, "0", 16, Draw.grey);
-        if (hi == null || x(hi, top) < 196) { WeekPages.right(dc, 222, 161, top.toString(), 16, Draw.grey); }
+        Pages.WeekPages.left(dc, 38, 161, "0", 16, Draw.grey);
+        if (hi == null || x(hi, top) < 196) { Pages.WeekPages.right(dc, 222, 161, top.toString(), 16, Draw.grey); }
         rows(dc, t);
-        Draw.centre(dc, 240, "Week ›", 20, WeekPages.pink());
+        Draw.centre(dc, 240, "Week ›", 20, Pages.WeekPages.pink());
     }
 
     // Saved workouts first, then everyday moving; more than two workouts
@@ -92,9 +92,9 @@ module RaringPages {
             }
             var size = 17;
             while (size > 14 && Draw.width(dc, lines[i][0], size) > 112) { size -= 1; }
-            WeekPages.left(dc, 64, y, lines[i][0], size, Draw.ink);
+            Pages.WeekPages.left(dc, 64, y, lines[i][0], size, Draw.ink);
             var p = lines[i][1];
-            WeekPages.right(dc, 214, y, p == null ? "–" : "+" + p, 18, p == null ? Draw.grey : Draw.ex);
+            Pages.WeekPages.right(dc, 214, y, p == null ? "–" : "+" + p, 18, p == null ? Draw.grey : Draw.ex);
         }
     }
 
@@ -166,7 +166,7 @@ module RaringPages {
 
     // `at` is the selected column, or null.
     function drawFit(dc, days, at) {
-        WeekPages.title(dc, "Effort vs aim");
+        Pages.WeekPages.title(dc, "Effort vs aim");
         var n = counts(days);
         Draw.centre(dc, 61, n[1] == 0 ? "No days to compare" : n[0] + " of " + n[1] + " days fit", 24, Draw.ink);
         Draw.centre(dc, 80, "dot: effort · block: aim", 15, Draw.grey);
@@ -175,8 +175,8 @@ module RaringPages {
             dc.fillRectangle(gx, y(20), 2, 1);
             dc.fillRectangle(gx, y(60), 2, 1);
         }
-        WeekPages.middle(dc, 238, y(20) + 5, "20", 14, Draw.grey);
-        WeekPages.middle(dc, 238, y(60) + 5, "60", 14, Draw.grey);
+        Pages.WeekPages.middle(dc, 238, y(20) + 5, "20", 14, Draw.grey);
+        Pages.WeekPages.middle(dc, 238, y(60) + 5, "60", 14, Draw.grey);
         for (var i = 0; i < days.size(); i++) {
             var day = days[i];
             var cx = column(i);
@@ -202,22 +202,22 @@ module RaringPages {
         }
         if (at != null) {
             var day = days[at];
-            Draw.centre(dc, 211, WeekPages.dated(day[:day]), 19, Draw.ink);
+            Draw.centre(dc, 211, Pages.WeekPages.dated(day[:day]), 19, Draw.ink);
             var say = day[:e] == null ? "Not read"
                 : day[:est] ? "about " + day[:e] + " (estimate)"
                 : day[:lo] == null ? day[:e] + " · no aim" : day[:e] + " · aim " + day[:lo] + "–" + day[:hi];
             Draw.centre(dc, 232, say, 19, day[:e] == null ? Draw.grey : Draw.ink);
             return;
         }
-        WeekPages.left(dc, 40, 208, WeekPages.date(days[0][:day]), 17, Draw.grey);
-        WeekPages.right(dc, 220, 208, WeekPages.date(days[days.size() - 1][:day]), 17, Draw.grey);
+        Pages.WeekPages.left(dc, 40, 208, Pages.WeekPages.date(days[0][:day]), 17, Draw.grey);
+        Pages.WeekPages.right(dc, 220, 208, Pages.WeekPages.date(days[days.size() - 1][:day]), 17, Draw.grey);
         if (n[3] == 0) { return; }
         square(dc, 68, 221, true);
-        WeekPages.left(dc, 83, 230, "need met " + n[2] + "/" + n[3], 16, Draw.ink);
+        Pages.WeekPages.left(dc, 83, 230, "need met " + n[2] + "/" + n[3], 16, Draw.ink);
     }
 
     function square(dc, x, top, filled) {
-        dc.setColor(WeekPages.pink(), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Pages.WeekPages.pink(), Graphics.COLOR_TRANSPARENT);
         if (filled) { dc.fillRectangle(x, top, 10, 10); }
         else {
             dc.setPenWidth(2);

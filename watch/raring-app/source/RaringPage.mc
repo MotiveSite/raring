@@ -33,7 +33,7 @@ module RaringPage {
             tick(dc, exDeg(t[:hi]), colour);
         }
 
-        Draw.centre(dc, 36, "Raring", 19, WeekPages.pink());
+        Draw.centre(dc, 36, "Raring", 19, Pages.WeekPages.pink());
         var state = t[:state];
         Draw.centre(dc, 68, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
         if (t[:note] != null) { Draw.centre(dc, 87, t[:note], 15, Draw.grey); }
@@ -45,7 +45,7 @@ module RaringPage {
         dc.fillRectangle(129, 98, 2, 58);
         if (t[:aim] != null) { Draw.centre(dc, 184, t[:aim], 22, t[:prov] == true ? Draw.grey : Draw.ink); }
         var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed by " + SleepStory.time(t[:bed]);
-        Draw.centre(dc, 213, foot + " ›", 20, WeekPages.pink());
+        Draw.centre(dc, 213, foot + " ›", 20, Pages.WeekPages.pink());
     }
 
     // The headline steps down until it sits between the two arcs, not just on the screen.
