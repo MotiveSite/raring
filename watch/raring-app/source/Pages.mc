@@ -1,7 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Paints the pages, the morning update and the weekly review. Plan builds

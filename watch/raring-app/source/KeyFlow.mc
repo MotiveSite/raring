@@ -1,7 +1,7 @@
 import Toybox.Application.Properties;
 import Toybox.Communications;
 import Toybox.Lang;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Foreground persistence. Hosts supply the phone request; simulator drivers

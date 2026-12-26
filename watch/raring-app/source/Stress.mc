@@ -3,7 +3,7 @@ import Toybox.ActivityMonitor;
 import Toybox.Lang;
 import Toybox.SensorHistory;
 import Toybox.Time;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Garmin's rolling value and its timestamped history are separate. Keep the

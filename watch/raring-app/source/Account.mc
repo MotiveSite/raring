@@ -1,6 +1,6 @@
 import Toybox.Communications;
 import Toybox.Lang;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 module PersonalAppHost {

@@ -2,7 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Which screen opens, and the catch-up that keeps the numbers current while

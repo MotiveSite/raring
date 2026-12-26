@@ -2,7 +2,7 @@ import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.StringUtil;
 import Toybox.System;
-import Toybox.Timer;
+using ForegroundTimers as Timer;
 
 (:background)
 module PersonalReads {
