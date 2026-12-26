@@ -275,7 +275,9 @@ module Pages {
         if (thr != null) {
             var y = (164 - (thr - lo) * k).toNumber();
             for (var x = 36; x < 226; x += 9) { line(dc, x, y, x + 4, y, 1, Draw.grey); }
-            WeekPages.left(dc, 40, y - 5, LEVELS[next + 1] + " " + mark(thr), 14, Draw.grey);
+            var name = LEVELS[next + 1] + " " + mark(thr);
+            block(dc, 38, y - 18, Draw.width(dc, name, 14) + 4, 16, 0, Draw.paper);
+            WeekPages.left(dc, 40, y - 5, name, 14, Draw.grey);
         }
         var before = null as Array?;
         for (var i = 0; i <= last; i++) {
