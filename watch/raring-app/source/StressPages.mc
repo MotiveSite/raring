@@ -15,7 +15,7 @@ module Stress {
 
     function now(dc, s, c) {
         Draw.centre(dc, 37, "Stress", 22, Draw.ink);
-        Draw.centre(dc, 60, "Now", 17, Draw.grey);
+        Draw.centre(dc, 55, "Now", 17, Draw.grey);
         var at = c[:now];
         var result = s.result;
         if (result != null && !result.valid(at, c[:tz])) { result = null; }
@@ -37,16 +37,16 @@ module Stress {
             var labelWidth = Draw.width(dc, label, 23);
             if (!moving && direction != null && direction != :steady) { wordWidth += 13; }
             var left = (260 - numberWidth - 12 - (wordWidth > labelWidth ? wordWidth : labelWidth)) / 2;
-            Draw.text(dc, left, 109, digits, size, Draw.stress, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, left + numberWidth + 12, 77, label, 23, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, left + numberWidth + 12, 99, word, 17, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, left, 113, digits, size, Draw.stress, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, left + numberWidth + 12, 84, label, 23, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, left + numberWidth + 12, 104, word, 17, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
             if (direction != null && !moving) {
-                Draw.text(dc, left + numberWidth + 12, 118, "Last 30 min", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+                Draw.text(dc, left + numberWidth + 12, 122, "Last 30 min", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
                 if (direction != :steady) {
                     var x = left + numberWidth + 12 + wordWidth - 7;
-                    var tip = direction == :rising ? 88 : 99;
-                    var tail = direction == :rising ? 99 : 88;
-                    var side = direction == :rising ? 92 : 95;
+                    var tip = direction == :rising ? 93 : 104;
+                    var tail = direction == :rising ? 104 : 93;
+                    var side = direction == :rising ? 97 : 100;
                     dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                     dc.drawLine(x, tail, x, tip);
                     dc.drawLine(x - 4, side, x, tip);
@@ -56,16 +56,16 @@ module Stress {
                 else if (direction == :easing) { cue = "Check again later"; }
             }
         } else if (!Stress.supportsLive() && !Stress.supportsHistory()) {
-            Draw.centre(dc, 80, "Stress unavailable", 22, Draw.ink);
+            Draw.centre(dc, 86, "Stress unavailable", 22, Draw.ink);
             Draw.centre(dc, 105, "on this watch", 18, Draw.grey);
         } else {
-            Draw.centre(dc, 80, s.pending && result == null ? "Reading stress" : "No current reading", 23, Draw.ink);
+            Draw.centre(dc, 86, s.pending && result == null ? "Reading stress" : "No current reading", 23, Draw.ink);
             if (result != null && result.lastAt != null && result.lastAt >= at - Stress.HOUR && result.lastAt <= at) {
                 Draw.centre(dc, 106, "Last sample " + result.lastValue + " · " + hhmm(result.lastAt), 18, Draw.grey);
             }
         }
         if (plot != null && plot.samples > 0) {
-            chart(dc, plot, 127, 169);
+            chart(dc, plot, 133, 169);
         } else {
             Draw.centre(dc, 156, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
         }
@@ -127,16 +127,16 @@ module Stress {
         var rows = Stress.workouts(c, from, until);
         if ((plot != null && plot.samples > 0) || rows.size() > 0) {
             if (plot == null) { plot = new Plot(from, until); }
-            chart(dc, plot, 94, 145);
+            chart(dc, plot, 94, 139);
             for (var i = 0; i < rows.size(); i++) {
                 var a = Stats.clamp(rows[i][0], from, until);
                 var b = Stats.clamp(rows[i][1], from, until);
                 var x = X + plot.x(a); var x2 = X + plot.x(b);
                 dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
-                dc.fillRectangle(x, 169, x2 > x ? x2 - x : 1, 4);
+                dc.fillRectangle(x, 163, x2 > x ? x2 - x : 1, 4);
             }
-            hatch(dc, 139, 151, 179, 188);
-            Draw.text(dc, 155, 191, "No reading", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+            hatch(dc, 139, 151, 171, 180);
+            Draw.text(dc, 155, 183, "No reading", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
         } else {
             Draw.centre(dc, 123, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
         }
@@ -157,7 +157,7 @@ module Stress {
                 break;
             }
             if (rows.size() > 1) {
-                Draw.text(dc, 53, 191, "Latest of " + rows.size(), 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+                Draw.text(dc, 53, 183, "Latest of " + rows.size(), 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
             }
         }
         Draw.centre(dc, 205, workout, 17, rows.size() > 0 ? Draw.ex : Draw.grey);

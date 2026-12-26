@@ -162,6 +162,11 @@ module SleepStory {
     }
 
     function debtBars(dc, values) {
+        // Keep the early bars comparable when the week includes a large debt.
+        var scale = 120;
+        for (var i = 0; i < values.size(); i++) {
+            if (values[i] != null && values[i] > scale) { scale = values[i]; }
+        }
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(158, 190, 216, 190);
         for (var i = 0; i < 7; i++) {
@@ -171,7 +176,7 @@ module SleepStory {
             if (v == null) { dc.drawLine(x - 2, 185, x + 2, 185); }
             else if (v == 0) { dc.drawCircle(x, 190, 2); }
             else {
-                var h = 2 + v * 25 / 120;
+                var h = 2 + v * 25 / scale;
                 dc.fillRectangle(x - 2, 190 - h, 4, h);
             }
         }
