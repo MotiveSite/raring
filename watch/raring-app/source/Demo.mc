@@ -52,6 +52,10 @@ module Demo {
         if (DEMO["menu"] == true) { Store.put("gz", [d, 7 * 3600 + 12 * 60]); }
         // A saved Garmin key, so the morning can wait for Garmin.
         if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
+        // A morning that needed the phone, then had no heart rate counted: the longest page.
+        if (DEMO["mornings"] == true) {
+            Store.put(MorningPage.KEY, [[d, 14460, 33, 31, 109, 30000, 27, 27600, null, null, null, 200, 30000, -104]]);
+        }
         if (fixture == :empty) { return; }
         if (fixture == :firstWeek) {
             var effort = [10.0, 28.0, 22.0, 12.0, 40.0, 8.0, 15.0];

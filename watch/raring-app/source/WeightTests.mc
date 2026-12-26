@@ -247,11 +247,11 @@ function dashboardWeightCheckNeverTakesTheSyncNowSlot(logger as Test.Logger) as 
     chart.onHide();
     Menu._menu = Menu.build(now);
     Test.assertEqual(0, Menu._menu.findItemById(:sync));
-    Test.assertEqual(1, Menu._menu.findItemById(:weightCheck));
+    Test.assertEqual(2, Menu._menu.findItemById(:weightCheck));
     var net = Connect.transport;
     Test.assert(net.calls.size() == 0 && Store.get("gh") == null);
     Menu.choose(Menu._menu.getItem(0));
-    Test.assert(Menu.syncing && !Menu.refused);
+    Test.assert(Menu.syncing);
     Test.assert(!Weight.start(now, Weight.tail(day), null));
     catchUpTicks();
     Test.assert(net.calls.size() == 5 && net.count(Weight.PATH) == 0 && !Menu.syncing);
@@ -288,7 +288,6 @@ function checkInRejectsOldPartialAndAbandonedWeightEvidence(logger as Test.Logge
     Connect.clock = T0 + 240;
     Store.put("ga", Connect.clock);
     Test.assert(Weight.start(Connect.clock, Weight.tail(day), net.method(:done)));
-    net.deliver(200, "header.payload.signature");
     net.deliver(200, WeightTestData.reply([WeightTestData.summary(day, 77500, null, 600)]));
     Test.assert(Weight.dashboard(Connect.clock) == null);
     fresh();
@@ -370,7 +369,8 @@ function morningWakeSurvivesBackToDashboardCatchUp(logger as Test.Logger) as Boo
     Nav.catchUp();
     catchUpTicks();
     PersonalForegroundReads.expire();
-    Test.assert(PersonalReads.due(Nav.clock, true) && net.count == 2 && PersonalForegroundReads._morning == null);
+    // Still missing: it asked again by itself, on the token it has.
+    Test.assert(net.count == 3 && net.request.find("/sleep-service/") != null);
     fresh();
     return true;
 }
@@ -386,6 +386,8 @@ function deferredMorningRespectsNewHoldAndBackoff(logger as Test.Logger) as Bool
 (:debug)
 function reserveImminentMorning() {
     syncDay(true);
+    // An app that has been open for a while.
+    PersonalReads.fresh = false;
     var before = Nav.clock;
     var day = WeightTestData.seed(before, Weight.revision());
     Store.drop("personalMorning");
@@ -421,7 +423,8 @@ function checkDeferredMorningGate(key, wait) {
     Test.assert(net.count == 2 && net.request.find("/sleep-service/") != null);
     net.deliver(503, null);
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 2 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+    // Still missing with the app open: the next ask is booked.
+    Test.assert(net.count == 2 && PersonalForegroundReads._morningAt == Nav.clock + PersonalReads.OPEN_GAP);
 }
 
 (:debug)
@@ -482,12 +485,10 @@ function pendingMorningSurvivesLate429AndRevisedDeadline(logger as Test.Logger) 
     PersonalForegroundReads.expire();
     Test.assert(net.count == 2 && PersonalForegroundReads._morning == pending && PersonalForegroundReads._morningAt == null);
     catchUpTicks();
-    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
-    net.deliver(200, "header.payload.signature");
-    Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    Test.assert(net.count == 3 && net.request.find("/sleep-service/") != null);
     net.deliver(503, null);
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 4 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+    Test.assert(net.count == 3 && PersonalForegroundReads._morningAt == Nav.clock + PersonalReads.OPEN_GAP);
     fresh();
     return true;
 }
@@ -506,7 +507,7 @@ function pendingMorningUsesShorterGateAfterAgeReply(logger as Test.Logger) as Bo
     Nav.clock = earlier;
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null && PersonalForegroundReads._morning == null);
+    Test.assert(net.count == 3 && net.request.find("/sleep-service/") != null);
     fresh();
     return true;
 }
@@ -523,7 +524,8 @@ function previousMorningWakeIsSatisfiedByAnotherAttempt(logger as Test.Logger) a
     Connect.clock = Nav.clock;
     Test.assert(PersonalReads.due(Nav.clock, true));
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 1 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+    // The old wake is dropped, and a new one booked from the attempt that was made.
+    Test.assert(net.count == 1 && PersonalForegroundReads._morning != null && PersonalForegroundReads._morning.due == Nav.clock);
     fresh();
     return true;
 }
@@ -541,7 +543,8 @@ function pendingMorningCancelsOnStopRotationOrAppExit(logger as Test.Logger) as 
         Nav.clock = due;
         Connect.clock = due;
         PersonalForegroundReads.expire();
-        Test.assert(net.count == 0 && PersonalForegroundReads._morning == null && PersonalForegroundReads._morningAt == null);
+        // A new key gets a wake of its own.
+        Test.assert(net.count == 0 && (PersonalForegroundReads._morning != null) == (i == 1));
         if (i == 2) {
             // A new app open evaluates its ordinary reads, not the cancelled alarm.
             PersonalAppHost.enter();
@@ -550,7 +553,7 @@ function pendingMorningCancelsOnStopRotationOrAppExit(logger as Test.Logger) as 
             Test.assert(net.count == 1 && net.request.find(PersonalReads.TOKEN) != null);
             net.deliver(503, null);
             PersonalForegroundReads.expire();
-            Test.assert(net.count == 1 && PersonalForegroundReads._morning == null);
+            Test.assert(net.count == 1);
         }
     }
     fresh();
@@ -560,6 +563,7 @@ function pendingMorningCancelsOnStopRotationOrAppExit(logger as Test.Logger) as 
 (:test)
 function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Logger) as Boolean {
     syncDay(true);
+    PersonalReads.fresh = false;
     var now = Nav.clock;
     var day = PersonalReads.today(now);
     WeightTestData.seed(now, Weight.revision());
@@ -582,9 +586,7 @@ function syncNowQueuedBehindWeightWinsAtTheFirstSafeAdmission(logger as Test.Log
     Connect.clock = Nav.clock;
     PersonalForegroundReads.expire();
     catchUpTicks();
-    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
-    net.deliver(200, "header.payload.signature");
-    Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    Test.assert(net.count == 3 && net.request.find("/sleep-service/") != null);
     fresh();
     return true;
 }
@@ -600,6 +602,7 @@ function queuedSyncSharesTheDeadlineOfAnUnansweredWeightRead(logger as Test.Logg
 (:debug)
 function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     syncDay(true);
+    PersonalReads.fresh = false;
     var now = Nav.clock;
     var day = PersonalReads.today(now);
     WeightTestData.seed(now, Weight.revision());
@@ -630,15 +633,13 @@ function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     if (failCatchUp) { Nav._collection = new BrokenWeightCatchUp(); }
     catchUpTicks();
     Test.assert(Menu.syncing == !failCatchUp && Nav.after == null);
-    Test.assert(net.count == 3 && net.request.find(PersonalReads.TOKEN) != null);
-    net.deliver(200, "header.payload.signature");
-    Test.assert(net.count == 4 && net.request.find("/sleep-service/") != null);
+    Test.assert(net.count == 3 && net.request.find("/sleep-service/") != null);
     net.deliver(500, null);
     Test.assert(!Menu.syncing && Store.get("gh") == null);
     Nav.catchUp();
     catchUpTicks();
     PersonalForegroundReads.expire();
-    Test.assert(net.count == 4 && Store.get("ga") == Nav.clock && PersonalForegroundReads._syncAt == null && PersonalForegroundReads._morning == null);
+    Test.assert(net.count == 3 && Store.get("ga") == Nav.clock && PersonalForegroundReads._syncAt == null && PersonalForegroundReads._morningAt == Nav.clock + PersonalReads.OPEN_GAP);
 }
 
 (:debug)
@@ -691,11 +692,10 @@ function weightTransportUsesTheSharedForegroundGateAndOfficialReads(logger as Te
     Test.assert(!Weight.fresh(Weight.load(1), T0));
     net.deliver(200, WeightTestData.reply([WeightTestData.summary(d, 78500, null, 360)]));
     Test.assert(net.status == 200 && Weight.fresh(Weight.load(1), T0));
-    Test.assert(Store.get("gh") == null && Store.get(PersonalReads.BEARER) == null && Store.get("ga") == T0);
+    Test.assert(Store.get("gh") == null && Store.get(PersonalReads.BEARER) != null && Store.get("ga") == T0);
     Test.assert(!Weight.start(T0, tail, net.method(:done)));
     Connect.clock = T0 + Connect.GAP;
     Test.assert(Weight.start(Connect.clock, tail, net.method(:done)));
-    net.deliver(200, "header.payload.signature");
     net.deliver(200, {"unexpected" => []});
     Test.assert(net.status == PersonalReads.INVALID && !Weight.fresh(Weight.load(1), Connect.clock));
     Test.assert(Weight.row(Weight.load(1), d)[0] == 78500);

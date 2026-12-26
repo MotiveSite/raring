@@ -66,28 +66,29 @@ class Turn:
     reply: str = ''
     # Measure each reply's spare memory in this turn: the case also runs as `<case>-spare`.
     measure: bool = False
+    # The watch still holds a token from an earlier turn, so this one asks for none.
+    kept: bool = False
 
 
 CLOSED = {
     'closed-structured': (Turn('representative', 21600, reply='structured', measure=True), Turn('already-complete', 23400)),
     'closed-no-key': (Turn('no-key', 21600, 20),),
     'closed-competition': (Turn('foreground-held', 21600), Turn('gate-expired', 21721, reply='token-403')),
-    # A learned 07:00 wake opens the window even with no steps. Motion in its own right does not.
+    # From 04:00 to noon every other five-minute pass asks; at other times of day one in an hour.
     'closed-morning': (
-        Turn('early-sparse', 14400, reply='token-403'), Turn('walking-within-gap', 14700, 80),
-        Turn('before-window', 22499, 160), Turn('window-start', 22500, reply='token-403'),
-        Turn('within-gap', 23399, 240), Turn('next-window-read', 23400, reply='token-403'),
-        Turn('window-end', 30600, reply='token-403'), Turn('after-window', 30601, 320),
-        Turn('before-sparse', 41399, 400), Turn('late-sparse', 41400, reply='token-403'),
+        Turn('night', 10800, reply='token-403'), Turn('within-hour', 13800),
+        Turn('morning-start', 14400, reply='token-403'), Turn('within-gap', 14700, 80),
+        Turn('next-pass', 15000, 160, 'token-403'), Turn('late-morning', 42900, reply='token-403'),
+        Turn('after-noon', 43500, 240), Turn('an-hour-on', 46500, reply='token-403'),
     ),
     'closed-faults': (Turn('throttled', 20400, 20, 'throttle-429'), Turn('backed-off', 22199, 40),
-                      Turn('allocation', 22200, 40, 'allocation'), Turn('oversize', 23100, 60, 'oversize'),
-                      Turn('string-bound', 24000, 80, 'string-bound'),
-                      Turn('resume', FIXTURE.BINNING_CLOCK, 100, 'structured', measure=True), Turn('settled', 27600)),
+                      Turn('allocation', 22200, 40, 'allocation'), Turn('oversize', 23100, 60, 'oversize', kept=True),
+                      Turn('string-bound', 24000, 80, 'string-bound', kept=True),
+                      Turn('resume', FIXTURE.BINNING_CLOCK, 100, 'structured', measure=True, kept=True), Turn('settled', 27600)),
     'closed-empty-ring': (Turn('first-pass', FIXTURE.BINNING_CLOCK, reply='structured', measure=True), Turn('settled', 27600)),
     # A sleep recommendation and HTTP 204 for HRV are not measured inputs.
     'closed-recommendation': (Turn('recommendation', 21600, reply='recommendation', measure=True),
-                              Turn('not-yet', 22499), Turn('still-waiting', 22500, reply='recommendation')),
+                              Turn('not-yet', 22000), Turn('still-waiting', 22500, reply='recommendation', kept=True)),
     # All three expired notification paths occur before the existing two-hour recheck is due.
     'closed-sleep-trial': (Turn('late-night-sync', 19 * 3600 + 2400, reply='structured'),
                           Turn('lead-90-silent', 20 * 3600 + 1800), Turn('lead-60-silent', 21 * 3600),
@@ -1027,11 +1028,12 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                     'recommendation': '200', 'string-bound': '-400', 'allocation': '-403',
                     'throttle-429': '429'}.get(turn.reply, 'declined')
             if turn.reply == 'oversize':
-                runner.require(len(codes) == 2 and codes[0] == 200 and codes[1] in (-400, -402, -403),
+                runner.require(len(codes) == 2 - turn.kept and codes[:-1] == [200] * (1 - turn.kept)
+                               and codes[-1] in (-400, -402, -403),
                                f'{turn.label}: SDK did not refuse the oversize sleep reply: {codes}')
-                want = str(codes[1])
+                want = str(codes[-1])
             elif turn.reply == 'string-bound':
-                runner.require(codes == [200, 200], f'{turn.label}: oversized string did not reach the decoder: {codes}')
+                runner.require(codes == [200] * (2 - turn.kept), f'{turn.label}: oversized string did not reach the decoder: {codes}')
             runner.require(finish[1] == want, f'{turn.label}: scheduled morning result never arrived ({context}; '
                            f'finish {finish[1]}, {finish[4]} B)' if want != 'declined' else f'{turn.label}: unexpected morning job')
             collector = re.findall(r'SERVICE heap collector (\d+)', observed)
@@ -1039,12 +1041,12 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             samples = [int(entry[2]), int(collector[0]), int(collected[1]),
                        *(int(used) for _, _, used in replies), int(finish[4])]
             if turn.reply == 'structured':
-                bounds = FIXTURE.STRUCTURED_MORNING_BODY_MIN
+                bounds = FIXTURE.STRUCTURED_MORNING_BODY_MIN[int(turn.kept):]
                 runner.require(len(sizes) == len(bounds) and all(size >= lower for size, lower in zip(sizes, bounds))
                                and int(finish[2]) == 2, 'representative two-night job differs')
             else:
                 count = {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
-                         'recommendation': 3}.get(turn.reply, int(bool(turn.reply)))
+                         'recommendation': 3}.get(turn.reply, int(bool(turn.reply))) - turn.kept
                 runner.require(len(rows) == count and int(finish[2]) == 0, 'unexpected temporal replies')
             runner.require(0 <= elapsed < 30000 and monotonic() - started < 30, f'{turn.label}: service exceeded 30 seconds')
             if turn.reply == 'structured':
@@ -1113,7 +1115,7 @@ def launch_closed(runner, root, case, theme, phase):
             size = (len(morning) if turn.reply == 'structured' else
                     {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
                      'recommendation': 3}.get(turn.reply, int(bool(turn.reply))))
-            self.expected = morning[:size]
+            self.expected = morning[int(turn.kept):size]
 
         def payload(self, request, position):
             payload = super().payload(request, position)
@@ -1125,14 +1127,15 @@ def launch_closed(runner, root, case, theme, phase):
             return payload
 
         def reply(self, request, position):
-            if turn.reply in ('oversize', 'string-bound') and position == 1:
+            sleep = 0 if turn.kept else 1
+            if turn.reply in ('oversize', 'string-bound') and position == sleep:
                 payload = FIXTURE.watch_payload(request.source, request.first, request.last)
                 # The smaller reply reaches the parser; the larger must be refused by the SDK.
                 payload[0]['inventedOversizeField'] = 'x' * (1024 * 1024 if turn.reply == 'oversize' else 513)
                 return 200, 'application/json', json.dumps(payload, separators=(',', ':')).encode()
-            if turn.reply == 'allocation' and position == 1:
+            if turn.reply == 'allocation' and position == sleep:
                 return 507, 'text/plain', b''
-            if turn.reply == 'get-401' and position == 1:
+            if turn.reply == 'get-401' and position == sleep:
                 return 401, 'text/plain', b''
             if turn.reply in ('token-401', 'token-403', 'throttle-429'):
                 return int(turn.reply[-3:]), 'text/plain', b''

@@ -78,6 +78,10 @@ module Nav {
             Demo.start();
             var open = DEMO["open"];
             if (open == :review) { return reviewScreen(); }
+            if (open == :thisMorning) {
+                var view = new MorningView();
+                return [view, new MorningDelegate(view)];
+            }
             if (open != null) { return page(open); }
         }
         var c = context();

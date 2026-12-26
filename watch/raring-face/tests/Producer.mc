@@ -87,7 +87,8 @@ function openingTheRealDashboardAndPagelessCollectPublishBothSummaries(logger as
             Nav.step();
             ticks++;
         }
-        Test.assert(ticks > 0 && Nav.boot == null && Store.get("cs")["at"] == now);
+        // With no heart rate read, that time is left for a later pass.
+        Test.assert(ticks > 0 && Nav.boot == null && Store.get("cs")["at"] == now - 300);
         checkDashboardWire(now);
         var rec = CompanionFixture.wire[0];
         var exe = CompanionFixture.wire[1];

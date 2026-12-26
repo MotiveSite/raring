@@ -67,7 +67,7 @@ readable_text() {
   local name=$1 log=$2 expected
   case $name in
     todayLearningNone)
-      expected=$'20 TODAY\n22 AIM LEARNING\n24 No workouts yet\n20 everyday moving' ;;
+      expected=$'20 TODAY\n22 EARLY AIM\n24 No workouts yet\n20 everyday moving' ;;
     overviewLearning)
       expected=$'19 Raring\n52 55\n17 Recovery\n17 Effort\n20 Tonight ›' ;;
     overviewWide)
@@ -324,6 +324,7 @@ shot overviewWaiting 08:20 "" trained '"connected" => true'
 shot overviewWaitingForHrv 06:10 "" waitingForHrv '"connected" => true'
 shot lastNightWaitingForHrv 06:10 morning waitingForHrv '"connected" => true'
 shot overviewEmpty 07:20 "" empty
+shot thisMorning 09:20 thisMorning empty '"mornings" => true'
 shot overviewFresh 17:20 "" fresh
 shot todayFresh 17:20 today fresh
 shot trendsFresh 17:20 trends fresh
