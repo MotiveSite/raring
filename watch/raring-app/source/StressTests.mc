@@ -114,14 +114,9 @@ function stressFollowsTodayAndKeepsWorkoutAndAimSeparate(logger as Test.Logger) 
 }
 
 (:debug)
-function stressSeries(read, last, amend, omit) {
-    for (var t = last; t >= read.at - read.period(); t -= 180) {
-        var i = t / 180;
-        if (i % 37 == 0 || t == omit) { continue; }
-        var v = i % 43 == 0 ? null : i % 17 < 8 ? 65 + i % 13 : 35 + i % 13;
-        read.sample(t, v);
-        if (t == amend) { read.sample(t, v == null ? 50 : null); }
-    }
+function stressSeries(at, tz) {
+    var read = new Stress.Read(at, tz, true);
+    for (var t = at; t >= at - read.period(); t -= 180) { read.sample(t, 66); }
     return finishStress(read);
 }
 
@@ -142,69 +137,101 @@ function assertStressResult(a, b) {
 }
 
 (:test)
-function stressRefreshReusesDayCoverageAndRebuildsTheRollingPlots(logger as Test.Logger) as Boolean {
-    var at = 16 * 3600;
-    var previous = stressSeries(new Stress.Read(at, 0, true), at, null, null);
-    var next = new Stress.Read(at + 370, 0, true);
-    next.reuse(previous);
-    Test.assert(next.period() == 370 + Stress.CADENCE_MAX);
-    stressSeries(next, at + 360, at, null);
-    var fresh = stressSeries(new Stress.Read(at + 370, 0, true), at + 360, at, null);
-    assertStressResult(next, fresh);
-    Test.assert(previous.at == at && previous.lastAt == at);
+function stressCoverageStartsAtSeven(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, stressSeries(Stress.DAY_START - 60, 0).covered);
+    Test.assertEqual(340, stressSeries(Stress.DAY_START + 340, 0).covered);
     return true;
 }
 
 (:test)
-function stressRefreshRecomputesTheCadenceBoundaryAtSeven(logger as Test.Logger) as Boolean {
-    var at = Stress.DAY_START - 60;
-    var previous = stressSeries(new Stress.Read(at, 0, true), at, null, null);
-    var next = new Stress.Read(at + 400, 0, true);
-    next.reuse(previous);
-    stressSeries(next, at + 360, null, null);
-    var fresh = stressSeries(new Stress.Read(at + 400, 0, true), at + 360, null, null);
-    assertStressResult(next, fresh);
-    Test.assert(previous.covered == 0 && next.covered > 0);
-    return true;
-}
-
-(:test)
-function stressRefreshRejectsADifferentDayOffsetOrBackwardsClock(logger as Test.Logger) as Boolean {
+function stressResultRejectsADifferentDayOffsetOrBackwardsClock(logger as Test.Logger) as Boolean {
     var midnight = Clock.DAY;
-    var previous = stressSeries(new Stress.Read(midnight - 180, 0, true), midnight - 180, null, null);
-    var readings = [new Stress.Read(midnight + 180, 0, true), new Stress.Read(midnight - 120, -3600, true),
-        new Stress.Read(midnight - 240, 0, true)];
-    for (var i = 0; i < readings.size(); i++) {
-        var r = readings[i];
-        var fullPeriod = r.period();
-        Test.assert(!previous.valid(r.at, r.tz));
-        r.reuse(previous);
-        Test.assert(r.period() == fullPeriod);
-    }
+    var previous = stressSeries(midnight - 180, 0);
+    Test.assert(previous.valid(midnight - 120, 0));
+    Test.assert(!previous.valid(midnight + 180, 0));
+    Test.assert(!previous.valid(midnight - 120, -3600));
+    Test.assert(!previous.valid(midnight - 240, 0));
     return true;
 }
 
-(:test)
-function stressRefreshRestartsWhenTheOverlapDisappearsOrIsNotOrdered(logger as Test.Logger) as Boolean {
-    var at = 16 * 3600;
-    var previous = new Stress.Read(at, 0, true);
-    previous.sample(at, 66);
-    previous.sample(at - 180, 71);
-    finishStress(previous);
-    var next = new Stress.Read(at + 360, 0, true);
-    next.reuse(previous);
-    next.sample(at + 360, 39);
-    next.sample(at + 180, 40);
-    next.endInput();
-    Test.assert(next.step() == :restart);
-    next = new Stress.Read(at + 360, 0, true);
-    next.reuse(previous);
-    next.sample(at, 66);
-    next.sample(at + 360, 39);
-    next.endInput();
-    Test.assert(next.step() == :restart);
-    return true;
+(:debug)
+class StressRevisionCursor {
+    var when;
+    var data;
+    var at;
+    var from;
+    var amended;
+    var value;
+
+    function next() {
+        if (at < from) { return null; }
+        if (at == amended && value == :absent) { at -= 180; }
+        if (at < from) { return null; }
+        when = new Time.Moment(at);
+        data = at == amended ? value : 66;
+        at -= 180;
+        return self;
+    }
 }
+
+(:debug)
+class StressRevisionSession extends Stress.Session {
+    var amended;
+    var value;
+
+    function readHistory(period) {
+        var cursor = new StressRevisionCursor();
+        cursor.at = Nav.now();
+        cursor.from = cursor.at - period;
+        cursor.amended = amended;
+        cursor.value = value;
+        return cursor;
+    }
+
+    function refresh(at, tz, held) {
+        Nav.clock = at;
+        start(at, tz, :stressToday);
+        for (var i = 0; pending && i < 24; i++) {
+            if (held != null) { Test.assert(result == held); }
+            step();
+        }
+        Test.assert(!pending && result.at == at);
+        stop();
+        return result;
+    }
+}
+
+(:debug)
+function stressRevision(kind) {
+    var priorClock = Nav.clock;
+    var session = new StressRevisionSession();
+    try {
+        var at = local(Calendar.civil(2027, 1, 19), 8, 30);
+        var tz = Clock.offset(at);
+        session.amended = at - (kind == :late ? 180 : kind == :insert ? 3600 : 4320);
+        session.value = kind == :late ? null : kind == :insert ? :absent : 66;
+        var previous = session.refresh(at, tz, null);
+        session.value = kind == :correct ? 26 : 66;
+        var next = session.refresh(at + 180, tz, previous);
+        var fresh = new Stress.Read(at + 180, tz, true);
+        fresh.attach(session.readHistory(fresh.period()), false);
+        var state = fresh.step();
+        while (state == false) { state = fresh.step(); }
+        Test.assertEqual(true, state);
+        assertStressResult(next, fresh);
+        Test.assert(next.covered != previous.covered + 180);
+        return true;
+    } finally { session.stop(); Nav.clock = priorClock; }
+}
+
+(:test)
+function stressRefreshIncludesALateValue(logger as Test.Logger) as Boolean { return stressRevision(:late); }
+
+(:test)
+function stressRefreshIncludesAnInsertedRow(logger as Test.Logger) as Boolean { return stressRevision(:insert); }
+
+(:test)
+function stressRefreshIncludesAnOlderCorrection(logger as Test.Logger) as Boolean { return stressRevision(:correct); }
 
 (:debug)
 class StressCursor {

@@ -120,16 +120,7 @@ module Stress {
         var preview;
         private var _firstHour = false;
         private var _hourReady = false;
-        var _rows = [];
-        private var _previous;
-        private var _seam;
-        private var _pastSeam = false;
-        private var _extra = 0;
-        private var _keep = 0;
-        var _olderAt;
-        var _olderValue;
-        var _headCovered = 0;
-        var _headElevated = 0;
+        private var _rows = [];
         private var _order = 0;
         private var _ordered = true;
         private var _iterator;
@@ -163,14 +154,7 @@ module Stress {
 
         function valid(now, offset) { return at <= now && tz == offset && day == Clock.day(now, offset); }
 
-        function reuse(previous) {
-            if (previous == null || !previous.valid(at, tz) || previous._rows == null || previous._rows.size() == 0 ||
-                    previous._seen >= LIMIT || previous._rows[0][0] < _from - Stress.CADENCE_MAX) { return; }
-            _previous = previous;
-            _seam = previous._rows[0][0];
-        }
-
-        function period() { return at - (_seam == null ? _from : _seam) + Stress.CADENCE_MAX; }
+        function period() { return at - _from + Stress.CADENCE_MAX; }
 
         function sameHour(other) {
             var a = hour;
@@ -206,10 +190,6 @@ module Stress {
 
         function sample(t, raw) {
             if (!(t instanceof Number) || t > at) { return; }
-            if (_seam != null) {
-                if (t < _seam) { _extra++; _pastSeam = true; return; }
-                if (_pastSeam) { _ordered = false; }
-            }
             if (t < _from - Stress.CADENCE_MAX) { return; }
             var v = Stress.value(raw);
             var count = _rows.size();
@@ -228,28 +208,6 @@ module Stress {
         }
 
         function endInput() { _iterator = null; _inputDone = true; }
-
-        private function joinPrevious() {
-            var previous = _previous;
-            _previous = null;
-            // Re-read the shared sample so a changed or ambiguous boundary also
-            // replaces its interval. Restart if the ordered overlap is missing or
-            // if the full reader's sample cap could have changed the old totals.
-            var seen = previous._seen + _seen - _extra - 1;
-            if (!_ordered || _order > 0 || _rows.size() == 0 || _rows[_rows.size() - 1][0] != _seam ||
-                    _seen >= LIMIT || seen >= LIMIT) { return false; }
-            _seen = seen;
-            _rows.addAll(previous._rows.slice(1, null));
-            covered = previous.covered - previous._headCovered;
-            elevated = previous.elevated - previous._headElevated;
-            if (previous._olderAt != null && previous._olderAt >= _from - Stress.CADENCE_MAX) {
-                _olderAt = previous._olderAt;
-                _olderValue = previous._olderValue;
-                lastAt = _olderAt;
-                lastValue = _olderValue;
-            }
-            return true;
-        }
 
         function step() {
             if (preview != null && !_hourReady) {
@@ -277,7 +235,6 @@ module Stress {
                 }
                 return false;
             }
-            if (_previous != null && !joinPrevious()) { return :restart; }
             var sameHour = preview != null && _ordered && _order <= 0;
             if (sameHour && _index == 0) { hour = preview.hour; direction = preview.direction; }
             var keepFrom = wide && movement.from < hour.from ? movement.from : hour.from;
@@ -287,10 +244,6 @@ module Stress {
             while (_index < _rows.size() && _index < ending) {
                 var r = _rows[_index];
                 var t = r[0]; var v = r[1];
-                // Keep the rolling plots' inputs plus the two sides of the
-                // latest interval; the older day is represented by its totals.
-                if (_index < 2 || t >= keepFrom - Stress.CADENCE_MAX) { _keep++; }
-                else if (v != null && (_olderAt == null || t > _olderAt)) { _olderAt = t; _olderValue = v; }
                 if (v != null && t >= _from - Stress.CADENCE_MAX) {
                     if (!coverageOnly) {
                         if (!sameHour) { hour.point(t, v); }
@@ -311,7 +264,7 @@ module Stress {
                 var change = Stats.median(_recent) - Stats.median(_prior);
                 direction = change >= 8 ? :rising : change <= -8 ? :easing : :steady;
             }
-            _rows = wide && _ordered && _order <= 0 ? _rows.slice(0, _keep) : null;
+            _rows = null;
             _recent = null;
             _prior = null;
             return true;
@@ -336,14 +289,10 @@ module Stress {
             if (span < Stress.CADENCE_MIN || span > Stress.CADENCE_MAX) { return; }
             if (wide) {
                 // An interval crossing 51 cannot be assigned to either side.
-                if ((_seam == null || b >= _seam) && (av >= 51) == (bv >= 51)) {
+                if ((av >= 51) == (bv >= 51)) {
                     var seconds = overlap(a, b, dayFrom, at);
                     covered += seconds;
                     if (av >= 51) { elevated += seconds; }
-                    if (b == _rows[0][0]) {
-                        _headCovered = seconds;
-                        _headElevated = av >= 51 ? seconds : 0;
-                    }
                 }
                 if (b >= movement.from) { movement.interval(a, av, b, bv); }
             }
@@ -369,7 +318,6 @@ module Stress {
         private var _due;
         private var _read;
         private var _clock;
-        private var _full = false;
 
         function start(now, tz, page) {
             _page = page;
@@ -412,7 +360,6 @@ module Stress {
                 _read = null;
                 result = null;
                 hour = null;
-                _full = false;
                 pending = true;
             }
             return changed;
@@ -422,12 +369,15 @@ module Stress {
             _read = new Read(now, tz, true);
             _read.recording = Stress.recording();
             _read.current = _read.recording ? null : attempt(LIVE, now, tz);
-            if (!_full) { _read.reuse(result); }
+            // Garmin can revise older rows. Keep the last complete result on
+            // screen while a fresh read rebuilds the whole visible window.
             var history = attempt(HISTORY, now, tz);
             if (history == null && result != null && Stress.supportsHistory()) { return null; }
             _read.attach(history, result == null && hour == null);
             return false;
         }
+
+        function readHistory(period) { return Stress.history(period); }
 
         // A native API can fail independently of the other reading. Keep one handler:
         // Connect IQ includes the foreground exception table in the background image.
@@ -435,7 +385,7 @@ module Stress {
             try {
                 if (read == BEGIN) { return begin(now, tz); }
                 if (read == LIVE) { return Stress.live(); }
-                if (read == HISTORY) { return Stress.history(_read.period()); }
+                if (read == HISTORY) { return readHistory(_read.period()); }
                 return _read.step();
             } catch (e instanceof Lang.Exception) { return null; }
         }
@@ -463,13 +413,9 @@ module Stress {
                 hour = null;
             }
             _read = null;
-            _full = done == :restart;
-            pending = _full;
-            if (_full) { schedule(50); }
-            else {
-                rest(now, Stress.REFRESH);
-                if (dayVisible() || (_page == :stress && redraw)) { WatchUi.requestUpdate(); }
-            }
+            pending = false;
+            rest(now, Stress.REFRESH);
+            if (dayVisible() || (_page == :stress && redraw)) { WatchUi.requestUpdate(); }
         }
     }
 }
