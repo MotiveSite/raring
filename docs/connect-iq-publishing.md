@@ -4,6 +4,8 @@ Use the [build instructions](../README.md#build-and-install-a-test-package) for 
 
 ## Prepare an agreed Store update
 
+While Raring is in beta, a private beta is built and checked for fēnix 9 Pro Solar 47 mm only, so its package may list that product alone. Every supported watch is checked before leaving beta or releasing more widely.
+
 Do not assign a Store version or export a signed `.iq` until the update for that listing and its exact next version have been agreed. Verify the last published version and listing URL in Garmin first. Do not infer a source commit for an earlier release. Write plain, paste-ready **What's New** for verified changes users will see since that published version, not since the last test. If an earlier release's source is unknown, use only changes you can verify without it.
 
 Keep one durable, backed-up private directory (mode `0700`, outside Git) for both listings. Use that same directory for every handoff. Before the first handoff for a listing, add its verified Store URL to `listings.json` in that directory (mode `0600`). The file is a JSON object with `raring-app` and/or `raring-face` keys and values in the form `https://apps.garmin.com/apps/<listing-uuid>` (lowercase, no query or trailing slash). Leave unverified listings out. Copy the URL from the intended Store listing; don't derive it from the application ID in source. The URL supplied for a handoff must match the independently verified entry for that listing.

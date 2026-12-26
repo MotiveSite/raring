@@ -5,11 +5,15 @@ nix := if env("IN_NIX_SHELL", "") == "" { "nix develop --no-update-lock-file " +
 default:
     @just --list
 
-# The full check against origin/main: privacy guards, Connect IQ tests, signed builds and the simulator
+# The private-beta check against origin/main, on fēnix 9 Pro Solar 47 mm: privacy guards, tests, signed builds and simulator
 check *args:
     scripts/checks --base "${CHECKS_BASE:-origin/main}" {{args}}
 
-# The check without the signed-package simulator smoke and screenshots
+# Every step on every watch the checks cover, whatever changed: before leaving beta or releasing more widely
+check-full *args:
+    scripts/checks --full --base "${CHECKS_BASE:-origin/main}" {{args}}
+
+# The check without the signed-package simulator smoke, screenshots and closed pass
 check-quick *args:
     scripts/checks --quick --base "${CHECKS_BASE:-origin/main}" {{args}}
 

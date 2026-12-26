@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Watch-only checks. --quick leaves out the signed-package simulator smoke.
+# Watch-only checks. The default is the private-beta check, for fēnix 9 Pro Solar 47 mm, with the tooling
+# tests only when tooling changed. --full adds the Forerunner 970 steps and runs everything whatever changed.
+# --quick leaves out the signed-package simulator smoke, screenshots and closed pass.
 # --priority puts the run in the pool's priority lane; --base sets the change comparison.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 [[ ${RARING_WATCH_SHELL:-} == 1 ]] || exec nix develop -c "$root/scripts/checks" "$@"
 
-quick= base=${CHECKS_BASE:-main}
+quick= full= base=${CHECKS_BASE:-main}
 while [ $# -gt 0 ]; do
   case $1 in
     --quick) quick=1;;
+    --full) full=1;;
     --priority) export HEAVY_SLOT_PRIORITY=1;;
     --base) base=${2:?missing ref after --base}; shift;;
     *) echo "checks: unknown option $1" >&2; exit 2;;
@@ -42,11 +45,25 @@ done < <(find "$log_root" -mindepth 2 -maxdepth 2 -type f -name .raring-check-ru
 exec {log_setup_lock}<&-
 echo "[checks] logs: $out"
 
-check_runs_begin "checks${quick:+ --quick}" "$run_id"
+# Simulator steps run side by side, each in its own heavy slot. A background job ignores Ctrl-C, so a
+# stopped run ends their process trees itself.
+jobs=()
+end_tree() {
+  local child
+  for child in $(ps -o pid= --ppid "$1"); do end_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null || true
+}
+stop_jobs() {
+  local job
+  for job in "${jobs[@]}"; do end_tree "$job"; done
+  wait
+}
+
+check_runs_begin "checks${full:+ --full}${quick:+ --quick}" "$run_id"
 trap 'check_runs_end_with_logs fail "$out"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+trap 'stop_jobs; exit 130' INT
+trap 'stop_jobs; exit 143' TERM
+trap 'stop_jobs; exit 129' HUP
 
 step() {
   local name=$1 rc=0 stat=ok started go wall queued result=pass
@@ -69,61 +86,77 @@ step() {
   fi
 }
 
-watch_step() {
+side_step() {
   local name=$1
   shift
-  HEAVY_STAMP_FILE=$out/$name.go step "$name" "$@"
+  HEAVY_STAMP_FILE=$out/$name.go step "$name" "$@" &
+  jobs+=($!)
 }
 
 step plan-files scripts/check-plan-files.sh --base "$base"
 step no-sleeps scripts/check-no-sleeps.sh
 step secrets scripts/check-secrets.sh
 step site python3 -I scripts/check-site.py
-step watch-default scripts/test-watch-default.sh
 step watch-icons python3 scripts/watch-icons.py --check
 step watch-glance python3 scripts/watch-glance-check.py
 step watch-names scripts/test-watch-names.sh
-step watch-store python3 -I scripts/test-watch-store.py
-step watch-install scripts/test-watch-install.sh
-step watch-matrix python3 scripts/test-watch-matrix.py
-step test-plan-files scripts/test-check-plan-files.sh
-step test-no-sleeps scripts/test-no-sleeps.sh
-step test-secrets scripts/test-secret-scan.sh
-step test-bg scripts/test-bg.sh
-step test-heavy python3 scripts/test-heavy.py
-step test-heavy-queue python3 scripts/test-heavy-queue.py
-step test-wait-for python3 scripts/test-wait-for.py
-step test-check-runs scripts/test-check-runs.sh
-step test-flake-count scripts/test-flake-count.sh
-step test-worktree-teardown scripts/test-worktree-teardown.sh
-step test-disk-clean scripts/test-disk-clean.sh
-step test-key-settings scripts/test-personal-key-settings.sh
-step test-personal-app python3 scripts/test-watch-personal-app.py
-step test-checks-selection scripts/test-checks-selection.sh
 
+every=$full
+git rev-parse --verify --quiet HEAD^ >/dev/null || every=1
+
+# The tests of our own tooling say nothing about a change that leaves the tooling alone.
+tooling_paths=(scripts/ .githooks/ .envrc .gitignore .gitleaks.toml Justfile flake.nix flake.lock)
+tooling_changes=$(git diff --name-only "$base" -- "${tooling_paths[@]}" &&
+  git ls-files --others --exclude-standard -- "${tooling_paths[@]}")
+if [[ -n $every$tooling_changes ]]; then
+  step watch-default scripts/test-watch-default.sh
+  step watch-store python3 -I scripts/test-watch-store.py
+  step watch-install scripts/test-watch-install.sh
+  step watch-matrix python3 scripts/test-watch-matrix.py
+  step test-plan-files scripts/test-check-plan-files.sh
+  step test-no-sleeps scripts/test-no-sleeps.sh
+  step test-secrets scripts/test-secret-scan.sh
+  step test-bg scripts/test-bg.sh
+  step test-heavy python3 scripts/test-heavy.py
+  step test-heavy-queue python3 scripts/test-heavy-queue.py
+  step test-wait-for python3 scripts/test-wait-for.py
+  step test-check-runs scripts/test-check-runs.sh
+  step test-flake-count scripts/test-flake-count.sh
+  step test-worktree-teardown scripts/test-worktree-teardown.sh
+  step test-disk-clean scripts/test-disk-clean.sh
+  step test-key-settings scripts/test-personal-key-settings.sh
+  step test-personal-app python3 scripts/test-watch-personal-app.py
+  step test-checks-selection scripts/test-checks-selection.sh
+fi
+
+. scripts/heavy-memory.sh
 app_test_paths=(watch/ flake.nix flake.lock
   scripts/{checks,heavy,heavy-queue,heavy-memory.sh,wait-for,watch-isolated.sh,watch-face-tests.sh})
 app_test_changes=$(git diff --name-only "$base" -- "${app_test_paths[@]}" &&
   git ls-files --others --exclude-standard -- "${app_test_paths[@]}")
-if [[ -n $app_test_changes ]] || ! git rev-parse --verify --quiet HEAD^ >/dev/null; then
-  . scripts/heavy-memory.sh
-  watch_step watch-app-tests scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
+if [[ -n $every$app_test_changes ]]; then
+  side_step watch-app-tests scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
     env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/app-tests"
-  watch_step watch-weight-storage scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
+  # The whole suite above runs on Solar; this repeats the storage round trip on Forerunner 970.
+  [[ -z $full ]] || side_step watch-weight-storage scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
     env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh \
     "$out/weight-storage" fr970 weightPreferencesAndHistoryRoundTripNativeStorage
 fi
-watch_step watch-companion env WATCH_TEST_APP=raring-face \
+side_step watch-companion env WATCH_TEST_APP=raring-face \
   scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/companion"
 if [[ -z $quick ]]; then
-  watch_step watch-sim scripts/test-watch-sim.sh "$out/sim"
-  watch_step watch-app-shots scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots" 'glance|overview'
-  for device in fr970 fenix9prosolar47mm; do
-    watch_step "watch-closed-pass-$device" scripts/heavy --memory-gb 5 \
+  side_step watch-sim scripts/test-watch-sim.sh "$out/sim"
+  side_step watch-app-shots scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots" 'glance|overview'
+  for device in fenix9prosolar47mm ${full:+fr970}; do
+    side_step "watch-closed-pass-$device" scripts/heavy --memory-gb 5 \
       python3 scripts/watch-closed-pass.py --device "$device" "$out/closed-pass-$device"
   done
 fi
+failed=
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+jobs=()
+[[ -z $failed ]] || exit 1
 
 check_runs_end pass
 trap - EXIT
-printf '%s steps passed%s\n' "$(find "$out" -maxdepth 1 -name '*.res' | wc -l)" "${quick:+ (--quick)}"
+printf '%s steps passed%s\n' "$(find "$out" -maxdepth 1 -name '*.res' | wc -l)" "${full:+ (--full)}${quick:+ (--quick)}"
