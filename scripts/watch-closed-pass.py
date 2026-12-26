@@ -2,13 +2,14 @@
 """Check that the release app survives its timed background passes once it is closed.
 
 Watch shell, heavy pool:
-    python3 scripts/watch-closed-pass.py [--device DEVICE] [--prg PRG] [--runs N] [EVIDENCE_DIR]
+    python3 scripts/watch-closed-pass.py [--device DEVICE] [--prg PRG] [--runs N] [--jobs N] [EVIDENCE_DIR]
 
 Each run installs the release build in a fresh simulator, lets the pass that runs while the app is open
 finish, closes the app with Back and waits for the next timed pass. A service crash, or no timed pass after
 closing, fails the check and is never retried: paged code once ended most closed passes with "File Read
-Error", which no test build or image-size check showed. --prg checks an already built package instead of
-building this checkout.
+Error", which no test build or image-size check showed. The runs are independent and mostly wait on the
+simulated clock, so --jobs of them run side by side, each in its own sandbox. --prg checks an already built
+package instead of building this checkout.
 """
 import argparse
 import importlib
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -85,12 +87,13 @@ def one_run(key_check, run_dir, prg, device, evidence):
                 subprocess.run(['xdotool', 'mousemove', '--window', window, str(1 + back['x'] + back['width'] // 2),
                                 str(26 + back['y'] + back['height'] // 2), 'click', '1'], check=True, timeout=10)
                 app.wait(timeout=20)
+                # A crash log that is already there cannot be the closed pass's.
+                if crash() is not None:
+                    return f'crashed while open or closing: {crash()}'
                 # Read once the app has exited: a pass logged while it was open or closing is not a closed pass.
                 before = log.read_bytes()
                 opened = re.findall(rb'^RUN at=(\d+)', before, re.M)
                 if len(opened) != 1:
-                    if crash() is not None:
-                        return f'crashed while open: {crash()}'
                     raise NotJudged('the next hour began before the app closed')
                 # The collector logs RUN once an hour, so the next one is a timed pass in the next hour.
                 wait_for(log, rf'^RUN at=(?!{opened[0].decode()}\b)', sim.pid, NEXT_HOUR_TIMEOUT)
@@ -113,8 +116,8 @@ def one_run(key_check, run_dir, prg, device, evidence):
             shutil.copyfile(log, evidence.with_suffix('.watch.log'))
 
 
-def inside(device, runs):
-    """Runs in the private simulator: the package arrives on standard input."""
+def inside(device, run):
+    """One run in its private simulator: the package arrives on standard input."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     key_check = importlib.import_module('watch-personal-key-check')
     root = importlib.import_module('watch-personal-check').private_root()
@@ -125,31 +128,46 @@ def inside(device, runs):
     run_dir.mkdir()
     prg = run_dir / f'{NAME}.prg'
     prg.write_bytes(sys.stdin.buffer.read())
-    results = []
-    for run in range(runs):
-        starts = refused = 0
-        while True:
-            try:
-                result = one_run(key_check, run_dir, prg, device, out / f'{run:02d}-{starts + refused}')
+    starts = refused = 0
+    while True:
+        try:
+            result = one_run(key_check, run_dir, prg, device, out / f'{run:02d}-{starts + refused}')
+            break
+        except Refused:
+            refused += 1
+            print(f'run {run}: connection refused, the app never ran ({refused} of {REFUSED_STARTS})', flush=True)
+            if refused == REFUSED_STARTS:
+                result = f'not judged, {refused} connections refused'
                 break
-            except Refused:
-                refused += 1
-                print(f'run {run}: connection refused, the app never ran ({refused} of {REFUSED_STARTS})', flush=True)
-                if refused == REFUSED_STARTS:
-                    result = f'not judged, {refused} connections refused'
-                    break
-            except NotJudged as error:
-                starts += 1
-                print(f'run {run}: not judged, {error} ({starts} of {STARTS})', flush=True)
-                if starts == STARTS:
-                    result = f'not judged in {starts} starts'
-                    break
-        print(f'run {run}: {result}', flush=True)
-        results.append(result)
-    passed = results.count('passed')
-    failed = ''.join(f'; run {run}: {result}' for run, result in enumerate(results) if result != 'passed')
-    print(f'closed pass on {device}: {passed} of {runs} runs passed{failed}', flush=True)
-    return 0 if passed == runs else 1
+        except NotJudged as error:
+            starts += 1
+            print(f'run {run}: not judged, {error} ({starts} of {STARTS})', flush=True)
+            if starts == STARTS:
+                result = f'not judged in {starts} starts'
+                break
+    print(f'run {run}: {result}', flush=True)
+    return 0 if result == 'passed' else 1
+
+
+def sandbox(prg, device, run, evidence):
+    """Runs `inside` for one run in its own sandbox and returns that run's result."""
+    command = [str(ROOT / 'scripts/watch-isolated.sh'), '--private']
+    if evidence:
+        folder = evidence / f'run-{run:02d}'
+        folder.mkdir(exist_ok=True)
+        command += ['--evidence', str(folder)]
+    command += ['--', 'python3', str(Path(__file__).resolve()), '--inside', '--device', device, '--run', str(run)]
+    with prg.open('rb') as package:
+        done = subprocess.run(command, stdin=package, stdout=subprocess.PIPE, text=True)
+    print(done.stdout, end='', flush=True)
+    last = (done.stdout.splitlines() or [''])[-1]
+    passed = last == f'run {run}: passed'
+    # A pass needs both the line and a clean exit; anything else than a judged failure names the exit status.
+    if passed and done.returncode == 0:
+        return 'passed'
+    if not passed and done.returncode == 1 and last.startswith(f'run {run}: '):
+        return last.removeprefix(f'run {run}: ')
+    return f'the sandbox exited {done.returncode}'
 
 
 def main():
@@ -157,25 +175,30 @@ def main():
     parser.add_argument('--device', choices=DEVICES, default=DEVICES[0])
     parser.add_argument('--prg', type=Path, help='a built package to check instead of this checkout')
     parser.add_argument('--runs', type=int, default=10)
+    parser.add_argument('--jobs', type=int, default=5, help='runs side by side')
     parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--run', type=int, help=argparse.SUPPRESS)
     parser.add_argument('evidence', type=Path, nargs='?')
     args = parser.parse_args()
     if args.inside:
-        return inside(args.device, args.runs)
+        return inside(args.device, args.run)
+    if args.runs < 1 or args.jobs < 1:
+        parser.error('--runs and --jobs must be at least 1')
     with TemporaryDirectory(prefix='closed-pass-') as scratch:
         prg = args.prg
         if prg is None:
             subprocess.run([str(ROOT / 'scripts/watch-build.sh'), 'raring-app', args.device], check=True,
                            env={**os.environ, 'WATCH_BUILD_OUT_DIR': scratch})
             prg = Path(scratch) / f'{NAME}.prg'
-        command = [str(ROOT / 'scripts/watch-isolated.sh'), '--private']
-        if args.evidence:
-            args.evidence.mkdir(parents=True, exist_ok=True)
-            command += ['--evidence', str(args.evidence.resolve())]
-        command += ['--', 'python3', str(Path(__file__).resolve()), '--inside', '--device', args.device,
-                    '--runs', str(args.runs)]
-        with prg.open('rb') as package:
-            return subprocess.run(command, stdin=package).returncode
+        evidence = args.evidence.resolve() if args.evidence else None
+        if evidence:
+            evidence.mkdir(parents=True, exist_ok=True)
+        with ThreadPoolExecutor(args.jobs) as pool:
+            results = list(pool.map(lambda run: sandbox(prg, args.device, run, evidence), range(args.runs)))
+    passed = results.count('passed')
+    failed = ''.join(f'; run {run}: {result}' for run, result in enumerate(results) if result != 'passed')
+    print(f'closed pass on {args.device}: {passed} of {args.runs} runs passed{failed}', flush=True)
+    return 0 if passed == args.runs else 1
 
 
 if __name__ == '__main__':
