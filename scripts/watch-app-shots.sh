@@ -63,69 +63,19 @@ start_hint_clear() {
       END { exit !ink || touches > 0 }'
 }
 
-recovery_row_aligned() {
-  local ink=FFFFFF paper=000000 score
-  [[ $2 != light ]] || { ink=000000; paper=FFFFFF; }
-  case $3 in
-    overviewLearning) score=FF5500 ;;
-    overviewLow) score=$([[ $2 == dark ]] && echo FF0000 || echo AA0000) ;;
-    *) score=$([[ $2 == dark ]] && echo 00FF00 || echo 00AA00) ;;
-  esac
-  # Isolate the right column above HRV. Ignore the Start arc near the rim;
-  # start_hint_clear checks separately that its ink does not touch this row.
-  magick "$1" -depth 8 txt:- | awk -F'[,: ]+' -v ink="#$ink" -v paper="#$paper" -v score="#$score" '
-    NR == 1 { native = /^# ImageMagick pixel enumeration: 260,260,/; next }
-    $1 >= 98 && $2 < 72 {
-      x = $1; y = $2; dx = x - 129.5; dy = y - 129.5
-      if (dx*dx + dy*dy >= 120*120) next
-      if (y == 71) {
-        if (!index($0, paper)) gapInk++
-      } else if (index($0, score)) {
-        if (x > scoreRight) scoreRight = x
-        if (y > scoreBottom) scoreBottom = y
-        digits++
-      } else if (index($0, ink)) {
-        if (!word || x < wordLeft) wordLeft = x
-        if (y > wordBottom) wordBottom = y
-        word++
-      }
-    }
-    END {
-      printf "  Recovery pixels: digits=%d bottom=%d right=%d; word=%d bottom=%d left=%d; HRV gap ink=%d\n",
-        digits, scoreBottom, scoreRight, word, wordBottom, wordLeft, gapInk
-      delta = scoreBottom - wordBottom
-      exit !(native && digits && word && scoreRight + 1 < wordLeft && delta >= -1 && delta <= 1 && !gapInk)
-    }'
-}
-
-goal_bands_separate() {
-  local paper=000000 top=128
-  [[ $2 != light ]] || paper=FFFFFF
-  [[ $3 != sick ]] || top=144  # Skip the paused heading.
-  # Three text rows and three bars, each separated from the next by paper.
-  magick "$1" -crop "122x$((219-top))+98+$top" +repage -depth 8 txt:- |
-    awk -F'[,: ]+' -v paper="#$paper" -v height="$((219-top))" '
-      NR > 1 && index($0, paper) == 0 { ink[$2] = 1 }
-      END {
-        for (y = 0; y < height; y++) if (ink[y] && !ink[y-1]) bands++
-        exit bands != 6
-      }'
-}
-
 readable_text() {
   local name=$1 log=$2 expected
   case $name in
     todayLearningNone)
       expected=$'20 TODAY\n22 AIM LEARNING\n24 No workouts yet\n20 everyday moving' ;;
-    overviewLearning|overviewWide)
-      expected=$'18 HRV\n18 RHR\n22 57\n18 +3\n20 Aim\n18 learning\n20 Strength\n20 2 left\n20 Zone 2\n20 Zone 4–5\n20 11m'
-      if [[ $name == overviewLearning ]]; then
-        expected+=$'\n46 55\n18 STEADY\n22 48\n18 +4\n20 88m'
-      else
-        expected+=$'\n18 READY\n46 100\n22 124\n18 +14\n20 178m'
-      fi ;;
+    overviewLearning)
+      expected=$'19 Raring\n52 55\n17 Recovery\n17 Effort\n20 Tonight ›' ;;
+    overviewWide)
+      expected=$'19 Raring\n52 42\n52 100\n20 Tonight ›' ;;
+    overviewBedtime)
+      expected=$'19 Raring\n20 Bed by 10:55 PM ›' ;;
     overviewLow)
-      expected=$'46 8\n18 LOW' ;;
+      expected=$'52 8\n20 Tonight ›' ;;
     windDown|windLate)
       expected=$'14 WIND DOWN\n14 BED BY\n52 10:55 PM\n14 Wake 7:20 AM' ;;
     *) return 0 ;;
@@ -338,11 +288,8 @@ shot() { # name time open-screen fixture [extra demo keys]
     fi
     case $name in
       overview|overviewLearning|overviewWide|overviewLow|sick)
-        if ! recovery_row_aligned "$png" "$theme" "$name"; then
-          echo "$name-$theme: Recovery digits and word are missing, misaligned or crowded" >&2; failed=1
-        fi
         if ! start_hint_clear "$png" "$theme"; then
-          echo "$name-$theme: the Start hint touches the Recovery row" >&2; failed=1
+          echo "$name-$theme: the Start hint touches the page" >&2; failed=1
         fi ;;
     esac
     local far side
@@ -355,8 +302,6 @@ shot() { # name time open-screen fixture [extra demo keys]
       echo "$name-$theme: text past r 124 or an ellipsis" >&2; grep 'Raring clip\|Raring ellipsis' <<<"$log" >&2; failed=1
     elif [[ $name == fitnessWideAge ]] && ! fitness_age_gap "$png" "$theme"; then
       echo "$name-$theme: HRV chart touches the fitness age comparison" >&2; failed=1
-    elif [[ $name == overviewLearning || $name == overviewWide || $name == sick ]] && ! goal_bands_separate "$png" "$theme" "$name"; then
-      echo "$name-$theme: goal text or bars are missing or touch" >&2; failed=1
     elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png"; then
       echo "$name-$theme: the grey Sick label is missing or clipped" >&2; failed=1
     elif [[ $far -gt 0 && $open != glance && $name != menu* ]]; then
@@ -388,6 +333,7 @@ shot overviewLearning 07:20 "" readable
 shot overviewLearningEvening 19:20 "" readable
 shot overviewWide 07:20 "" readable '"wide" => true'
 shot overviewLow 07:20 "" readable '"low" => true'
+shot overviewBedtime 19:20 "" bedtime
 shot trendsFirstWeek 17:20 trends firstWeek
 shot todayFirstWeek 17:20 today firstWeek
 shot today 17:20 today trained

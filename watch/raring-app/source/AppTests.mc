@@ -1125,7 +1125,7 @@ function appMorningWaitsForRequiredNightInputsAndTellsTheFace(logger as Test.Log
     Test.assert(!Snap.refresh(morning, false)["w"]);
     connected(morning);
     // Early wakes can see what is missing without a time-of-day gate.
-    Test.assert(Plan.dashboard(Plan.ctx(local(d, 3, 59), TZ))[:missing].equals("Sleep + HRV due"));
+    Test.assert(Plan.dashboard(Plan.ctx(local(d, 3, 59), TZ))[:head].equals("Sleep + HRV due"));
     Test.assertEqual(PersonalAppHost.WAITING, Plan.dashboard(Plan.ctx(morning, TZ))[:status]);
     var snap = Snap.refresh(morning, false);
     Test.assert(snap["w"] == true && snap["r"] == null);
@@ -1137,7 +1137,7 @@ function appMorningWaitsForRequiredNightInputsAndTellsTheFace(logger as Test.Log
     Test.assert(PersonalAppHost.WAITING.equals(plan[:status]) && plan[:head].equals("HRV due"));
     Test.assert(Snap.refresh(morning, false)["w"] == true);
     Store.putDay(d, {"sl" => 420, "hv" => 48});
-    Test.assert(Plan.dashboard(Plan.ctx(morning, TZ))[:missing].equals("Sleep need due"));
+    Test.assert(Plan.dashboard(Plan.ctx(morning, TZ))[:head].equals("Sleep need due"));
     Test.assert(Snap.refresh(morning, false)["w"] == true);
     Store.putDay(d, {"sl" => 420, "hv" => 48, "nd" => 480});
     Test.assert(PersonalAppHost.status(morning) == null);
@@ -4407,7 +4407,7 @@ function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) 
     Test.assert(dd["sl"] == 422 && dd["hv"] == null && dd["rc"] == null && Store.get("personalMorning") == null);
     var ctx = Plan.ctx(now, Clock.offset(now));
     var plan = Plan.dashboard(ctx);
-    Test.assert(plan[:missing].equals("HRV due") && plan[:checked].equals("Checked 7:00") && plan[:sleep] != null);
+    Test.assert(plan[:head].equals("HRV due") && plan[:note].equals("7 h 02 asleep"));
     Test.assert(!PersonalReads.due(now + 899, false));
     gateAt(now + 900);
     server.hrvCode = null;
@@ -5020,7 +5020,7 @@ function sickTodaySaysTakeItEasyAndTheUsualBandAndPausesTheGoals(logger as Test.
     teachDays(d, 1, 3, 2.0);
     Goals.save([[1, 2], [1, 150], [1, 20]]);
     Store.putDay(ws, {"as" => [[now, 75, Act.CARDIO, 150, 14, 90]]});
-    Store.putDay(d, {"c" => 30000, "t" => 2.5});
+    Store.putDay(d, {"c" => 30000, "t" => 2.5, "rc" => 40});
     Snap.refresh(now, false);
     var t = Plan.dashboard(Plan.ctx(now, tz));
     Test.assert(!t[:sick]);

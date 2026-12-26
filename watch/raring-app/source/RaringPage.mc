@@ -35,7 +35,7 @@ module RaringPage {
 
         Draw.centre(dc, 36, "Raring", 19, Draw.light ? 0xAA00AA : 0xFFAAFF);
         var state = t[:state];
-        Draw.centre(dc, 67, t[:head], 24, state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
+        Draw.centre(dc, 68, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
         if (t[:note] != null) { Draw.centre(dc, 87, t[:note], 15, Draw.grey); }
         Draw.text(dc, 79, 136, rec == null ? "--" : rec.toString(), 52, rec == null ? Draw.grey : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, 181, 136, e == null ? "--" : e.toString(), 52, e == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_CENTER);
@@ -46,6 +46,13 @@ module RaringPage {
         if (t[:aim] != null) { Draw.centre(dc, 184, t[:aim], 22, t[:prov] == true ? Draw.grey : Draw.ink); }
         var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed by " + SleepStory.time(t[:bed]);
         Draw.centre(dc, 213, foot + " ›", 20, Draw.light ? 0xAA00AA : 0xFFAAFF);
+    }
+
+    // The headline steps down until it sits between the two arcs, not just on the screen.
+    function headSize(dc, head) {
+        var size = 24;
+        while (size > 19 && Draw.width(dc, head, size) > 156) { size--; }
+        return size;
     }
 
     function arc(dc, from, to, colour) { Draw.drawArc(dc, Draw.arc(R, from, to, colour, W)); }

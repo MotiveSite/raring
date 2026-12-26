@@ -62,19 +62,14 @@ show dashboard "$down_x" "$down_y"
 show bigger "$up_x" "$up_y"
 show trends "$up_x" "$up_y"
 show dashboard "$back_x" "$back_y"
-# A tap on Exertion's column, on the goals and on Recovery opens Today, Week and Last night.
-show today "$((screen_x + 70))" "$((screen_y + 130))"
+# A tap on Effort, on the bottom line and on Recovery opens Today, Sleep and Last night.
+show today "$((screen_x + 180))" "$((screen_y + 130))"
 # A tap on Today opens what made its Exertion; Back returns to Today.
 show made "$((screen_x + 130))" "$((screen_y + 130))"
 show today "$back_x" "$back_y"
 show dashboard "$back_x" "$back_y"
-show week "$((screen_x + 170))" "$((screen_y + 170))"
+show sleep "$((screen_x + 130))" "$((screen_y + 208))"
 show dashboard "$back_x" "$back_y"
-# Recovery, HRV and RHR each open Last night from their own row.
-show morning "$((screen_x + 130))" "$((screen_y + 50))"
-show dashboard "$back_x" "$back_y"
-show morning "$((screen_x + 176))" "$((screen_y + 86))"
-show dashboard "$back_x" "$back_y"
-show morning "$((screen_x + 176))" "$((screen_y + 114))"
+show morning "$((screen_x + 80))" "$((screen_y + 130))"
 show dashboard "$back_x" "$back_y"
 echo 'Dashboard button and tap walk passed'

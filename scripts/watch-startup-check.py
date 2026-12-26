@@ -24,7 +24,7 @@ DEVICES = ('fenix9prosolar47mm', 'fenix9pro47mm')
 WALK = (('down', 'today'), ('down', 'stress'), ('up', 'today'), ('up', 'dashboard'),
         ('up', 'bigger'), ('swipe-down', 'trends'), ('swipe-down', 'week'), ('up', 'sleep'),
         ('up', 'stress'), ('up', 'today'), ('up', 'dashboard'),
-        ('tap', 'week'), ('down', 'trends'), ('down', 'bigger'), ('down', 'dashboard'))
+        ('tap', 'sleep'), ('down', 'week'), ('down', 'trends'), ('down', 'bigger'), ('down', 'dashboard'))
 UP_FIRST = (('up', 'bigger'), ('down', 'dashboard'), *WALK)
 # Generous ceilings to detect a stall, not a simulator-to-watch latency target.
 MOVE_LIMIT_MS = 250
@@ -142,7 +142,7 @@ class Walk:
             rect = self.rect
             x, y = 1 + rect['x'], 26 + rect['y']
             if action == 'tap':
-                events = self.move(x + rect['width'] * 65 // 100, y + rect['height'] * 65 // 100)
+                events = self.move(x + rect['width'] // 2, y + rect['height'] * 81 // 100)
             else:
                 cx = x + rect['width'] // 2
                 events = self.move(cx, y + rect['height'] // 4) + ['mousedown', '1'] + self.move(cx, y + rect['height'] * 3 // 4)
