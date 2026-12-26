@@ -6,8 +6,8 @@ import Toybox.UserProfile;
 // come from, and the detail of Garmin's Fitness Age reply. Foreground only.
 // It reopens Plan: a module of its own would take room in the background.
 module Plan {
-    const MEANS_KEY = "bm";   // {"rh" => [[month, mean in tenths, days]], "hv" => the same, "m" => month last kept}
-    const DETAIL_KEY = "fd";  // {"d" => day, "actual", "best" (tenths), "parts" => [[key, value, target, potential, priority, stale]]}
+    const MEANS_KEY = "monthMeans";  // {"rh" => [[month, mean in tenths, days]], "hv" => the same, "m" => month last kept}
+    const DETAIL_KEY = "fitnessDetail";  // {"d" => day, "actual", "best" (tenths), "parts" => [[key, value, target, potential, priority, stale]]}
 
     // A month's mean needs this many of its days.
     const MONTH_DAYS = 14;
