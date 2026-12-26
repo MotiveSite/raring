@@ -148,7 +148,6 @@ module PersonalAppCases {
         // A fresh install keeps the goals unconfirmed, as a new watch has them.
         if (Snap.reviewOwed(day) != null && !freshInstall()) { Goals.confirm(day, [[1, 3], [1, 135], [0, 25]]); }
         if (!closed()) { Store.put("cs", {"at" => NOW}); }
-        Store.put("sun", [6 * 3600, PersonalFixture.sunset()]);
         if (history(1)) {
             var cursor = Store.get(PersonalReads.CURSOR);
             require(cursor["dirty"] != null && PersonalReads.record()["revision"] == 1,

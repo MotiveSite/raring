@@ -263,12 +263,6 @@ def replace(source, before, after):
     return source.replace(before, after)
 
 
-def between(source, first, last, text):
-    begin = source.index(first)
-    end = source.index(last, begin + len(first))
-    return source[:begin] + text + source[end:]
-
-
 def overlay(name, source, case=None):
     def patch(before, after):
         nonlocal source
@@ -392,9 +386,6 @@ def overlay(name, source, case=None):
               '    function onShow() {\n        PersonalAppCases.watch();\n        if (!pushed)')
         patch('    function onUpdate(screen) {\n        var dc = Draw.begin(screen);\n        if (results)',
               '    function onUpdate(screen) {\n        PersonalAppCases.watch();\n        var dc = Draw.begin(screen);\n        if (results)')
-    elif name == 'Draw.mc':
-        source = between(source, '    function sunTimes() {', '    function daySeconds(m)',
-                         '    function sunTimes() { return null; }\n\n')
     elif name == 'Source.mc':
         patch('        try { return UserProfile.getProfile().vo2maxRunning; } catch (e instanceof Lang.Exception) { return null; }',
               '        return null;')
@@ -535,7 +526,6 @@ class PersonalPassiveTransport {
                                                  + f'    function storedLead() {{ return {(STORED_LEADS | REMINDER_LEADS).get(base_case(case), -1)}; }}\n'
                                                  + ring_functions(case)
                                                  + f'    function previousCollection() {{ return {1797379200 + previous_collection(case) if case in CLOSED else 0}; }}\n'
-                                                 + f'    function sunset() {{ return {64800 if theme == "light" else 25200}; }}\n'
                                                  + f'    function key() {{ return {json.dumps(FIXTURE.API_KEY)}; }}\n'
                                                  + f'    function renewal() {{ return {json.dumps(FIXTURE.RENEWAL_KEY)}; }}\n'
                                                  + f'    function token() {{ return {json.dumps(FIXTURE.WATCH_TOKEN)}; }}\n'
