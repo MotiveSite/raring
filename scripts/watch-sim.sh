@@ -29,8 +29,11 @@ wait_s=${4:-15}
 
 if [[ -z ${WATCH_SIM_DISPLAY:-} ]]; then
   export WATCH_SIM_DISPLAY=1
+  # -d lets the X server pick the number; -a looks for a free one first and simulators side by side can pick the same.
+  display=(-d)
   # xvfb-run scans from the current number when it parses -a.
-  exec xvfb-run -n "${WATCH_SIM_XDISPLAY:-99}" -a -s "-screen 0 1280x1024x24" "$0" "$@"
+  [[ -z ${WATCH_SIM_XDISPLAY:-} ]] || display=(-n "$WATCH_SIM_XDISPLAY" -a)
+  exec xvfb-run "${display[@]}" -s "-screen 0 1280x1024x24" "$0" "$@"
 fi
 
 if ss -ltn | grep -q ':1234 '; then
