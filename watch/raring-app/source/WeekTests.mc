@@ -136,3 +136,87 @@ function weekUnreadCountsEachActivityOnce(logger as Test.Logger) as Boolean {
     Test.assert(Goals.credit([2, 45, Act.OTHER, -1, -1, 80], Goals.ZONE2) == 0);
     return true;
 }
+
+// A context at day `d`, for the pages' numbers.
+(:debug)
+function weekContext(d) { return {:now => T0, :tz => TZ, :d => d, :dd => Store.day(d)}; }
+
+(:test)
+function weekPagesSayWhatIsLeftAndWhichDayAddedIt(logger as Test.Logger) as Boolean {
+    fresh();
+    var ws = weekMonday();
+    Goals.confirm(ws, weekGoals(2, 150, 20));
+    Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 40, Act.CARDIO, 25, 0, 90]]});
+    Store.putDay(ws + 2, {"as" => [[3, 30, Act.CARDIO, -1, -1, 10]]});
+    Store.putDay(ws + 3, {"as" => [[4, 28, Act.CARDIO, 18, 8, 90]]});
+    var p = WeekPages.thisWeek(weekContext(ws + 3));
+    Test.assertEqual("3 days left", p[:head]);
+    Test.assertEqual("1 left", WeekPages.word(p[:rows][Goals.STRENGTH]));
+    Test.assertEqual("43+ of 150", WeekPages.word(p[:rows][Goals.ZONE2]));
+    Test.assertEqual("Last day", WeekPages.thisWeek(weekContext(ws + 6))[:head]);
+    var days = WeekPages.days(weekContext(ws + 3));
+    Test.assertEqual("43+ of 150", days[:rows][Goals.ZONE2][:total]);
+    var cells = days[:rows][Goals.ZONE2][:cells];
+    Test.assert(cells[0][0] == 25 && cells[2][0] == 0 && cells[2][1] == 1 && cells[3][0] == 18);
+    // A day nothing was kept for, and days to come, have no cell.
+    Test.assert(cells[1] == null && cells[4] == null);
+    Test.assertEqual("? heart rate not read", days[:note]);
+    var list = WeekViews.counted(Goals.ZONE45, ws);
+    Test.assert(list.size() == 2 && list[0][2] == -1 && list[1][2] == 8);
+    Test.assertEqual("Str 1 · Z2 25 · Z4–5 0", WeekViews.sum(Plan.savedWorkouts(Store.day(ws))));
+    return true;
+}
+
+(:test)
+function weekLastShowsWhatItAllowedAgainstItsOwnTargets(logger as Test.Logger) as Boolean {
+    fresh();
+    var ws = weekMonday();
+    Test.assertEqual("Not recorded", WeekPages.last(weekContext(ws + 7))[:note]);
+    Goals.confirm(ws, weekGoals(2, 150, 20));
+    Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 45, Act.STRENGTH, -1, -1, 80],
+        [3, 90, Act.CARDIO, 90, 12, 90], [4, 30, Act.CARDIO, -1, -1, 10]]});
+    // This week's new targets leave last week's alone.
+    Goals.confirm(ws + 7, weekGoals(1, 60, 5));
+    var p = WeekPages.last(weekContext(ws + 8));
+    Test.assert(p[:rows][0][:met] && p[:rows][0][:text].equals("2 of 2"));
+    Test.assertEqual("90+ of 150", p[:rows][1][:text]);
+    Test.assertEqual("1 workout not read", p[:note]);
+    // Without saved targets the amounts stand alone.
+    Store.drop(Week.KEY);
+    p = WeekPages.last(weekContext(ws + 8));
+    Test.assert(p[:rows][0][:target] == null && p[:rows][0][:text].equals("2 sessions"));
+    Test.assertEqual("90+ min", p[:rows][1][:text]);
+    Test.assertEqual("Goals not saved then", p[:note]);
+    return true;
+}
+
+// Paints every supporting page, and drives the editor by button and by tap.
+(:test)
+function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Nav.context()[:d];
+    var ws = Clock.weekStart(d);
+    Goals.confirm(d, weekGoals(2, 150, 20));
+    Store.putDay(d, {"sl" => 420, "nd" => 480, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 30, Act.CARDIO, -1, -1, 10]]});
+    paint(new WeekDayView(d));
+    paint(new WeekCountedView(Goals.STRENGTH));
+    paint(new WeekSumsView(WeekPages.SHOWN, false));
+    paint(new WeekSumsView(WeekPages.SHOWN, true));
+    paint(new WeekSumsView(0, false));
+    paint(new WeekSumsView(0, true));
+    var view = new WeekGoalsView();
+    paint(view);
+    view.tap(202, 126);
+    Test.assert(Goals.settings()[Goals.ZONE2][1] == 150);
+    // Back during a button edit drops only that edit.
+    view.move(-1);
+    view.pick();
+    view.move(-1);
+    view.back();
+    Test.assert(!view.back());
+    var again = new WeekGoalsView();
+    again.tap(202, 126);
+    again.tap(130, 227);
+    Test.assert(Goals.settings()[Goals.ZONE2][1] == 165);
+    return true;
+}
