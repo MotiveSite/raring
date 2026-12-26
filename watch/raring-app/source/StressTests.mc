@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.Time;
 
 (:debug)
 function finishStress(r) {
@@ -202,5 +203,69 @@ function stressRefreshRestartsWhenTheOverlapDisappearsOrIsNotOrdered(logger as T
     next.sample(at + 360, 39);
     next.endInput();
     Test.assert(next.step() == :restart);
+    return true;
+}
+
+(:debug)
+class StressCursor {
+    var when;
+    var data;
+    var samples = 0;
+    var late;
+    private var _at;
+    private var _from;
+
+    function initialize(at, period) { _at = at; _from = at - period; }
+
+    function next() {
+        if (_at < _from) {
+            if (late == null) { return null; }
+            when = new Time.Moment(late);
+            data = 33;
+            late = null;
+            return self;
+        }
+        when = new Time.Moment(_at);
+        data = samples % 13 < 7 ? 60 : 41;
+        samples++;
+        _at -= 180;
+        return self;
+    }
+}
+
+(:test)
+function stressFinishesTheHourBeforeReadingTheDay(logger as Test.Logger) as Boolean {
+    var at = 23 * 3600;
+    var cold = new Stress.Read(at, 0, true);
+    var cursor = new StressCursor(at, cold.period());
+    cold.attach(cursor, true);
+    Test.assert(cold.step() == false && cursor.samples == 23);
+    Test.assert(cold.step() == :hour && cursor.samples == 23);
+    var early = cold.preview;
+    Test.assert(!early.wide && early.hour.samples == 21 && early.lastAt == at && early.lastValue == 60);
+    var done = cold.step();
+    while (done == false) { done = cold.step(); }
+    Test.assert(done == true && cursor.samples > 300 && cold.hour == early.hour && cold.sameHour(early));
+    var full = new Stress.Read(at, 0, true);
+    full.attach(new StressCursor(at, full.period()), false);
+    done = full.step();
+    while (done == false) { done = full.step(); }
+    Test.assert(done == true);
+    assertStressResult(cold, full);
+    return true;
+}
+
+(:test)
+function stressCorrectsTheHourIfHistoryViolatesNewestFirst(logger as Test.Logger) as Boolean {
+    var at = 23 * 3600;
+    var cold = new Stress.Read(at, 0, true);
+    var cursor = new StressCursor(at, cold.period());
+    cursor.late = at - 10;
+    cold.attach(cursor, true);
+    Test.assert(cold.step() == false && cold.step() == :hour);
+    var early = cold.preview;
+    var done = cold.step();
+    while (done == false) { done = cold.step(); }
+    Test.assert(done == true && !cold.sameHour(early) && cold.hour.samples == early.hour.samples + 1);
     return true;
 }

@@ -2445,7 +2445,7 @@ function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) 
     try {
         var now = local(Calendar.civil(2027, 1, 19), 12, 0);
         Nav.clock = now;
-        s.start(now, Clock.offset(now), true);
+        s.start(now, Clock.offset(now), :stress);
         s.step();
         Test.assert(s.pending && s.result == null);
         Nav.clock = now + 20;
@@ -2457,8 +2457,8 @@ function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) 
         Test.assert(s.pending && s.result == null);
         for (var i = 0; s.pending && i < 60; i++) { s.step(); }
         Test.assert(!s.pending && s.result != null && s.result.at == rewound);
-        s.start(rewound, Clock.offset(rewound) + 3600, true);
-        Test.assert(s.pending && s.result == null);
+        s.start(rewound, Clock.offset(rewound) + 3600, :stress);
+        Test.assert(s.pending && s.result == null && s.hour == null);
         return true;
     } finally { s.stop(); fresh(); }
 }

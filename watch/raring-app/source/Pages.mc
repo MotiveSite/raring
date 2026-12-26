@@ -782,12 +782,13 @@ class PageView extends WatchUi.View {
         if (stressSession != null) { stressSession.stop(); }
     }
 
-    private function stress(c, visible) {
+    private function stress(c) {
         if (stressSession == null) {
             stressSession = new Stress.Session();
             if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Demo.stress(c); }
         }
-        stressSession.start(c[:now], c[:tz], visible);
+        var page = id != :stress || side == 0 ? id : side == 1 ? :stressToday : :stressMovement;
+        stressSession.start(c[:now], c[:tz], page);
         return stressSession;
     }
 
@@ -1004,7 +1005,7 @@ class PageView extends WatchUi.View {
         if (wind != null) {
             WindDown.draw(dc, wind);
         } else if (id == :stress) {
-            var s = stress(c, true);
+            var s = stress(c);
             if (side == 1) { Stress.today(dc, s, c); }
             else if (side == 2) { Stress.movement(dc, s, c); }
             else { Stress.now(dc, s, c); }
@@ -1012,7 +1013,7 @@ class PageView extends WatchUi.View {
             _more = Pages.draw(dc, id == :sleep && side == 1 ? :sleepHistory : id, c, _top);
             // Only prepare Stress once a page has painted. Dashboard leaves
             // startup catch-up alone; Today also works during catch-up.
-            if (id == :today || (id == :dashboard && Nav.boot == null && DEMO == null)) { stress(c, false); }
+            if (id == :today || (id == :dashboard && Nav.boot == null && DEMO == null)) { stress(c); }
             else { stopStress(); }
         }
         var at = loop.indexOf(id);

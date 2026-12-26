@@ -17,7 +17,7 @@ module Stress {
         Draw.centre(dc, 37, "Stress", 22, Draw.ink);
         Draw.centre(dc, 55, "Now", 17, Draw.grey);
         var at = c[:now];
-        var result = s.result;
+        var result = s.hour == null ? s.result : s.hour;
         if (result != null && !result.valid(at, c[:tz])) { result = null; }
         var plot = result == null ? null : result.hour;
         var value = result == null ? null : result.current;
@@ -67,7 +67,7 @@ module Stress {
         if (plot != null && plot.samples > 0) {
             chart(dc, plot, 133, 169);
         } else {
-            Draw.centre(dc, 156, s.pending ? "Reading history" : "No recent history", 19, Draw.grey);
+            Draw.centre(dc, 156, s.pending && result == null ? "Reading history" : "No recent history", 19, Draw.grey);
         }
         if (cue == null && plot != null && plot.samples > 0 && plot.samples < 6) {
             cue = plot.samples == 1 ? "Only 1 sample" : "Only " + plot.samples + " samples";
