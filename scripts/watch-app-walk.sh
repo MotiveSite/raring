@@ -39,7 +39,7 @@ fi
 
 # Up and Down walk the five topics and wrap; Back goes to Raring Today.
 show stress "$down_x" "$down_y"
-show sleep "$down_x" "$down_y"
+show "sleep" "$down_x" "$down_y"
 show week "$down_x" "$down_y"
 show bigger "$down_x" "$down_y"
 show dashboard "$down_x" "$down_y"
@@ -60,7 +60,7 @@ show made "$((screen_x + 130))" "$((screen_y + 130))"
 show today "$back_x" "$back_y"
 show dashboard "$back_x" "$back_y"
 # The bottom line opens Tonight and Recovery opens Last night.
-show sleep "$((screen_x + 130))" "$((screen_y + 208))"
+show "sleep" "$((screen_x + 130))" "$((screen_y + 208))"
 show dashboard "$back_x" "$back_y"
 show morning "$((screen_x + 80))" "$((screen_y + 130))"
 show dashboard "$back_x" "$back_y"
