@@ -105,13 +105,13 @@ module Pages {
     function drawOverview(dc, p) {
         var last = Reads.MONTHS - 1;
         var title = p[:first] == null ? "Bigger picture" : p[:first] == last ? monthName(p, last) :
-            monthName(p, p[:first]) + " → " + monthName(p, last);
+            monthName(p, p[:first]) + " – " + monthName(p, last);
         WeekPages.middle(dc, 130, 29, title, 17, WeekPages.pink());
         line(dc, 26, 139, 234, 139, 1, Draw.track);
         line(dc, 130, 44, 130, 130, 1, Draw.track);
 
         var vo = p[:vo];
-        WeekPages.middle(dc, 80, 52, "VO₂ max", 16, Draw.grey);
+        WeekPages.middle(dc, 80, 52, "VO2 max", 16, Draw.grey);
         value(dc, 80, 87, vo[:v], 40);
         var lo = null;
         var hi = null;
@@ -159,34 +159,34 @@ module Pages {
     }
 
     function month(dc, p, s, x, name, lowerBetter) {
-        WeekPages.middle(dc, x, 157, name, 15, Draw.grey);
-        value(dc, x, 186, s[:v], 30);
-        sparkline(dc, s[:points], x - 22, 193, 44, 13);
-        changed(dc, p, s, x, 224, lowerBetter);
+        WeekPages.middle(dc, x, 156, name, 15, Draw.grey);
+        value(dc, x, 184, s[:v], 30);
+        sparkline(dc, s[:points], x - 22, 191, 44, 12);
+        changed(dc, p, s, x, 219, lowerBetter);
     }
 
     function drawScale(dc, w) {
-        WeekPages.middle(dc, 194, 157, "Weight", 15, Draw.grey);
+        WeekPages.middle(dc, 194, 156, "Weight", 15, Draw.grey);
         var last = w[:latest];
         if (last == null) {
-            WeekPages.middle(dc, 194, 186, "--", 30, Draw.grey);
+            WeekPages.middle(dc, 194, 184, "--", 30, Draw.grey);
             return;
         }
         var trend = last[2];
-        WeekPages.middle(dc, 194, 186, Weight.fmt(trend == null ? last[1] : trend, Weight.WEIGHT, w[:pounds], false), 26,
+        WeekPages.middle(dc, 194, 184, Weight.fmt(trend == null ? last[1] : trend, Weight.WEIGHT, w[:pounds], false), 26,
             trend == null ? AMBER : Draw.ink);
-        plot(dc, w, 170, 218, 192, 207, 1);
+        plot(dc, w, 170, 218, 190, 204, 1);
         if (w[:change] != null) {
-            WeekPages.middle(dc, 190, 224, Weight.fmt(w[:change][0], Weight.WEIGHT, w[:pounds], true) + " 1mo", 15, WeekPages.pink());
+            WeekPages.middle(dc, 186, 219, Weight.fmt(w[:change][0], Weight.WEIGHT, w[:pounds], true) + " 1mo", 15, WeekPages.pink());
         } else if (trend == null) {
-            WeekPages.middle(dc, 190, 224, "no trend", 14, Draw.grey);
+            WeekPages.middle(dc, 186, 219, "no trend", 14, Draw.grey);
         }
     }
 
     // ------------------------------------------------------------ VO2 max
 
     function drawVo2(dc, p) {
-        WeekPages.title(dc, "VO₂ max · run");
+        WeekPages.title(dc, "VO2 max · run");
         var v = p[:v];
         WeekPages.middle(dc, 130, 98, v == null ? "--" : v.toString(), 60, v == null ? Draw.grey : Draw.ink);
         if (v == null) {
@@ -241,7 +241,7 @@ module Pages {
     }
 
     function drawVo2Trend(dc, p) {
-        WeekPages.title(dc, "VO₂ max · run");
+        WeekPages.title(dc, "VO2 max · run");
         if (p[:first] == null) {
             Draw.centre(dc, 130, "No running reading", 20, Draw.ink);
             Draw.centre(dc, 156, "in the last 6 months", 16, Draw.grey);
@@ -265,6 +265,9 @@ module Pages {
             if (lo == null || v < lo) { lo = v; }
             if (hi == null || v > hi) { hi = v; }
         }
+        for (var i = 0; i <= last; i++) {
+            if (points[i] == null) { hatch(dc, 41 + i * 32, 98, 18, 70); }
+        }
         var thr = next == null ? null : b[next];
         if (thr != null && thr > hi) { hi = thr; }
         var span = hi - lo < 4 ? 4.0 : (hi - lo).toFloat();
@@ -280,7 +283,6 @@ module Pages {
             WeekPages.middle(dc, x, 199, monthName(p, i), 14, Draw.grey);
             var v = points[i];
             if (v == null) {
-                hatch(dc, x - 9, 98, 18, 70);
                 before = null;
                 continue;
             }
@@ -297,8 +299,8 @@ module Pages {
             Draw.centre(dc, 238, "to compare yet", 14, Draw.grey);
             return;
         }
-        Draw.centre(dc, 219, "avg " + mark(early) + " → " + mark(late), 19, Draw.ink);
-        Draw.centre(dc, 236, monthName(p, 0) + "–" + monthName(p, 2) + " → " + monthName(p, 3) + "–" + monthName(p, 5), 14, Draw.grey);
+        Draw.centre(dc, 219, "avg " + mark(early) + " to " + mark(late), 19, Draw.ink);
+        Draw.centre(dc, 236, monthName(p, 0) + "–" + monthName(p, 2) + " vs " + monthName(p, 3) + "–" + monthName(p, 5), 14, Draw.grey);
     }
 
     // ------------------------------------------------------------ eight weeks
@@ -443,7 +445,7 @@ module Pages {
             var colour = ok ? Draw.good : WeekPages.pink();
             WeekPages.left(dc, 38, y, factorName(part[0]), 19, Draw.ink);
             if (ok) { Draw.tick(dc, 204, y - 7, 18, Draw.good); }
-            else if (part[3] != null) { WeekPages.right(dc, 222, y, "→ " + tenth(part[3]), 19, WeekPages.pink()); }
+            else if (part[3] != null) { WeekPages.right(dc, 222, y, "to " + tenth(part[3]), 19, WeekPages.pink()); }
             if (target != null) {
                 var share = ok ? 1.0 : part[1] < target ? part[1] / target : target / part[1];
                 block(dc, 38, y + 7, 184, 8, 4, Draw.track);
@@ -451,8 +453,10 @@ module Pages {
             }
             var sub = reading(part[0], part[1]);
             if (part[5]) { sub += " · old reading"; }
-            else if (target != null && !ok) { sub += " · aim " + mark(target); }
-            WeekPages.left(dc, 38, y + 33, sub, 16, Draw.grey);
+            else if (target != null && !ok) {
+                sub += " · aim " + mark(target) + (part[0].equals("bodyFat") ? "%" : part[0].equals("rhr") ? " bpm" : "");
+            }
+            WeekPages.left(dc, 38, target == null ? y + 22 : y + 33, sub, 16, Draw.grey);
         }
         if (parts.size() > ROWS) { Draw.scroll(dc, top, parts.size() - ROWS + 1); }
     }
@@ -531,6 +535,9 @@ module Pages {
 
     function period(span) { return span == 7 ? "1 week" : span == 30 ? "1 month" : "6 months"; }
 
+    // "74.4 kg", "23.1%".
+    function tail(metric, unit) { return metric == Weight.WEIGHT ? " " + unit : unit; }
+
     function drawWeight(dc, w) {
         var metric = w[:metric];
         var span = w[:span];
@@ -547,17 +554,16 @@ module Pages {
             Draw.centre(dc, 76, delta.equals("0.0") ? "Level" : delta + " " + (metric == Weight.WEIGHT ? unit : "pts"), 40, Draw.ink);
             Draw.centre(dc, 97, "trend, " + period(span), 18, Draw.grey);
             var from = Weight.fmt(last[2] - w[:change][0], metric, pounds, false);
-            var tail = metric == Weight.WEIGHT ? " " + unit : unit;
-            var xs = Draw.runs(dc, 119, [18, [from + " → " + Weight.fmt(last[2], metric, pounds, false) + tail, 16, BLUE],
+            var xs = Draw.runs(dc, 119, [18, [from + " to " + Weight.fmt(last[2], metric, pounds, false) + tail(metric, unit), 16, BLUE],
                 24, [Weight.fmt(last[1], metric, pounds, false), 16, AMBER]], 130);
             line(dc, xs[0], 113, xs[0] + 13, 113, 3, BLUE);
             circle(dc, xs[1] - Draw.width(dc, Weight.fmt(last[1], metric, pounds, false), 16) - 11, 113, 5, 2, AMBER);
         } else if (span > Weight.DAYS && last[2] != null && w[:problem] == null) {
-            Draw.centre(dc, 76, Weight.fmt(last[2], metric, pounds, false) + " " + unit, 36, BLUE);
+            Draw.centre(dc, 76, Weight.fmt(last[2], metric, pounds, false) + tail(metric, unit), 36, BLUE);
             Draw.centre(dc, 97, "trend, " + Weight.date(last[0]), 17, Draw.grey);
             Draw.centre(dc, 119, "Only " + Weight.DAYS + " days are kept", 16, Draw.ink);
         } else {
-            Draw.centre(dc, 76, Weight.fmt(last[1], metric, pounds, false) + " " + unit, 36, AMBER);
+            Draw.centre(dc, 76, Weight.fmt(last[1], metric, pounds, false) + tail(metric, unit), 36, AMBER);
             Draw.centre(dc, 97, "scale, " + Weight.date(last[0]), 17, Draw.grey);
             Draw.centre(dc, 119, w[:problem] != null ? w[:problem] :
                 last[2] == null || !last[3] ? "Not enough for a trend" : "No " + period(span) + " change yet", 17, Draw.ink);

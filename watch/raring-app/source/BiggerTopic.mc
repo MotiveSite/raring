@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Bigger picture: Overview, VO₂ max and its trend, Resting HR, HRV, Fitness
+// Bigger picture: Overview, VO2 max and its trend, Resting HR, HRV, Fitness
 // Age (with Garmin's factors over it), Weight and Body fat.
 class BiggerTopic extends Topic {
     private var _numbers = {};
@@ -14,7 +14,7 @@ class BiggerTopic extends Topic {
     function name() { return "Bigger picture"; }
     function pages(view) { return [:longer, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat]; }
     function title(key) {
-        return key == :longer ? "Overview" : key == :vo2 ? "VO₂ max" : key == :vo2trend ? "VO₂ trend" : key == :rhr ? "Resting HR" :
+        return key == :longer ? "Overview" : key == :vo2 ? "VO2 max" : key == :vo2trend ? "VO2 trend" : key == :rhr ? "Resting HR" :
             key == :hrv ? "HRV" : key == :age ? "Fitness Age" : key == :weight ? "Weight" : "Body fat";
     }
 
