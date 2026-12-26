@@ -303,3 +303,62 @@ function everyRecoveryAndStressPageDrawsWithNothingStored(logger as Test.Logger)
     } finally { fresh(); }
     return true;
 }
+
+(:test)
+function anOvernightWorkoutUnsettlesTheLastHourAndIsListedToday(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var d = Calendar.civil(2027, 1, 19);
+        var midnight = local(d, 0, 0);
+        var now = midnight + 600;
+        Nav.clock = now;
+        var start = midnight - 12 * 60;
+        Store.putDay(d - 1, {"as" => [[start, 17, Act.CARDIO, -1, -1, 100, 20.0, Act.K_RUN]]});
+        var c = Nav.context();
+        var read = new Stress.Read(now, c[:tz], true);
+        var rising = [15, 26, 31, 34, 36, 39, 41, 45, 49, 53, 55, 58];
+        for (var i = 0; i < rising.size(); i++) { read.sample(now - (rising.size() - 1 - i) * 180, rising[i]); }
+        read.current = 58;
+        var s = daySession(read);
+        Test.assertEqual(:rising, read.direction);
+        var dc = topicDc();
+        Stress.drawLastHour(dc, s, c);
+        Test.assert(dc.says("Trend unclear") && !dc.says("Rising") && !dc.says("Try a quiet pause"));
+        dc = topicDc();
+        Stress.drawActivities(dc, s, c);
+        Test.assert(dc.says("Run"));
+        Test.assertEqual(0, Stress.workouts(c, midnight + 300, now).size());
+        Test.assertEqual(0, Stress.workouts(c, midnight, midnight).size());
+        Store.putDay(d - 2, {"as" => [[midnight - 25 * 3600, 25 * 60 + 5]]});
+        Test.assertEqual(2, Stress.workouts(c, midnight, now).size());
+        Test.assert(Store.day(d - 1)["as"][0][0] == start);
+    } finally { fresh(); }
+    return true;
+}
+
+(:test)
+function todaySoFarDropsItsTotalsWhenTheClockOrOffsetChanges(logger as Test.Logger) as Boolean {
+    fresh();
+    var view = new PageView(:stress);
+    view.side = 1;
+    try {
+        var d = Calendar.civil(2027, 1, 19);
+        var now = local(d, 12, 0);
+        Nav.clock = now;
+        Goals.confirm(d, Goals.settings());
+        var c = Nav.context();
+        var read = new Stress.Read(now, c[:tz], true);
+        for (var i = 0; i <= 10; i++) { read.sample(now - i * 180, 58); }
+        read.current = 58;
+        var s = daySession(read);
+        view.stressSession = s;
+        var total = "30 min read since " + Stress.sevenText();
+        Test.assert(wrote(view, total));
+        var dc = topicDc();
+        Stress.drawToday(dc, s, Plan.ctx(now, c[:tz] + 3600));
+        Test.assert(!dc.says(total));
+        Nav.clock = now - 30 * 60;
+        Test.assert(!wrote(view, total) && wrote(view, "reading history") && s.result == null);
+    } finally { view.onHide(); fresh(); }
+    return true;
+}
