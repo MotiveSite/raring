@@ -394,10 +394,15 @@ module Plan {
         u = [d, true, usualMedian(hrv), usualMedian(rhr)];
         // A full store costs the next launch a scan, not this launch its page.
         // Filling the derived entry doesn't change the data a page was built from.
-        try {
-            Store.save(Store.USUAL, u);
-        } catch (e instanceof Lang.StorageFullException) {}
+        saveIfRoom(Store.USUAL, u);
         return u;
+    }
+
+    // A store with no room keeps what it had.
+    function saveIfRoom(key, value) {
+        try {
+            Store.save(key, value);
+        } catch (e instanceof Lang.StorageFullException) {}
     }
 
     // Last night, as rows [label, value, usual, kind], with a colour level
