@@ -11,8 +11,11 @@ module PersonalReads {
     const STOPPED = "personalStopped";
     const CURSOR = "personalHistory";
     const IMPORTED = "personalThrough";
-    // [lease, "Bearer …"] for the job holding that lease.
-    const BEARER = "personalBearer";
+    // [key revision, fetched at, "Bearer …"]: one token serves every job until TOKEN_KEEP has passed, it
+    // is refused or the key changes. It is never logged.
+    const BEARER = "personalToken";
+    // Garmin's tokens last a day; a refused one is replaced at once.
+    const TOKEN_KEEP = 20 * 3600;
     const HOST = "https://personal.connectapi.garmin.com";
     const TOKEN = "/personalapitoken-service/personal-api/personal-api-key/token";
     const INVALID = Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE;
@@ -59,48 +62,23 @@ module PersonalReads {
 
     function today(now) { return Clock.day(now, Clock.offset(now)); }
 
+    // Between asks for a missing night: while the app is open, and closed from MORNING_FROM to
+    // MORNING_TO (every other five-minute pass) or at other times of day (hourly).
+    // Longer than GAP and HOLD together, so a Weight read still finds a slot between two asks.
     const OPEN_GAP = 5 * 60;
-    const WINDOW_GAP = 15 * 60;
-    const SPARSE_GAP = 3 * 3600;
+    const MORNING_GAP = 9 * 60;
+    const OTHER_GAP = 59 * 60;
+    const MORNING_FROM = 4 * 3600;
+    const MORNING_TO = 12 * 3600;
     const RECHECK_GAP = 2 * 3600;
-    const WAKE_LEAD = 45 * 60;
-    const WAKE_TAIL = 90 * 60;
+    // Set when the app has just been opened: it asks at once.
+    var fresh = false;
 
+    // When the last ask that got an answer was made. "ga" is negative while one is out, so an ask
+    // that never ends, the app left or the service killed, holds nothing up.
     function lastAttempt(now) {
         var last = Store.get("ga");
-        return last instanceof Number && last <= now ? last : null;
-    }
-
-    // Bring times near the latest wake together even if they straddle midnight.
-    function clockDelta(sec, wake) {
-        return (sec - wake + Clock.DAY + Clock.DAY / 2) % Clock.DAY - Clock.DAY / 2;
-    }
-
-    function usualWake(d) {
-        var cached = Store.get("gk");
-        if (cached instanceof Array && cached[0] == d) { return cached[1]; }
-        var wakes = [];
-        var first = null;
-        var lo = 0;
-        var hi = 0;
-        for (var i = 1; i <= 7; i++) {
-            var wake = Bed.wakeOf(Store.readDay(Store.dayKey(d - i)));
-            if (wake == null) { continue; }
-            if (first == null) { first = wake; }
-            var delta = clockDelta(wake, first);
-            if (delta < lo) { lo = delta; }
-            if (delta > hi) { hi = delta; }
-            wakes.add(delta);
-        }
-        var usual = null;
-        if (wakes.size() >= 3) {
-            if (hi - lo <= WAKE_TAIL) { usual = (first + Stats.median(wakes).toNumber() + Clock.DAY) % Clock.DAY; }
-        } else {
-            var schedule = Source.schedule();
-            if (schedule != null && schedule[1] != null) { usual = Clock.secondOf(schedule[1], Clock.offset(schedule[1])); }
-        }
-        Store.put("gk", [d, usual]);
-        return usual;
+        return last instanceof Number && last >= 0 && last <= now ? last : null;
     }
 
     function completedAt(d) {
@@ -111,24 +89,63 @@ module PersonalReads {
     function due(now, opened) {
         if (record() == null || stopped() || Connect.backedOff(now)) { return false; }
         var last = lastAttempt(now);
-        var since = last == null ? SPARSE_GAP : now - last;
+        var since = last == null ? Clock.DAY : now - last;
         var d = today(now);
         if (Store.get("personalMorning") == d && Connect.hasRecoveryInputs(Store.readDay(Store.dayKey(d)))) {
             // Revisit a finished night once automatically; Garmin may extend it after another sleep.
             var check = completedAt(d);
             return check != null && (opened || check > 0) && since >= RECHECK_GAP && now - check.abs() >= RECHECK_GAP;
         }
-        if (opened) { return since >= OPEN_GAP; }
-        if (since >= SPARSE_GAP) { return true; }
-        if (since < WINDOW_GAP) { return false; }
-        var wake = usualWake(d);
-        if (wake == null) { return false; }
-        var delta = clockDelta(Clock.secondOf(now, Clock.offset(now)), wake);
-        return delta >= -WAKE_LEAD && delta <= WAKE_TAIL;
+        if (opened) { return fresh || since >= OPEN_GAP; }
+        var sec = Clock.secondOf(now, Clock.offset(now));
+        return since >= (sec >= MORNING_FROM && sec < MORNING_TO ? MORNING_GAP : OTHER_GAP);
+    }
+
+    // What happened on each of the last three mornings, for "This morning": times of day in seconds,
+    // counts and result codes, never readings.
+    // [day, first ask, asks, replies, closed passes, last closed pass, passes that asked,
+    //  sleep seen, HRV seen, Recovery ready, Exertion ready, last result, its time, last failure]
+    // `i` says what happened: 2 an ask, 3 a reply (`value` its code), 4 a closed pass (`value` whether
+    // it asked).
+    function note(now, i, value) {
+        var tz = Clock.offset(now);
+        var d = Clock.day(now, tz);
+        var t = Clock.secondOf(now, tz);
+        var list = Store.get("tm");
+        if (!(list instanceof Array)) { list = []; }
+        var r = list.size() > 0 ? list[list.size() - 1] : null;
+        if (r == null || r[0] != d) {
+            r = new [14];
+            for (var k = 1; k < 7; k++) { r[k] = 0; }
+            r[0] = d;
+            if (list.size() > 2) { list = list.slice(1, null); }
+            list.add(r);
+        }
+        r[i]++;
+        if (i == 4) {
+            r[5] = t;
+            if (value) { r[6]++; }
+        } else if (i == 2) {
+            if (r[1] == 0) { r[1] = t; }
+        } else {
+            r[11] = value;
+            r[12] = t;
+            if (value != 200) { r[13] = value; }
+        }
+        var dd = Store.readDay(Store.dayKey(d));
+        if (dd != null) {
+            var got = [dd["sl"], dd["hv"], dd["rc"], Score.exertion(dd)];
+            for (var k = 0; k < 4; k++) {
+                if (r[7 + k] == null && got[k] != null) { r[7 + k] = t; }
+            }
+        }
+        Store.put("tm", list);
     }
 
     function morning(now, done, opened, own) {
         var r = admitMorning(now, opened);
+        // A closed pass, whether or not it asks.
+        if (!opened) { note(now, 4, r != null); }
         if (r == null) { return false; }
         new PersonalMorning(now, r, done, own, true, !opened).start(r["key"]);
         return true;
@@ -203,6 +220,21 @@ module PersonalForegroundReads {
     var _morningAt = null;
     var _deadlineTimer = null;
     var _morning = null;
+    // The last morning read this app started, whose gate is handed back if the app is left.
+    var _reading = null;
+
+    // A morning read is out: asked, not answered, and its gate still held.
+    function checking(now) {
+        var asked = Store.get("ga");
+        return asked instanceof Number && asked < 0 && Store.get("gh") != null && now + asked >= 0 && now + asked <= Connect.HOLD;
+    }
+
+    // While the app is open and last night is missing, it asks again by itself.
+    function keepAsking(now) {
+        if (!PersonalAppHost._opened || historyDue(now) || !PersonalAppHost.WAITING.equals(PersonalAppHost.status(now))) { return; }
+        var last = PersonalReads.lastAttempt(now);
+        reserveMorning(now, last == null ? now : last + PersonalReads.OPEN_GAP);
+    }
 
     class MorningWake {
         var due;
@@ -275,7 +307,11 @@ module PersonalForegroundReads {
     function resumeMorning(now) {
         _morningAt = null;
         if (_morning == null) { return; }
-        if (!_morning.current(now) || historyDue(now)) { _morning = null; return; }
+        if (!_morning.current(now) || historyDue(now)) {
+            _morning = null;
+            keepAsking(now);
+            return;
+        }
         // These completion paths will hand the work back, not the timer.
         if (Nav.boot != null || Menu.syncing) { return; }
         var at = morningGate(now);
@@ -299,6 +335,12 @@ module PersonalForegroundReads {
     }
 
     function closeDeadlines() {
+        // Leaving cancels the reply: free the gate and the minute's gap, so the next pass or open asks at once.
+        if (_reading != null && _reading.current()) {
+            Connect.free();
+            Store.drop("gr");
+        }
+        _reading = null;
         clearMorning();
         _syncAt = null;
         _watchedJob = null;
@@ -329,7 +371,10 @@ module PersonalForegroundReads {
         var r = PersonalReads.admitMorning(now, true);
         if (r == null) { return false; }
         if (_morning != null) { clearMorning(); scheduleDeadline(); }
-        new PersonalOpening(now, r, done).start(r["key"]);
+        _reading = new PersonalOpening(now, r, done);
+        _reading.start(r["key"]);
+        // Should the reply never come, this asks again.
+        keepAsking(now);
         return true;
     }
 
@@ -337,6 +382,7 @@ module PersonalForegroundReads {
         var r = PersonalReads.ready(now, held);
         if (r == null) { return false; }
         var job = new PersonalSync(now, r, done, own);
+        _reading = job;
         watchExpiry(job);
         if (_morning != null) { clearMorning(); scheduleDeadline(); }
         job.start(r["key"]);
@@ -478,7 +524,6 @@ class PersonalReadJob {
         var lease = Store.get("personalLease");
         _lease = lease instanceof Number ? lease + 1 : 1;
         Store.put("personalLease", _lease);
-        Store.drop(PersonalReads.BEARER);
     }
 
     function current() {
@@ -492,14 +537,18 @@ class PersonalReadJob {
     function expiresAt() { return _last + Connect.HOLD + 1; }
 
     function start(key) {
-        send(:token, PersonalReads.TOKEN, "ApiKey " + key);
+        var b = Store.get(PersonalReads.BEARER);
+        var held = b instanceof Array && b[0] == _revision && _now >= b[1] && _now - b[1] < PersonalReads.TOKEN_KEEP;
+        b = null;
+        if (held) { next(); }
+        else { send(:token, PersonalReads.TOKEN, "ApiKey " + key); }
     }
 
-    // The bearer waits in storage between requests: a 4 KB reply needs the
+    // The token waits in storage between requests: a 4 KB reply needs the
     // service's free memory more than the job needs a 1.2 KB copy.
     function get(kind, path) {
         var b = Store.get(PersonalReads.BEARER);
-        send(kind, path, b instanceof Array && b[0] == _lease ? b[1] : null);
+        send(kind, path, b instanceof Array && b[0] == _revision ? b[2] : null);
     }
 
     function send(kind, path, authorization) {
@@ -536,12 +585,19 @@ class PersonalReadJob {
         if (!current()) { discard(); return; }
         Log.line("NET personal " + call.kind + " status=" + code + " ms=" + (System.getTimer() - call.t0) + " free=" + System.getSystemStats().freeMemory);
         if (call.kind == :token) {
-            if (code == 401) { Store.put(PersonalReads.STOPPED, _revision); }
+            if (code == 401) {
+                Store.put(PersonalReads.STOPPED, _revision);
+                Store.drop(PersonalReads.BEARER);
+            }
             if (code != 200) { ended(code); return; }
             if (!PersonalReads.token(body)) { ended(PersonalReads.INVALID); return; }
-            Store.put(PersonalReads.BEARER, [_lease, "Bearer " + body]);
+            Store.put(PersonalReads.BEARER, [_revision, Connect.stamp(), "Bearer " + body]);
             next();
-        } else if (code == 204 && call.kind == :hrv) {
+            return;
+        }
+        // A token Garmin no longer takes: the next read asks for a new one.
+        if (code == 401 || code == 403) { Store.drop(PersonalReads.BEARER); }
+        if (code == 204 && call.kind == :hrv) {
             // Garmin answers 204, with no body, for dates it has no HRV for.
             received(:hrv, 200, {"hrvSummaries" => []});
         } else {
@@ -549,13 +605,7 @@ class PersonalReadJob {
         }
     }
 
-    function forget() {
-        var b = Store.get(PersonalReads.BEARER);
-        if (b instanceof Array && b[0] == _lease) { Store.drop(PersonalReads.BEARER); }
-    }
-
     function discard() {
-        forget();
         _active = false;
         _pending = null;
         var done = _done;
@@ -599,7 +649,9 @@ class PersonalMorning extends PersonalReadJob {
     }
 
     function start(key) {
-        Store.put("ga", _now);
+        Store.put("ga", -_now);
+        PersonalReads.fresh = false;
+        PersonalReads.note(_now, 2, null);
         PersonalReadJob.start(key);
     }
 
@@ -679,6 +731,8 @@ class PersonalMorning extends PersonalReadJob {
                 else if (_now - check.abs() >= PersonalReads.RECHECK_GAP) { Store.put("gq", -_now); }
                 Store.put("personalMorning", _end);
             }
+            Store.put("ga", _now);
+            PersonalReads.note(Connect.stamp(), 3, code);
         }
         morningDone(code);
     }
@@ -933,7 +987,6 @@ class PersonalHistory extends PersonalReadJob {
     private function timer(callback) { _timer = PersonalForegroundReads.later(_timer, callback); }
 
     function ended(code) {
-        forget();
         if (!current()) { discard(); return; }
         _status = code;
         if (_q["dirty"] != null) {
@@ -1244,7 +1297,6 @@ class PersonalFill extends PersonalReadJob {
     }
 
     function ended(code) {
-        forget();
         if (!current()) { discard(); return; }
         _status = code;
         if (!_heart.settle(_now, method(:settled))) { completed(); }
