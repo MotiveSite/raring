@@ -105,8 +105,7 @@ function stressFollowsTodayAndKeepsWorkoutAndAimSeparate(logger as Test.Logger) 
     var now = 12 * 3600;
     var c = {:now => now, :d => 0, :tz => 0,
         :dd => {"as" => [[now - 300, 4], [now - 100, 1]], "tg" => [40, 54, false], "t" => 14.0, "c" => 1200}};
-    var loop = Pages.loop(c);
-    Test.assert(loop[loop.indexOf(:today) + 1] == :stress);
+    Test.assert(Topics.ORDER[Topics.ORDER.indexOf(:dashboard) + 1] == :stress);
     var rows = Stress.workouts(c, now - 120, now - 10);
     Test.assert(rows.size() == 2 && rows[0][1] == now - 60 && rows[1][1] == now - 40);
     var plan = Plan.todayScores(c);

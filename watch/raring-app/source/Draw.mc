@@ -325,17 +325,11 @@ module Draw {
         }
     }
 
-    function pageTabs(dc, names, at) {
-        var last = names.size() - 1;
-        if (at > 0) {
-            text(dc, at < last ? 79 : 130, 223, "‹ " + names[at - 1], 16, ink, Graphics.TEXT_JUSTIFY_CENTER);
-        }
-        if (at < last) {
-            text(dc, at > 0 ? 161 : 130, 223, names[at + 1] + " ›", 16, ink, Graphics.TEXT_JUSTIFY_CENTER);
-        }
-        for (var i = 0; i <= last; i++) {
+    // A topic's pages: dots along the bottom, the current one larger and in ink.
+    function pageDots(dc, n, at) {
+        for (var i = 0; i < n; i++) {
             dc.setColor(i == at ? ink : track, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(130 + 14 * i - 7 * last, 240, i == at ? 3 : 2);
+            dc.fillCircle(130 + 11 * i - 11 * (n - 1) / 2, n > 6 ? 248 : 252, i == at ? 3 : 2);
         }
     }
 

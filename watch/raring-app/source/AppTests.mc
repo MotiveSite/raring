@@ -610,27 +610,27 @@ function usualNights(hv, rh) {
 }
 
 (:test)
-function appPagesAreInOrder(logger as Test.Logger) as Boolean {
-    var want = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger];
-    Test.assert(Pages.LOOP.size() == want.size());
-    for (var i = 0; i < want.size(); i++) { Test.assert(Pages.LOOP[i] == want[i]); }
+function appTopicsAreInOrder(logger as Test.Logger) as Boolean {
+    var want = [:dashboard, :stress, :sleep, :week, :bigger];
+    Test.assert(Topics.ORDER.size() == want.size());
+    for (var i = 0; i < want.size(); i++) { Test.assert(Topics.ORDER[i] == want[i]); }
     return true;
 }
 
 (:test)
-function appDashboardButtonsLoopThroughAllPages(logger as Test.Logger) as Boolean {
+function appUpAndDownWalkTheTopicsAtTheirFirstPages(logger as Test.Logger) as Boolean {
     fresh();
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:dashboard);
     var input = new PageDelegate(v);
-    var want = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger, :dashboard];
+    var want = [:dashboard, :stress, :sleep, :week, :bigger, :dashboard];
     for (var i = 0; i < want.size(); i++) {
-        Test.assert(v.id == want[i]);
+        Test.assert(v.id == want[i] && v.side == 0);
         input.onNextPage();
     }
     // Up from the first goes round to the last.
-    Test.assert(v.id == :today);
+    Test.assert(v.id == :stress);
     input.onPreviousPage();
     input.onPreviousPage();
     Test.assert(v.id == :bigger);
@@ -639,7 +639,7 @@ function appDashboardButtonsLoopThroughAllPages(logger as Test.Logger) as Boolea
 }
 
 (:test)
-function appSleepSiblingsKeepTheVerticalOrderAndResetOnReentry(logger as Test.Logger) as Boolean {
+function appTopicPagesRunLeftToRightAndResetOnReentry(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
@@ -649,17 +649,14 @@ function appSleepSiblingsKeepTheVerticalOrderAndResetOnReentry(logger as Test.Lo
     var v = new PageInputView(:dashboard);
     var input = new PageDelegate(v);
     input.onNextPage();
-    Test.assert(v.id == :today);
-    input.onNextPage();
-    Test.assert(v.id == :stress);
     input.onNextPage();
     Test.assert(v.id == :sleep && v.side == 0);
     v.start();
     Test.assertEqual("7 nights", v.pushedTo[1]);
-    Test.assert(!v.tap(130, 130) && v.side == 0);
-    Test.assert(v.tap(130, 222) && v.side == 1);
+    Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_LEFT) as WatchUi.SwipeEvent) && v.side == 1);
+    // The last page doesn't wrap.
     Test.assert(v.nextSide() && v.side == 1);
-    Test.assert(input.onBack() && v.id == :sleep && v.side == 0);
+    Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_RIGHT) as WatchUi.SwipeEvent) && v.id == :sleep && v.side == 0);
     v.selectSide(1);
     input.onNextPage();
     Test.assert(v.id == :week && v.side == 0 && v.pageNames() == null);
@@ -667,6 +664,23 @@ function appSleepSiblingsKeepTheVerticalOrderAndResetOnReentry(logger as Test.Lo
     Test.assert(v.id == :sleep && v.side == 0);
     Test.assert(input.onBack() && v.id == :dashboard);
     Test.assert(!input.onBack());
+    Nav.clock = null;
+    return true;
+}
+
+(:test)
+function appBackReturnsToWhereAPageWasOpenedFrom(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    Goals.confirm(Nav.context()[:d], Goals.settings());
+    var v = new PageInputView(:dashboard);
+    v.go(:sleep, :tonight);
+    v.selectSide(1);
+    // Moving across keeps the way back; moving up or down drops it.
+    Test.assert(v.back() && v.id == :dashboard && v.side == 0);
+    v.go(:week, :week);
+    v.turn(1);
+    Test.assert(v.id == :bigger && v.back() && v.id == :dashboard);
     Nav.clock = null;
     return true;
 }
@@ -895,8 +909,8 @@ function repeatColdDashboard(logger, aim) {
     var reads = Store.reads - before;
     var matching = samePlan(Pages._plans[:dashboard], uncached);
     // A live bedtime does not change the first-frame tap or the vertical order.
-    Test.assert(Nav.boot != null && view.tap(180, 130) && view.id == :today);
-    Test.assert(view.back() && view.turn(1) && view.id == :today);
+    Test.assert(Nav.boot != null && view.tap(180, 130) && view.side == 1);
+    Test.assert(view.back() && view.side == 0 && view.turn(1) && view.id == :stress);
     fresh();
     logger.debug("Repeat cold dashboard reads: " + reads);
     Test.assert(matching && reads <= 20);
@@ -982,12 +996,14 @@ function usualRebuildsAfterAnInterruptedWriteOrMalformedEntry(logger as Test.Log
 }
 
 (:test)
-function appBackReturnsToTheDashboardAndLeavesFromIt(logger as Test.Logger) as Boolean {
+function appBackStepsBackThroughATopicAndLeavesFromRaringToday(logger as Test.Logger) as Boolean {
     fresh();
+    Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:trends);
     var input = new PageDelegate(v);
-    Test.assert(input.onBack() && v.id == :dashboard);
-    // The dashboard doesn't handle Back: the system leaves the app.
+    Test.assert(v.id == :dashboard && v.side == 2);
+    Test.assert(input.onBack() && v.side == 1 && input.onBack() && v.side == 0);
+    // Raring Today doesn't handle Back: the system leaves the app.
     Test.assert(!input.onBack() && v.id == :dashboard);
     return true;
 }
@@ -1008,7 +1024,7 @@ function appDashboardTapsOpenTheirOwnPages(logger as Test.Logger) as Boolean {
     // Recovery: Last night. Effort: Today. The bottom line: Sleep.
     Test.assert(v.tap(80, 130) && v.id == :dashboard && v.pushedTo == :morning);
     v = new PageInputView(:dashboard);
-    Test.assert(v.tap(180, 130) && v.id == :today && v.pushedTo == null);
+    Test.assert(v.tap(180, 130) && v.id == :dashboard && v.side == 1 && v.pushedTo == null);
     v = new PageInputView(:dashboard);
     Test.assert(v.tap(130, 210) && v.id == :sleep);
     // With a synced night the headline opens nothing.
@@ -1496,18 +1512,13 @@ function appUpdatesShowOnceAndOnTime(logger as Test.Logger) as Boolean {
     Test.assert(Nav.dueUpdate(morning) == :morning);
     dd["mu"] = 1;
     Test.assert(Nav.dueUpdate(morning) == null);
-    // At midday nothing is due; in the evening effort against the aim is.
-    var noon = {:now => Clock.start(d, TZ) + 13 * 3600, :tz => TZ, :d => d, :dd => dd};
-    Test.assert(Nav.dueUpdate(noon) == null);
-    var evening = {:now => Clock.start(d, TZ) + 19 * 3600, :tz => TZ, :d => d, :dd => dd};
-    Test.assert(Nav.dueUpdate(evening) == :evening);
-    dd["eu"] = 1;
-    Test.assert(Nav.dueUpdate(evening) == null);
+    // Nothing is due after midday.
+    dd.remove("mu");
+    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 13 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
+    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 19 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
     // A morning with nothing reliable about last night skips the update.
     var bare = {:now => Clock.start(d, TZ) + 8 * 3600, :tz => TZ, :d => d, :dd => {"c" => 5000, "t" => 40.0}};
     Test.assert(Nav.dueUpdate(bare) == null);
-    // The evening needs Exertion to have been read.
-    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 19 * 3600, :tz => TZ, :d => d, :dd => {"rc" => 70}}) == null);
     return true;
 }
 
@@ -1521,86 +1532,6 @@ function showInitialPage() {
     return first;
 }
 
-(:test)
-function appOpeningEveningRespondsToBothDirectionsAndCanBeReentered(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Calendar.civil(2027, 1, 19);
-    Nav.clock = local(d, 19, 0);
-    Goals.confirm(d, Goals.settings());
-    var up = false;
-    var down = false;
-    var reentered = false;
-    try {
-        Test.assert(DEMO == null);
-        for (var i = 0; i < 3; i++) {
-            Store.putDay(d, {"c" => 30000, "t" => 20.0});
-            var shown = showInitialPage();
-            Test.assert(shown[0].id == :evening && !shown[0].pushed);
-            if (i == 0) {
-                shown[1].onPreviousPage();
-                up = shown[0].id == :bigger;
-            } else if (i == 1) {
-                shown[1].onNextPage();
-                down = shown[0].id == :dashboard;
-            }
-            shown[1].onBack();
-            if (i == 2) {
-                shown[1].onPreviousPage();
-                reentered = shown[0].id == :evening;
-            }
-        }
-    } finally {
-        fresh();
-    }
-    logger.debug("This evening Up to Bigger picture: " + up + "; Down to Dashboard: " + down + "; re-entry: " + reentered);
-    Test.assert(up && down && reentered);
-    return true;
-}
-
-(:test)
-function appEveningIsLastOnRepeatOpenAndAfterEachDismissal(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 19);
-        Nav.clock = local(d, 19, 0);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 20.0});
-        var root = showInitialPage();
-        Test.assert(root[0].id == :evening && Store.day(d)["eu"] == null);
-        var dc = new PageDc();
-        drawn(root[0], dc);
-        var count = Pages.LOOP.size() + 1;
-        Test.assert(Store.day(d)["eu"] == 1 && dc.circles.size() == count);
-        for (var i = 0; i < count; i++) { Test.assert(dc.circles[i][2] == (i == count - 1 ? Draw.ink : Draw.track)); }
-
-        coldForeground();
-        root = showInitialPage();
-        var view = root[0];
-        var input = root[1];
-        Test.assert(view.id == :dashboard);
-        var down = [:today, :stress, :sleep, :week, :trends, :bigger, :evening, :dashboard];
-        var up = [:evening, :bigger, :trends, :week, :sleep, :stress, :today, :dashboard];
-        for (var i = 0; i < 3; i++) {
-            Test.assert(input.onPreviousPage() && view.id == :evening);
-            if (i == 0) { Test.assert(input.onBack()); }
-            else if (i == 1) { Test.assert(pressStart(input)); }
-            else { Test.assert(input.onTap(new EveningTap())); }
-            Test.assert(view.id == :dashboard);
-            for (var j = 0; j < down.size(); j++) { Test.assert(input.onNextPage() && view.id == down[j]); }
-            for (var j = 0; j < up.size(); j++) { Test.assert(input.onPreviousPage() && view.id == up[j]); }
-        }
-        Test.assert(!input.onBack());
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:debug)
-class EveningTap {
-    function getCoordinates() { return [130, 130]; }
-}
-
 (:debug)
 class PageSwipe {
     var direction;
@@ -1609,147 +1540,7 @@ class PageSwipe {
 }
 
 (:test)
-function appEveningAppearsWithoutTakingFocusAndExpiresAtMidnight(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 19);
-        Nav.clock = local(d, 17, 59);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 0.0});
-        var root = showInitialPage();
-        var view = root[0];
-        var input = root[1];
-        var dc = new PageDc();
-        drawn(view, dc);
-        Test.assert(dc.circles.size() == Pages.LOOP.size() && Store.day(d)["eu"] == null);
-        Test.assert(input.onPreviousPage() && view.id == :bigger);
-        Nav.clock = local(d, 18, 0);
-        // Catch-up can replace the day; missing Exertion must not open a page.
-        Store.putDay(d, {"rc" => 70});
-        Test.assert(Nav.dueUpdate(Nav.context()) == null);
-        Test.assert(input.onNextPage() && view.id == :dashboard);
-        Store.putDay(d, {"c" => 30000, "t" => 0.0});
-        Test.assert(Nav.dueUpdate(Nav.context()) == :evening);
-        view.onShow();
-        if (Nav.boot != null) { Nav.boot.stop(); }
-        Nav.boot = null;
-        dc = new PageDc();
-        drawn(view, dc);
-        Test.assert(view.id == :dashboard && dc.circles.size() == Pages.LOOP.size() + 1 && Store.day(d)["eu"] == null);
-        Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_DOWN)) && view.id == :evening);
-        Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_DOWN)) && view.id == :bigger);
-        Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_UP)) && view.id == :evening);
-        drawn(view, new PageDc());
-        Test.assert(Store.day(d)["eu"] == 1);
-        Test.assert(input.onSwipe(new PageSwipe(WatchUi.SWIPE_UP)) && view.id == :dashboard);
-
-        var bed = local(d, 22, 10);
-        Store.put("sleepPlan", reminderSnap(d, bed));
-        Nav.clock = bed - 3600;
-        Test.assert(input.onNextPage() && view.id == :today);
-        Test.assert(input.onBack() && input.onPreviousPage() && view.id == :evening);
-        Nav.clock = bed;
-        Test.assert(input.onNextPage() && view.id == :dashboard);
-        Test.assert(input.onNextPage() && view.id == :today);
-        Test.assert(input.onBack() && input.onPreviousPage() && view.id == :evening);
-        Nav.clock = local(d + 1, 0, 0);
-        // The first input returns home; it doesn't step, pop or open a menu.
-        Test.assert(pressStart(input) && view.id == :dashboard);
-        Test.assert(input.onPreviousPage() && view.id == :bigger);
-
-        Nav.clock = local(d, 23, 59);
-        Test.assert(input.onNextPage() && view.id == :evening);
-        Nav.clock = local(d + 1, 0, 0);
-        dc = new PageDc();
-        drawn(view, dc);
-        Test.assert(view.id == :dashboard && dc.circles.size() == Pages.LOOP.size());
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function appEveningMarksTheLatestPersistedDay(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 19);
-        Nav.clock = local(d, 17, 59);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 20.0});
-        var root = showInitialPage();
-        drawn(root[0], new PageDc());
-        Test.assert(root[1].onPreviousPage() && root[0].id == :bigger);
-        drawn(root[0], new PageDc());
-        Nav.clock = local(d, 18, 0);
-        // The service has written a newer summary outside the foreground cache.
-        var key = Store.dayKey(d);
-        Store.fake[key] = {"c" => 30300, "t" => 23.0};
-        Test.assert(root[1].onNextPage() && root[0].id == :evening);
-        drawn(root[0], new PageDc());
-        var stored = Store.fake[key];
-        logger.debug("Evening persisted coverage and minutes: " + stored["c"] + ", " + stored["t"]);
-        Test.assert(stored["c"] == 30300 && stored["t"] == 23.0 && stored["eu"] == 1);
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function appEveningUsesTheLatestAvailabilityOnInputAndDraw(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 19);
-        Nav.clock = local(d, 17, 59);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 20.0});
-        var root = showInitialPage();
-        drawn(root[0], new PageDc());
-        Nav.clock = local(d, 18, 0);
-        var key = Store.dayKey(d);
-        Store.fake[key] = {"c" => 30300, "t" => 23.0, "nw" => 1};
-        Test.assert(root[1].onPreviousPage() && root[0].id == :bigger);
-        Store.fake[key] = {"c" => 30600, "t" => 25.0};
-        Test.assert(root[1].onNextPage() && root[0].id == :evening);
-        // Another update can arrive between selection and the completed draw.
-        Store.fake[key] = {"c" => 30900, "t" => 28.0, "nw" => 1};
-        drawn(root[0], new PageDc());
-        var stored = Store.fake[key];
-        Test.assert(root[0].id == :dashboard && stored["c"] == 30900 && stored["nw"] == 1 && stored["eu"] == null);
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function appEveningYieldsToReviewAtTheWeekBoundary(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 17); // Sunday.
-        Nav.clock = local(d, 23, 59);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 20.0});
-        var root = showInitialPage();
-        drawn(root[0], new PageDc());
-        Test.assert(root[0].id == :evening);
-        Nav.clock = local(d + 1, 0, 0);
-        Test.assert(root[1].onNextPage() && root[0].id == :evening);
-        var dc = new PageDc();
-        root[0].onUpdate(dc);
-        Test.assert(dc.text.size() == 0);
-        Nav.clock = local(d + 1, 19, 0);
-        Store.putDay(d + 1, {"c" => 30000, "t" => 20.0});
-        Test.assert(new RaringApp().getInitialView()[0] instanceof ReviewView && Store.day(d + 1)["eu"] == null);
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:test)
-function appColdOpenReviewsBeforeShowingEachUpdateOnce(logger as Test.Logger) as Boolean {
+function appColdOpenReviewsBeforeShowingTheMorningUpdateOnce(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 18); // Monday.
     Nav.clock = local(d, 8, 0);
@@ -1762,17 +1553,13 @@ function appColdOpenReviewsBeforeShowingEachUpdateOnce(logger as Test.Logger) as
     var review = app.getInitialView()[0];
     Test.assert(review instanceof ReviewView && review.results && Store.day(d)["mu"] == null);
     Goals.confirm(d, Goals.settings());
-    for (var i = 0; i < 2; i++) {
-        coldForeground();
-        Nav.clock = local(d, i == 0 ? 8 : 19, 0);
-        var due = i == 0 ? :morning : :evening;
-        Test.assert(Nav.dueUpdate(Nav.context()) == due);
-        openDashboard(new PageDc());
-        Test.assert(Store.day(d)[i == 0 ? "mu" : "eu"] == 1);
-        coldForeground();
-        openDashboard(new PageDc());
-        Test.assert(Nav.dueUpdate(Nav.context()) == null);
-    }
+    coldForeground();
+    Test.assert(Nav.dueUpdate(Nav.context()) == :morning);
+    openDashboard(new PageDc());
+    Test.assert(Store.day(d)["mu"] == 1);
+    coldForeground();
+    openDashboard(new PageDc());
+    Test.assert(Nav.dueUpdate(Nav.context()) == null);
     fresh();
     return true;
 }
@@ -2438,7 +2225,7 @@ function appStartOrATapOnTodayOpensWhatMadeItWhenThereIsSomething(logger as Test
     // The day with nothing read has nothing to explain.
     Store.putDay(Nav.context()[:d], {});
     v = new PageInputView(:today);
-    Test.assert(v.start() && v.pushedTo == null && v.id == :today);
+    Test.assert(v.start() && v.pushedTo != :made && v.id == :dashboard && v.side == 1);
     Test.assert(wrote(new PageInputView(:today), "TODAY"));
     Nav.clock = null;
     return true;
@@ -2541,9 +2328,9 @@ function appPagesStopForTheReviewOnceTheWeekCloses(logger as Test.Logger) as Boo
     var input = new PageDelegate(page);
     Nav.clock = T0 + 7 * 86400;
     input.onNextPage();
-    Test.assert(page.id == :today);
+    Test.assert(page.id == :dashboard && page.side == 1);
     input.onPreviousPage();
-    Test.assert(page.id == :today);
+    Test.assert(page.id == :dashboard && page.side == 1);
     Nav.clock = null;
     // An update isn't one of the five: Up and Down leave it where it is.
     var morning = new PageView(:morning);
@@ -3626,14 +3413,12 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         Goals.confirm(d, Goals.settings());
         Store.putDay(d - 1, {"rc" => 70});
         Store.putDay(d, {"hv" => 45, "c" => 30000, "t" => 20.0});
-        Test.assertEqual(:evening, Nav.dueUpdate(Nav.context()));
 
         app.onStart(launch);
         var page = app.getInitialView()[0] as PageView;
         page.onShow();
         Test.assertEqual(:stress, page.id);
         Test.assert(Nav.boot != null && Store.get(KeyStorage.ACCEPTED) == null);
-        Test.assert(Store.day(d)["eu"] == null);
         Test.assert(page.side == 0 && page.selectSide(2));
         Test.assert(page.back() && page.id == :stress && page.side == 1);
 
@@ -3643,9 +3428,13 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         Test.assertEqual(0, page.side);
         Test.assert(page.back() && page.id == :dashboard && !page.back());
 
+        // Face holds: Recovery, Exertion (what added up) and Sleep (Tonight).
+        var want = [[:sleep, 0], [:dashboard, 1], [:sleep, 0]];
         for (var i = 0; i < 3; i++) {
             app.onStart({:launchedFromComplication => i});
-            Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
+            var held = app.getInitialView()[0] as PageView;
+            Test.assertEqual(want[i][0], held.id);
+            Test.assertEqual(want[i][1], held.side);
         }
         Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
     } finally { fresh(); }
@@ -3977,9 +3766,9 @@ function serviceDoesNotRetainLaunchState(logger as Test.Logger) as Boolean {
     Test.assert(RaringApp.launchState == null);
 
     app.onStart({:launchedFromComplication => 1, :unrelated => [1, 2, 3]});
-    Test.assert(!Nav.takeStressLaunch());
+    Test.assert(Nav.takeRoute()[0] == :dashboard && RaringApp.launchState == null);
     app.onStart({:launchedFromComplication => 3, :unrelated => [1, 2, 3]});
-    Test.assert(Nav.takeStressLaunch() && RaringApp.launchState == null);
+    Test.assert(Nav.takeRoute()[0] == :stress && Nav.takeRoute() == null);
     app.onStart({:launchedFromNotification => notice, :unrelated => [1, 2, 3]});
     Nav.readReminder();
     Test.assert(RaringApp.launchState == null && Nav._pendingReminder == notice);
@@ -4049,8 +3838,8 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         drawn(page, dc);
         Test.assert(dc.colours.hasKey("WIND DOWN") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
         Test.assertEqual(0, dc.bars.size());
-        Test.assertEqual(2 + Pages.LOOP.size() + 1, dc.circles.size());
-        Test.assertEqual(Draw.ink, dc.circles[2 + Pages.LOOP.indexOf(:sleep)][2]);
+        Test.assertEqual(2 + Topics.ORDER.size(), dc.circles.size());
+        Test.assertEqual(Draw.ink, dc.circles[2 + Topics.ORDER.indexOf(:sleep)][2]);
         Test.assert(Store.day(d)["eu"] == null && Nav.boot != null);
         Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
         input.onNextPage();
@@ -4065,9 +3854,7 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         app.onStart(null); // Garmin Dismiss does not launch; a later launcher open has no notification data.
         var normal = app.getInitialView()[0] as PageView;
         normal.onShow();
-        Test.assertEqual(:evening, normal.id);
-        paint(normal);
-        Test.assertEqual(1, Store.day(d)["eu"]);
+        Test.assertEqual(:dashboard, normal.id);
     } finally {
         page.onHide();
         fresh();
