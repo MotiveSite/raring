@@ -25,13 +25,12 @@ module Menu {
     // A Sync now is running: the catch-up, then Garmin's reply.
     var syncing = false;
     var _sync = null;
-    // The Sync now just pressed was turned away, until the menu closes.
-    var refused = false;
     var _menu = null;
     // The menu, with every line as it stands at `now`.
     function build(now) {
         var m = new RaringMenu();
         m.addItem(new WatchUi.MenuItem("Sync now", line(now), :sync, null));
+        m.addItem(new WatchUi.MenuItem("This morning", null, :morning, null));
         if (Weight.dashboard(now) != null) {
             m.addItem(new WatchUi.MenuItem("Check weight", null, :weightCheck, null));
         }
@@ -48,7 +47,6 @@ module Menu {
     }
 
     function open() {
-        refused = false;
         _menu = build(Nav.now());
         var d = new MenuDelegate();
         if (DEMO != null) {
@@ -79,15 +77,19 @@ module Menu {
         var connection = PersonalAppHost.connection();
         if (connection == :unconnected) { return "Connect Garmin"; }
         if (connection == :stopped) { return "Sync stopped"; }
-        var wait = Connect.backedOff(now);
-        if (refused) { return wait ? "Garmin asked to wait" : "Just asked Garmin"; }
-        if (wait) { return "Garmin asked to wait"; }
+        if (Connect.backedOff(now)) { return "Garmin asked to wait"; }
+        if (PersonalForegroundReads.checking(now)) { return "Checking…"; }
         var tz = Clock.offset(now);
         var today = Clock.day(now, tz);
         var w = Store.get("gw");
         if (w instanceof Array && w[1] == today) { return w[0] == 1 ? "Waiting for phone" : "Couldn't sync"; }
+        // A read Sync now didn't start, the one opening makes, says how it ended too.
+        var row = MorningPage.row(today);
+        if (row != null && row[11] != null && row[11] != 200) { return MorningPage.result(row[11]) + " " + Calendar.hhmm(row[12]); }
         var z = Store.get("gz");
-        if (z instanceof Array && z[0] == today) { return "Last " + Calendar.hhmm(z[1]); }
+        if (z instanceof Array && z[0] == today) {
+            return (PersonalAppHost.WAITING.equals(PersonalAppHost.status(now)) ? "Not in " : "Last ") + Calendar.hhmm(z[1]);
+        }
         return "Ask Garmin now";
     }
 
@@ -104,8 +106,11 @@ module Menu {
         if (connection == :unconnected) { return :signin; }
         if (connection == :stopped) { return :wait; }
         if (_sync != null && _sync.hold == null) { return :syncing; }
+        // A read already out shows as "Checking…" and then as its result.
+        if (PersonalForegroundReads.checking(now)) { return :checking; }
         if (!Connect.admit(now)) {
-            if (!Weight.blocksSync(now)) { return :wait; }
+            if (_sync != null) { return :syncing; }
+            if (Connect.backedOff(now)) { return :wait; }
             _sync = new MenuSync(null, done);
             _sync.revision = Weight.revision();
             syncing = true;
@@ -128,6 +133,11 @@ module Menu {
         catchUp(now);
         refresh();
         return null;
+    }
+
+    // The app is going: a Sync now that hasn't asked yet hands the gate back.
+    function leave() {
+        if (_sync != null && _sync.hold != null && Store.get("gh") == _sync.hold) { Connect.free(); }
     }
 
     function catchUp(now) {
@@ -163,6 +173,7 @@ module Menu {
             var phone = code instanceof Number && code < 0 && code != Communications.NETWORK_RESPONSE_TOO_LARGE && code != Communications.NETWORK_RESPONSE_OUT_OF_MEMORY;
             Store.put("gw", [phone ? 1 : 2, Clock.day(t, Clock.offset(t))]);
         }
+        PersonalForegroundReads.keepAsking(Connect.stamp());
         if (sync.done != null) { sync.done.invoke(code); }
     }
 
@@ -197,7 +208,6 @@ module Menu {
         if (id == :sync) {
             if (probe != null) { probe.invoke(:sync); }
             var r = sync(Nav.now(), new Lang.Method(Menu, :changed));
-            refused = r == :wait;
             if (r == :signin) { garmin(); } else { refresh(); }
         } else if (id == :sick) {
             if (probe != null) { probe.invoke(:sick); }
@@ -215,6 +225,9 @@ module Menu {
             Weight.openCheck();
         } else if (id == :weight) {
             Weight.open();
+        } else if (id == :morning) {
+            var page = new MorningView();
+            Nav.open(page, new MorningDelegate(page));
         } else if (id == :about) {
             Nav.open(new AboutView(), new AboutDelegate());
         }

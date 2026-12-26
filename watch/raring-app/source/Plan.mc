@@ -43,11 +43,11 @@ module Plan {
         if (t[:sick]) {
             out[:left] = t[:lo] == null ? ["Sick"] : ["Sick", "usual", t[:lo].toString() + "–" + t[:hi].toString()];
             out[:quiet] = true;
-        } else if (t[:e] == null) {
-            out[:left] = t[:lo] == null ? null : [t[:lo].toString() + "–" + t[:hi].toString(), "aim"];
+        } else if (t[:lo] != null && (t[:e] == null || t[:prov])) {
+            out[:left] = [t[:lo].toString() + "–" + t[:hi].toString(), t[:prov] ? "early aim" : "aim"];
             out[:quiet] = true;
-        } else if (t[:lo] == null || t[:prov]) {
-            out[:left] = ["Aim", "learning"];
+        } else if (t[:lo] == null) {
+            out[:left] = t[:e] == null ? null : ["Aim needs", "more days"];
             out[:quiet] = true;
         } else {
             out[:left] = SnapText.toAim(t[:e], t[:lo], t[:hi]);
@@ -221,7 +221,7 @@ module Plan {
         var lo = out[:lo];
         var hi = out[:hi];
         var sick = out[:sick];
-        var aimLine = tg == null ? null : sick ? "Usual " + lo + "–" + hi : tg[2] ? "Aim about " + lo + "–" + hi + " · learning" : "Aim " + lo + "–" + hi;
+        var aimLine = tg == null ? null : sick ? "Usual " + lo + "–" + hi : tg[2] ? "Early aim " + lo + "–" + hi + " so far" : "Aim " + lo + "–" + hi;
         if (e == null) {
             out[:head] = "Not read yet";
             out[:line] = aimLine == null ? "No heart rate today" : aimLine;
@@ -391,8 +391,10 @@ module Plan {
             out[:aim] = tg == null ? "SICK" : "SICK · USUAL " + tg[0] + "–" + tg[1];
         } else if (e == null) {
             out[:aim] = "NOT READ YET";
-        } else if (tg == null || out[:prov]) {
-            out[:aim] = "AIM LEARNING";
+        } else if (tg == null) {
+            out[:aim] = "NO AIM YET";
+        } else if (out[:prov]) {
+            out[:aim] = "EARLY AIM";
         } else {
             var a = SnapText.toAim(out[:e], tg[0], tg[1]);
             out[:aim] = (a[1] == null ? a[0] : a[0] + " " + a[1] + (a[1].equals("past") ? " aim" : "")).toUpper();
@@ -458,9 +460,18 @@ module Plan {
         return "Sleep need due";
     }
 
+    // What the last ask for the night came to: a time only for one that was answered.
     function nightChecked(c) {
-        var last = PersonalReads.lastAttempt(c[:now]);
-        return last == null || PersonalReads.today(last) != c[:d] ? "Not checked today" : "Checked " + SnapText.hm(last);
+        var now = c[:now];
+        if (PersonalForegroundReads.checking(now)) { return "Checking…"; }
+        var wait = Store.get("gb");
+        if (Connect.backedOff(now)) {
+            var at = wait + Connect.BACKOFF;
+            return "Garmin: wait to " + SnapText.hm(at);
+        }
+        var row = MorningPage.row(c[:d]);
+        if (row == null || row[11] == null) { return "Not checked yet"; }
+        return (row[11] == 200 ? "Not in at" : MorningPage.result(row[11])) + " " + Snap.wallTime(row[12], true);
     }
 
     function usualMedian(values) {

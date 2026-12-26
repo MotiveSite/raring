@@ -1,0 +1,164 @@
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.Test;
+
+// The morning promise: ask soon and often enough, never lose a read or an hour of heart rate, and say
+// what happened.
+
+// The watch's heart-rate history trails the clock by ten minutes.
+(:debug)
+module TrailingFeed {
+    function pulse(from, now) {
+        var out = [];
+        for (var t = from; t < now - 600; t += 120) { out.add(new FakeSample(t, 110)); }
+        return new FakeIter(out);
+    }
+}
+
+// Holds each reply until the test delivers it.
+(:debug)
+class HeldNet {
+    var queue = [];
+    var calls = 0;
+    var server;
+    function initialize(server) { self.server = server; }
+    function invoke(url, params, options, callback) {
+        calls++;
+        queue.add([callback, url, params, options]);
+    }
+    function deliver() {
+        while (queue.size() > 0) {
+            var next = queue[0];
+            queue = queue.slice(1, null);
+            var answer = server.answer(next[1], next[2], next[3]);
+            next[0].invoke(answer[0], answer[1]);
+        }
+    }
+}
+
+(:debug)
+function heldMorning(h, m) {
+    fresh();
+    var now = local(PersonalReads.today(T0), h, m);
+    connected(now);
+    // The first import of past nights is done.
+    Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => PersonalReads.today(now)});
+    var server = new PersonalTestReads();
+    server.emptyToday = true;
+    var net = new HeldNet(server);
+    Connect.transport = net;
+    PersonalAppHost.enter();
+    Source.feed = new Lang.Method(Feed, :steady);
+    return net;
+}
+
+(:debug)
+function leaveApp() {
+    PersonalAppHost.exit();
+    PersonalAppHost._opened = false;
+    PersonalAppHost.flow = null;
+}
+
+(:test)
+function lateArrivingHeartRateIsCountedWhenItComes(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Clock.day(T0, Clock.offset(T0));
+    var start = Clock.start(d, Clock.offset(T0));
+    Store.put("cs", {"at" => start});
+    Source.feed = new Lang.Method(TrailingFeed, :pulse);
+    Source.stepsFeed = 0;
+    Source.scheduleFeed = [null, null];
+    try {
+        for (var t = start + 300; t <= start + 8 * 3600; t += 300) { Collect.run(t); }
+        var c = Store.day(d)["c"];
+        Test.assert(c >= 8 * 3600 - 900 && c <= 8 * 3600);
+        Test.assert(Score.exertion(Store.day(d)) != null);
+        return true;
+    } finally {
+        Source.feed = null;
+        Source.stepsFeed = null;
+        Source.scheduleFeed = null;
+    }
+}
+
+(:test)
+function closedPassesAskEveryOtherPassInTheMorningAndHourlyOtherwise(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = PersonalReads.today(T0);
+    connected(local(d, 3, 0));
+    var at = [[3, 0, 3, 55, false], [3, 0, 4, 0, true], [5, 0, 5, 5, false], [5, 0, 5, 10, true],
+        [11, 55, 12, 5, false], [13, 0, 13, 55, false], [13, 0, 14, 0, true]];
+    for (var i = 0; i < at.size(); i++) {
+        var c = at[i];
+        Store.put("ga", local(d, c[0], c[1]));
+        Test.assertEqual(c[4], PersonalReads.due(local(d, c[2], c[3]), false));
+    }
+    // An ask still out, or one that never ended, holds nothing up.
+    Store.put("ga", -local(d, 5, 0));
+    Test.assert(PersonalReads.due(local(d, 5, 5), false));
+    return true;
+}
+
+(:test)
+function anOpenAppAsksAgainByItselfWhileTheNightIsMissing(logger as Test.Logger) as Boolean {
+    var net = heldMorning(7, 0);
+    var now = Nav.clock;
+    Nav.catchUp();
+    catchUpTicks();
+    Test.assert(net.calls == 1 && PersonalForegroundReads.checking(now));
+    Test.assertEqual("Checking…", Menu.line(now));
+    Test.assertEqual(:checking, Menu.sync(now, null));
+    net.deliver();
+    Test.assert(!PersonalForegroundReads.checking(now));
+    var asked = net.calls;
+    Test.assertEqual(now + PersonalReads.OPEN_GAP, PersonalForegroundReads._morningAt);
+    gateAt(now + PersonalReads.OPEN_GAP);
+    PersonalForegroundReads.expire();
+    Test.assert(net.calls > asked && PersonalForegroundReads.checking(now + PersonalReads.OPEN_GAP));
+    Connect.transport = null;
+    Source.feed = null;
+    return true;
+}
+
+(:test)
+function leavingBeforeTheReplyAsksAgainAtTheNextOpen(logger as Test.Logger) as Boolean {
+    var net = heldMorning(7, 0);
+    var now = Nav.clock;
+    Nav.catchUp();
+    catchUpTicks();
+    leaveApp();
+    Test.assert(Store.get("gh") == null && PersonalReads.lastAttempt(now + 10) == null);
+    net.queue = [];
+    net.calls = 0;
+    gateAt(now + 10);
+    PersonalAppHost.enter();
+    Nav.catchUp();
+    catchUpTicks();
+    Test.assertEqual(1, net.calls);
+    Connect.transport = null;
+    Source.feed = null;
+    return true;
+}
+
+(:test)
+function thisMorningKeepsThreeDaysAndSaysWhatHappened(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = PersonalReads.today(T0);
+    connected(local(d, 6, 0));
+    for (var i = 4; i >= 0; i--) { PersonalReads.note(local(d - i, 5, 0), 4, false); }
+    Test.assert(MorningPage.rows().size() == 3 && MorningPage.row(d - 2) != null && MorningPage.row(d - 3) == null);
+    PersonalReads.note(local(d, 6, 0), 2, null);
+    PersonalReads.note(local(d, 6, 1), 3, Communications.BLE_CONNECTION_UNAVAILABLE);
+    Store.putDay(d, {"sl" => 420, "nd" => 480});
+    PersonalReads.note(local(d, 6, 10), 2, null);
+    PersonalReads.note(local(d, 6, 11), 3, 200);
+    var r = MorningPage.row(d);
+    Test.assert(r[2] == 2 && r[3] == 2 && r[13] == Communications.BLE_CONNECTION_UNAVAILABLE && r[7] != null && r[8] == null && r[9] == null);
+    var lines = MorningPage.lines(r, d);
+    Test.assertEqual("Today", lines[0]);
+    Test.assertEqual("Asked 2×, first 06:00", lines[1]);
+    Test.assertEqual("Answered 06:11", lines[2]);
+    Test.assertEqual("Earlier: No phone", lines[3]);
+    Test.assert(lines.indexOf("Recovery not ready") >= 0 && lines.indexOf("Exertion blank") >= 0);
+    return true;
+}

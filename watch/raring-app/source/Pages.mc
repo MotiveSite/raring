@@ -330,16 +330,8 @@ module Pages {
             for (var i = 1; i < left.size(); i++) { Draw.text(dc, 66, 156 + 18 * i, left[i], 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT); }
         } else if (left != null) {
             var quiet = t[:quiet];
-            var learning = left[1] != null && left[1].equals("learning");
-            // The wider learning line stays above the last dot and beside the aim box.
-            Draw.text(dc, learning ? 70 : 66, learning ? 142 : 158, left[0], learning ? 22 : quiet ? 18 : 20, quiet ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-            var labelSize = learning ? 18 : 14;
-            if (learning) {
-                while (labelSize > Draw.LEAST && Draw.width(dc, left[1], labelSize) > 74 - (130 - Draw.room(163, labelSize) / 2)) {
-                    labelSize--;
-                }
-            }
-            Draw.text(dc, learning ? 74 : 66, learning ? 163 : 176, left[1], labelSize, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 66, 158, left[0], quiet ? 18 : 20, quiet ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 66, 176, left[1], 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
         }
         dashboardNight(dc, t);
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);

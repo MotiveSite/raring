@@ -345,7 +345,7 @@ module PersonalAppCases {
             for (var i = 0; i < keys.size(); i++) {
                 require(prior[keys[i]] == null && row[keys[i]] == null, "failed background read saved a partial night");
             }
-            require(Store.get("gh") == null && Store.get(PersonalReads.BEARER) == null, "failed background read left its lease held");
+            require(Store.get("gh") == null, "failed background read left its lease held");
             require(Store.get("gb") == NOW - 140 * 60, "failed background read changed the original backoff");
         } else if (scenario.equals("closed-faults") || scenario.equals("closed-empty-ring")) {
             // After the service binned the rest of the night: the ring ends at the bin of the last sample and,

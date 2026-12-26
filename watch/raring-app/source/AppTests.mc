@@ -90,9 +90,9 @@ function fresh() {
     PersonalAppHost.flow = null;
     Menu.probe = null;
     Menu.syncing = false;
-    Menu.refused = false;
     Menu.shut();
     Menu._sync = null;
+    PersonalReads.fresh = false;
     if (Nav.boot != null) { Nav.stop(); }
     Nav.after = null;
     PersonalForegroundReads.pace = null;
@@ -267,7 +267,7 @@ function appFirstOpenShowsThePastWeekAndAnAimWithoutTodayHeartRate(logger as Tes
     }
     var t = Plan.today(c);
     Test.assert(t[:e] == null && t[:lo] == 59 && t[:hi] == 73 && t[:prov]);
-    Test.assert(t[:line].find("Aim about") == 0);
+    Test.assert(t[:line].find("Early aim") == 0);
     return true;
 }
 
@@ -1104,11 +1104,11 @@ function appDashboardSaysSoWhileTheAimIsLearningOrExertionUnread(logger as Test.
     // No aim yet: grey words, not a number to reach.
     Store.putDay(d, {"c" => 30000, "t" => 1.3});
     var t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:e] == 12 && t[:left][0].equals("Aim") && t[:left][1].equals("learning") && t[:quiet] && t[:lo] == null);
+    Test.assert(t[:e] == 12 && t[:left][0].equals("Aim needs") && t[:left][1].equals("more days") && t[:quiet] && t[:lo] == null);
     // A provisional aim is still being learned.
     Store.putDay(d, {"c" => 30000, "t" => 1.3, "tg" => [59, 73, true]});
     t = Plan.dashboard(Plan.ctx(T0, TZ));
-    Test.assert(t[:left][0].equals("Aim") && t[:left][1].equals("learning") && t[:quiet] && t[:prov]);
+    Test.assert(t[:left][0].equals("59–73") && t[:left][1].equals("early aim") && t[:quiet] && t[:prov]);
     // No heart rate: Exertion is absent, never 0, and the aim stands on its own.
     Store.putDay(d, {"tg" => [55, 69, false]});
     t = Plan.dashboard(Plan.ctx(T0, TZ));
@@ -1524,7 +1524,7 @@ function appCollectorImportsOnlyAvailableClosedDaysOnFirstPass(logger as Test.Lo
 }
 
 (:test)
-function appCollectorAdvancesPastAnEmptyHeartRateWindow(logger as Test.Logger) as Boolean {
+function appCollectorReadsAnEmptyHeartRateWindowAgain(logger as Test.Logger) as Boolean {
     fresh();
     var tz = Clock.offset(T0);
     var d = Clock.day(T0, tz);
@@ -1537,7 +1537,7 @@ function appCollectorAdvancesPastAnEmptyHeartRateWindow(logger as Test.Logger) a
     Source.scheduleFeed = [null, null];
     try {
         Test.assert(Collect.run(now));
-        Test.assertEqual(now, Store.get("cs")["at"]);
+        Test.assertEqual(now - 300, Store.get("cs")["at"]);
         Test.assert(Store.day(d)["c"] == 0 && Store.day(d)["t"] == 0.0);
         Test.assert(SnapText.get()["t"] == now && SnapText.get()["e"] == null);
 
@@ -1545,7 +1545,8 @@ function appCollectorAdvancesPastAnEmptyHeartRateWindow(logger as Test.Logger) a
         var later = now + 300;
         Test.assert(Collect.run(later));
         Test.assertEqual(later, Store.get("cs")["at"]);
-        Test.assertEqual(300, Store.day(d)["c"]);
+        // The window nothing was read for is read again with the next one.
+        Test.assertEqual(600, Store.day(d)["c"]);
         Test.assertEqual(later, SnapText.get()["t"]);
         return true;
     } finally {
@@ -2298,10 +2299,10 @@ function appTodaySummarySaysWhereTheDayStands(logger as Test.Logger) as Boolean 
     Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("4 TO AIM"));
     dd["tg"] = [70, 84, true];
     Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("AIM LEARNING"));
+    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("EARLY AIM"));
     dd["tg"] = null;
     Store.putDay(c[:d], dd);
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("AIM LEARNING"));
+    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
     // One workout, no everyday moving; none at all.
     c = workoutDay(40.0, 40.0, 0.0, [savedRow(6, 30, 20, Act.CARDIO, 40.0, Act.K_ROW)]);
     var one = Plan.summary(c, Plan.made(c));
@@ -3701,18 +3702,19 @@ function menuHasSyncSickAndGarminInThatOrder(logger as Test.Logger) as Boolean {
     fresh();
     var m = Menu.build(T0);
     var account = m.findItemById(:garmin);
-    Test.assert(m.findItemById(:remind) == 2 && m.findItemById(:wind) < 0 && account == 3);
-    Test.assert(m.getItem(0).getId() == :sync && m.getItem(1).getId() == :sick);
+    Test.assert(m.findItemById(:remind) == 3 && m.findItemById(:wind) < 0 && account == 4);
+    Test.assert(m.getItem(0).getId() == :sync && m.getItem(1).getId() == :morning && m.getItem(2).getId() == :sick);
     Test.assertEqual("Sync now", m.getItem(0).getLabel());
-    Test.assertEqual("I'm sick", m.getItem(1).getLabel());
+    Test.assertEqual("This morning", m.getItem(1).getLabel());
+    Test.assertEqual("I'm sick", m.getItem(2).getLabel());
     Test.assertEqual("Garmin account", m.getItem(account).getLabel());
     Test.assert(m.getItem(0).getSubLabel().equals("Connect Garmin") && m.getItem(account).getSubLabel().equals("Not connected"));
     connected(T0);
     m = Menu.build(T0);
     Test.assert(m.getItem(0).getSubLabel().equals("Ask Garmin now") && m.getItem(account).getSubLabel().equals("Connected"));
-    Test.assert(!m.getItem(1).isEnabled());
+    Test.assert(!m.getItem(2).isEnabled());
     Store.put("sk", 1);
-    Test.assert(Menu.build(T0).getItem(1).isEnabled());
+    Test.assert(Menu.build(T0).getItem(2).isEnabled());
     Store.put(PersonalReads.STOPPED, 1);
     m = Menu.build(T0);
     Test.assert(m.getItem(0).getSubLabel().equals("Sync stopped") && m.getItem(account).getSubLabel().equals("Sync stopped"));
@@ -4350,7 +4352,8 @@ function menuSickSwitchSetsSkMarksTodayAndRefreshesTheSummary(logger as Test.Log
     var d = Clock.day(T0, Clock.offset(T0));
     var probe = new Probe();
     Menu.probe = new Lang.Method(probe, :hear);
-    var item = Menu.build(T0).getItem(1);
+    var menu = Menu.build(T0);
+    var item = menu.getItem(menu.findItemById(:sick));
     item.setEnabled(true);
     Menu.choose(item);
     Test.assert(Store.get("sk") == 1 && Store.day(d)["sk"] == 1 && SnapText.get()["sk"] == true);
@@ -4385,7 +4388,7 @@ function syncNowCatchesUpOnePassATickThenAsksForTheLastTwoNights(logger as Test.
     Test.assert(net.count("startDate=" + Clock.iso(d) + "&endDate=" + Clock.iso(d)) == 1);
     Test.assert(told.code == 200 && !Menu.syncing && Store.get("gh") == null);
     Test.assert(Store.day(d)["hv"] != null && Store.get("gz")[0] == d && Store.get("gz")[1] == 7 * 3600);
-    Test.assert(Menu.line(now).equals("Last 07:00"));
+    Test.assert(Menu.line(now).equals("Not in 07:00"));
     Source.feed = null;
     return true;
 }
@@ -4430,8 +4433,8 @@ function syncNowAsksAtMostOnceAMinute(logger as Test.Logger) as Boolean {
     var now = Nav.clock;
     server.stamps = [];
     Test.assert(Menu.sync(now, null) == :syncing);
-    // Still running: a second press is turned away and says so, and "Syncing…" wins until it ends.
-    Test.assert(Menu.sync(now + 5, null) == :wait);
+    // Still running: a second press changes nothing, and the line says it is running.
+    Test.assert(Menu.sync(now + 5, null) == :syncing);
     Test.assert(Menu.line(now + 5).equals("Syncing…"));
     catchUpTicks();
     Test.assert(Connect.transport.calls.size() == 5);
@@ -4439,16 +4442,16 @@ function syncNowAsksAtMostOnceAMinute(logger as Test.Logger) as Boolean {
     Test.assertEqual(now, Store.get("gr"));
     for (var i = 0; i < 5; i++) { Test.assertEqual(now - 4 + i, server.stamps[i]); }
     server.stamps = null;
+    // Within a minute of the last request it queues, says so, and runs when the gate opens.
     gateAt(now + 59);
-    Test.assert(Menu.sync(now + 59, null) == :wait);
-    Menu.refused = true;
-    Test.assert(Menu.line(now + 59).equals("Just asked Garmin"));
-    Menu.refused = false;
-    Test.assert(Menu.line(now + 59).equals("Last 07:00"));
+    Test.assert(Menu.line(now + 59).equals("Not in 07:00"));
+    Test.assert(Menu.sync(now + 59, null) == :syncing && Menu.line(now + 59).equals("Sync queued"));
+    Test.assert(Connect.transport.calls.size() == 5);
     gateAt(now + 60);
-    Test.assert(Menu.sync(now + 60, null) == :syncing);
+    PersonalForegroundReads.expire();
     catchUpTicks();
-    Test.assert(Connect.transport.calls.size() == 10);
+    // On the token kept from the first: four reads, no second token.
+    Test.assert(Connect.transport.calls.size() == 9 && Connect.transport.count(PersonalReads.TOKEN) == 1);
     Source.feed = null;
     return true;
 }
@@ -4477,7 +4480,7 @@ function syncNowKeepsAFailureForTheDayAndAnySuccessClearsIt(logger as Test.Logge
     gateAt(now + 1000);
     Test.assert(Menu.sync(now + 1000, null) == :syncing);
     catchUpTicks();
-    Test.assert(Store.get("gw") == null && Menu.line(now + 1061).equals("Last 07:16"));
+    Test.assert(Store.get("gw") == null && Menu.line(now + 1061).equals("Not in 07:16"));
     Source.feed = null;
     return true;
 }
@@ -4491,7 +4494,7 @@ function syncNowSaysAskGarminNowUntilAnAnswerFromToday(logger as Test.Logger) as
     Store.put("gz", [d - 1, 7 * 3600]);
     Test.assert(Menu.line(T0).equals("Ask Garmin now"));
     Store.put("gz", [d, 7 * 3600 + 12 * 60]);
-    Test.assert(Menu.line(T0).equals("Last 07:12"));
+    Test.assert(Menu.line(T0).equals("Not in 07:12"));
     return true;
 }
 
@@ -4502,7 +4505,7 @@ function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) 
     var now = Nav.clock;
     var d = PersonalReads.today(now);
     for (var i = 1; i <= 14; i++) { Store.putDay(d - i, {"be" => 7 * 3600, "hv" => 46, "sl" => 420, "nd" => 480}); }
-    Store.put("ga", now - PersonalReads.WINDOW_GAP);
+    Store.put("ga", now - PersonalReads.MORNING_GAP);
     server.window = [now - 28860, now - 60];
     server.slept = 25290;
     server.sleepNeed = 480;
@@ -4515,8 +4518,8 @@ function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) 
     Test.assert(dd["sl"] == 422 && dd["hv"] == null && dd["rc"] == null && Store.get("personalMorning") == null);
     var ctx = Plan.ctx(now, Clock.offset(now));
     var plan = Plan.dashboard(ctx);
-    Test.assert(plan[:missing].equals("HRV due") && plan[:checked].equals("Checked 7:00") && plan[:sleep] != null);
-    Test.assert(!PersonalReads.due(now + 899, false));
+    Test.assert(plan[:missing].equals("HRV due") && plan[:checked].equals("Not in at 7:00") && plan[:sleep] != null);
+    Test.assert(!PersonalReads.due(now + PersonalReads.MORNING_GAP - 1, false));
     gateAt(now + 900);
     server.hrvCode = null;
     Test.assert(PersonalReads.morning(now + 900, null, false, true));
@@ -4543,7 +4546,7 @@ function anEarlyOpenCanReadHrvWithoutSleepOrAWalk(logger as Test.Logger) as Bool
     var dd = Store.day(d);
     Test.assert(dd["hv"] == 46 && dd["sl"] == null && dd["rc"] == null);
     Test.assert(SnapText.get()["w"] == true && SnapText.get()["r"] == null);
-    Test.assert(!PersonalReads.due(now + 299, true) && PersonalReads.due(now + 300, true));
+    Test.assert(!PersonalReads.due(now + PersonalReads.OPEN_GAP - 1, true) && PersonalReads.due(now + PersonalReads.OPEN_GAP, true));
     Source.stepsFeed = null;
     Source.feed = null;
     return true;
@@ -4717,7 +4720,7 @@ function aMorningReadsAnswerSetsTheLastLineAndClearsAFailure(logger as Test.Logg
     Store.put("gw", [1, d]);
     Test.assert(Menu.line(now).equals("Waiting for phone"));
     Test.assert(PersonalReads.morning(now, null, false, true));
-    Test.assert(Store.get("gw") == null && Store.get("gz")[0] == d && Menu.line(now + 120).equals("Last 07:00"));
+    Test.assert(Store.get("gw") == null && Store.get("gz")[0] == d && Menu.line(now + 120).equals("Not in 07:00"));
     Source.feed = null;
     return true;
 }
@@ -4733,11 +4736,11 @@ function syncNowLineFollowsAnOpenMenu(logger as Test.Logger) as Boolean {
     Menu.choose(item);
     Test.assert(probe.seen[0] == :sync && item.getSubLabel().equals("Syncing…"));
     catchUpTicks();
-    Test.assert(item.getSubLabel().equals("Last 07:00"));
-    // A press the gate turns away says so in the line, until the menu is opened again.
+    Test.assert(item.getSubLabel().equals("Not in 07:00"));
+    // A press inside a minute of that shows as queued.
     gateAt(now + 10);
     Menu.choose(item);
-    Test.assert(item.getSubLabel().equals("Just asked Garmin"));
+    Test.assert(item.getSubLabel().equals("Sync queued"));
     Source.feed = null;
     return true;
 }
@@ -4935,11 +4938,7 @@ function gateWaitsThirtyMinutesAfterA429(logger as Test.Logger) as Boolean {
     Test.assert(Store.get("gb") == now && Store.get("gh") == null);
     Test.assert(Connect.transport.calls.size() == 1);
     Test.assert(!Connect.admit(now + 1799) && !Connect.admit(now + 100));
-    // The menu says so, whether the press was just turned away or not.
     Test.assert(Menu.line(now + 100).equals("Garmin asked to wait"));
-    Menu.refused = true;
-    Test.assert(Menu.line(now + 100).equals("Garmin asked to wait"));
-    Menu.refused = false;
     gateAt(now + 100);
     Test.assert(Menu.sync(now + 100, null) == :wait);
     Test.assert(Connect.admit(now + 1800));
@@ -5208,7 +5207,7 @@ function sickTodaySaysSickAndTheUsualBandWhateverExertionIs(logger as Test.Logge
     Test.assert(s[:aim].equals("SICK") && s[:lo] == null);
     // Not sick it is as it was.
     Store.drop("sk");
-    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("AIM LEARNING"));
+    Test.assert(Plan.summary(c, Plan.made(c))[:aim].equals("NO AIM YET"));
     return true;
 }
 
@@ -7041,7 +7040,7 @@ function anImportOfSixtyDaysWithTwoEmptyShowsAllSixtyAndTheTimeItEnded(logger as
     Test.assertEqual("All 60 days read", status[0]);
     Test.assertEqual("2 without sleep", status[1]);
     Test.assertEqual("Last 08:00", status[2]);
-    Test.assertEqual("Last 08:00", Menu.line(run[1]));
+    Test.assertEqual("Not in 08:00", Menu.line(run[1]));
     // A day without sleep stays without data: no night, and not zero.
     for (var i = 0; i < 2; i++) {
         var empty = Store.day(d - 20 - 20 * i);

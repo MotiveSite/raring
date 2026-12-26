@@ -72,29 +72,36 @@ class PersonalReadsControlRun {
             !PersonalForegroundReads.history(t, null, null, false, true, false);
     }
 
-    function begin() { return PersonalForegroundReads.sync(Connect.clock, method(:done), false, true); }
+    // A sync that has to fetch its token first; bearerIsKept() covers the reuse.
+    function begin() {
+        Store.drop(PersonalReads.BEARER);
+        return again();
+    }
+    function again() { return PersonalForegroundReads.sync(Connect.clock, method(:done), false, true); }
 
-    // The bearer waits in storage between a job's requests; neither an
-    // expired job nor the end of the current one leaves it behind.
-    function bearerStaysWithItsJob() {
+    // One token serves later jobs: an expired job's reply can't remove it, and one Garmin refuses is
+    // erased, so the next job asks for a new one.
+    function bearerIsKept() {
         var bearer = "Bearer " + PersonalFixture.token();
+        var token = PersonalReads.HOST + PersonalReads.TOKEN;
         tick(60);
         if (!check(begin(), "bearer control refused")) { return false; }
         _net.deliver(200, PersonalFixture.token());
         var first = Store.get(PersonalReads.BEARER);
         var stale = _net.reply;
-        if (!check(first instanceof Array && bearer.equals(first[1]) && bearer.equals(_net.options[:headers]["Authorization"]),
+        if (!check(first instanceof Array && bearer.equals(first[2]) && bearer.equals(_net.options[:headers]["Authorization"]),
                 "first read did not send the stored bearer")) { return false; }
         tick(121);
-        if (!check(begin() && Store.get(PersonalReads.BEARER) == null, "a new job kept the expired bearer")) { return false; }
-        _net.deliver(200, PersonalFixture.token());
-        var second = Store.get(PersonalReads.BEARER);
+        if (!check(again() && !_net.url.equals(token) && bearer.equals(_net.options[:headers]["Authorization"]),
+                "a later job did not reuse the token")) { return false; }
         stale.invoke(500, null);
-        var kept = Store.get(PersonalReads.BEARER);
-        if (!check(second instanceof Array && second[0] != first[0] && kept instanceof Array && kept[0] == second[0] &&
-                bearer.equals(_net.options[:headers]["Authorization"]), "an expired job removed the current bearer")) { return false; }
+        if (!check(Store.get(PersonalReads.BEARER) != null, "an expired job removed the token")) { return false; }
+        _net.deliver(401, null);
+        if (!check(_code == 401 && !PersonalReads.stopped() && Store.get(PersonalReads.BEARER) == null, "a refused kept token was not erased")) { return false; }
+        tick(121);
+        if (!check(again() && _net.url.equals(token), "the next job did not fetch a new token")) { return false; }
         _net.deliver(500, null);
-        return check(_code == 500 && Store.get(PersonalReads.BEARER) == null, "bearer outlived its job");
+        return true;
     }
 
     function run() {
@@ -103,21 +110,18 @@ class PersonalReadsControlRun {
         seed(1);
         Source.stepsFeed = 0;
         var start = Clock.start(_day, 0);
-        var wake = start + 6 * 3600;
-        for (var i = 1; i <= 3; i++) { Store.put(Store.dayKey(_day - i), {"be" => 6 * 3600}); }
-        Store.put("ga", wake - 3600);
-        if (!check(PersonalReads.due(start + 900, true) &&
-                !PersonalReads.due(wake - 2701, false) && PersonalReads.due(wake - 2700, false),
-                "early open and learned wake window")) { return; }
-        Store.put("ga", wake + 3600);
-        if (!check(PersonalReads.due(wake + 5400, false) && !PersonalReads.due(wake + 5401, false) &&
-                !PersonalReads.due(wake + 14399, false) && PersonalReads.due(wake + 14400, false),
-                "wake window end and late fallback")) { return; }
-        Store.put(Store.dayKey(_day - 1), {"be" => 14 * 3600});
-        Store.drop("gk");
-        Store.put("ga", wake - 1800);
-        if (!check(!PersonalReads.due(wake, false) && PersonalReads.due(wake + 9000, false),
-                "irregular wake falls back to sparse reads")) { return; }
+        var rules = [[3 * 3600, PersonalReads.OTHER_GAP], [5 * 3600, PersonalReads.MORNING_GAP],
+            [13 * 3600, PersonalReads.OTHER_GAP]];
+        for (var i = 0; i < rules.size(); i++) {
+            var at = start + rules[i][0];
+            Store.put("ga", at);
+            if (!check(PersonalReads.due(at + PersonalReads.OPEN_GAP, true) && !PersonalReads.due(at + PersonalReads.OPEN_GAP - 1, true) &&
+                    !PersonalReads.due(at + rules[i][1] - 1, false) && PersonalReads.due(at + rules[i][1], false),
+                    "asks are not spaced by the time of day")) { return; }
+        }
+        // An ask that was never answered holds nothing up.
+        Store.put("ga", -(start + 5 * 3600));
+        if (!check(PersonalReads.due(start + 5 * 3600 + 1, false), "an unanswered ask held the next one up")) { return; }
         Store.putDay(_day, {"rh" => 51, "hv" => 51});
         Store.put("personalMorning", _day);
         Store.drop("ga");
@@ -125,7 +129,6 @@ class PersonalReadsControlRun {
         Store.putDay(_day, {"rh" => 51, "hv" => 51, "sl" => 400, "nd" => 480});
         if (!check(!PersonalReads.due(_now, false), "complete morning polled")) { return; }
         Store.drop("personalMorning");
-        for (var i = 1; i <= 3; i++) { Store.drop(Store.dayKey(_day - i)); }
 
         if (!check(begin() && _net.count == 1, "first job refused")) { return; }
         var expired = _net.reply;
@@ -157,7 +160,7 @@ class PersonalReadsControlRun {
         get.invoke(429, null);
         if (!check(_code == 401 && !PersonalReads.stopped() && Store.get("gb") == null, "GET or duplicate callback changed the connection")) { return; }
         Log.capture = [];
-        var bearerKept = bearerStaysWithItsJob();
+        var bearerKept = bearerIsKept();
         var lines = Log.capture;
         Log.capture = null;
         if (!bearerKept) { return; }
@@ -202,6 +205,7 @@ class PersonalReadsControlRun {
         if (!check(_code == -402 && q["next"] == first && q["width"] == 1 && Store.day(first) == null,
                 "oversized single night advanced cursor")) { return; }
         tick(60);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:throttled), null, false, true, false), "history restart refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         if (!check(sleepWindow(first, 1), "history lost narrowed window")) { return; }
@@ -238,6 +242,7 @@ class PersonalReadsControlRun {
         if (!check(q["next"] == first + 1 && q["end"] == _day && Store.day(first)["sl"] == 420,
                 "throttled history lost its durable boundary")) { return; }
         tick(1800);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "history could not retry")) { return; }
         _net.deliver(401, null);
         var requests = _net.count;
@@ -282,6 +287,7 @@ class PersonalReadsControlRun {
                 "failed renewal read advanced cursor or stopped sync")) { return; }
         tick(60);
         var now = Connect.clock;
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.weekly(now, method(:ageDone), false, true), "renewal weekly refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         _net.deliver(200, {"lastUpdated" => Clock.iso(_day + 3), "fitnessAge" => 43.5});
@@ -300,6 +306,7 @@ class PersonalReadsControlRun {
         var cut = Store.get("personalControlCut");
         if (!check(cut instanceof Dictionary, "missing interrupted journal on disk")) { return; }
         Store.put(PersonalReads.CURSOR, cut);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:journalStopped), null, false, true, false),
                 "interrupted day did not resume")) { return; }
         _net.deliver(200, PersonalFixture.token());
@@ -324,6 +331,7 @@ class PersonalReadsControlRun {
         // but not the next-work write. Neither requires another month request.
         Store.put(PersonalReads.CURSOR, {"end" => end, "first" => end - 59, "next" => month - 1,
             "revision" => 3, "phase" => 4, "width" => 1, "dirty" => null, "fitness" => 54});
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "journaled month not resumed")) { return; }
         _net.deliver(200, PersonalFixture.token());
         var first = Calendar.firstOf(month);
@@ -334,6 +342,7 @@ class PersonalReadsControlRun {
         if (!check(_code == 200 && vo.size() == 2 && vo[0][1] == 43 && vo[1][1] == 48 &&
                 Store.get(PersonalReads.CURSOR) == null, "running import overwrote a native point")) { return; }
         tick(60);
+        Store.drop(PersonalReads.BEARER);
         if (!check(!PersonalForegroundReads.history(Connect.clock, null, null, false, true, false) &&
                 PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, true), "completed dates replayed without Read again")) { return; }
         _net.deliver(200, PersonalFixture.token());
@@ -344,6 +353,7 @@ class PersonalReadsControlRun {
         q["next"] = end - 1;
         Store.put(PersonalReads.CURSOR, q);
         tick(60);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "last two nights retry refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         if (!check(sleepWindow(end - 1, 2), "history did not clip to the last two dates")) { return; }
@@ -355,6 +365,7 @@ class PersonalReadsControlRun {
         q["next"] = end;
         Store.put(PersonalReads.CURSOR, q);
         tick(60);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "last night retry refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         if (!check(sleepWindow(end, 1), "history did not clip its last window")) { return; }
@@ -396,6 +407,7 @@ class PersonalReadsControlRun {
         Store.put(PersonalReads.CURSOR, {"end" => _day, "first" => _day - 59, "next" => _day + 1,
             "revision" => 3, "phase" => 2, "width" => 5, "dirty" => _day, "recovery" => _day});
         tick(60);
+        Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:repeatStopped), null, false, true, true), "Recovery Read again refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         _net.onRequest = method(:repeatNext);

@@ -19,10 +19,14 @@ module PersonalAppHost {
 
     function enter() {
         _opened = false;
+        PersonalReads.fresh = true;
         actions = new PersonalAccountActions();
         flow = new KeyFlow(port());
         flow.accepted = new Lang.Method(PersonalAppHost, :saved);
         clearPriorStop();
+        // Left by earlier versions.
+        Store.drop("personalBearer");
+        Store.drop("gk");
         flow.enter();
         _showLaunchResult = flow.state != :idle;
     }
@@ -41,6 +45,7 @@ module PersonalAppHost {
         }
     }
     function exit() {
+        Menu.leave();
         PersonalForegroundReads.closeDeadlines();
         if (_retry != null) { _retry.stop(); }
         if (flow != null) { flow.exit(); }
@@ -65,6 +70,7 @@ module PersonalAppHost {
 
     function saved() as Void {
         clearPriorStop();
+        Store.drop(PersonalReads.BEARER);
         var now = Nav.now();
         if (_opened && PersonalForegroundReads.historyDue(now)) {
             var deferred = flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening));
@@ -108,6 +114,7 @@ module PersonalAppHost {
     function startReads() as Void {
         var now = Nav.now();
         var historyDue = PersonalForegroundReads.historyDue(now);
+        PersonalForegroundReads.keepAsking(now);
         var due = historyDue || PersonalReads.due(now, true) ||
             (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
         if (!due) { return; }
@@ -136,18 +143,23 @@ module PersonalAppHost {
         var now = Nav.now();
         if (PersonalForegroundReads.historyDue(now)) {
             actions.resume(now);
-        } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone)) &&
-                Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
-                !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
-            PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
+        } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone))) {
+            PersonalForegroundReads.keepAsking(now);
+            if (Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
+                    !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
+                PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
+            }
         }
+        WatchUi.requestUpdate();
     }
 
     function openingDone(code, nights) as Void {
         // The reader only invokes this callback for its current lease.
         Connect.free();
         PersonalForegroundReads.recheckMorning();
+        PersonalForegroundReads.keepAsking(Nav.now());
         Menu.refresh();
+        WatchUi.requestUpdate();
     }
 
     function weeklyDone(code) as Void { Menu.refresh(); }

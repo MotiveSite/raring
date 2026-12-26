@@ -95,10 +95,13 @@ module Collect {
         var done = true;
         var low = 0;
         var cover = 0;
+        // Without a resting and a maximum heart rate nothing can be weighed yet: keep the
+        // night's readings for the overnight estimate and leave the time to a later pass.
+        var weigh = rest != null && max != null;
         Overnight.open();
         while (cursor < now) {
             var d = Clock.day(cursor, tz);
-            var end = Clock.start(d + 1, tz);
+            var end = weigh ? Clock.start(d + 1, tz) : now;
             if (end > now) { end = now; }
             var tally = new Tally(cursor, end, rest, max, null);
             var it = Source.hr(cursor, now);
@@ -109,19 +112,27 @@ module Collect {
                 reached = tally.consume(it, SAMPLES);
                 if (reached <= cursor) { reached = end; }
             }
+            if (!weigh) { break; }
             var dd = Store.dayOrNew(d);
             dd["t"] = Score.num(dd["t"]) + tally.weighted;
             dd["c"] = Score.num(dd["c"]) + tally.covered;
-            // Without a resting and a maximum heart rate there are no weights
-            // to apply: that day's Exertion is unavailable, not low.
-            if (rest == null || max == null) { dd["nw"] = 1; }
             Store.putDay(d, dd);
             if (Log.changed("hr", hour)) { Log.obs("hr", tally.samples + " samples " + (cursor) + ".." + reached + " widest gap " + tally.widest + "s weighted " + tally.weighted.format("%.2f") + " min",
                 tally.covered > 0 ? "est" : "na", "SensorHistory.getHeartRateHistory", reached, (reached > cursor ? tally.covered * 100 / (reached - cursor) : 0) + "%"); }
             low += tally.low;
             cover += tally.covered;
-            cursor = reached;
-            if (cursor < end) { done = false; break; }
+            if (reached < end) {
+                cursor = reached;
+                done = false;
+                break;
+            }
+            if (end == now) {
+                // Time the watch has handed over no reading for yet is read again: its history
+                // can trail the clock. A reading speaks for no longer than Zones.HOLD.
+                if (tally.samples > 0) { cursor = tally.last + Zones.HOLD < end ? tally.last + Zones.HOLD : end; }
+                break;
+            }
+            cursor = end;
         }
         Overnight.close();
         return [cursor, done, low, cover];
@@ -226,8 +237,10 @@ module Collect {
                 }
                 continue;
             }
-            read++;
             var cls = Act.classify(sport, start, end, receipts);
+            // A workout is tallied once, so it waits for the heart rates that weigh it.
+            if ((rest == null || max == null) && cls != Act.STRENGTH) { continue; }
+            read++;
             var tally = new Tally(start, end, rest, max, cls == Act.CARDIO ? Source.zones(sport) : null);
             tally.consume(Source.hr(start, now), ACTIVITY_SAMPLES);
             var row = Act.row(start, seconds, cls, tally, Act.kind(sport, cls, start, end, receipts));

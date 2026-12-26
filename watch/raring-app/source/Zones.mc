@@ -34,6 +34,8 @@ class Tally {
     var z45 = 0;
     var samples = 0;
     var widest = 0;
+    // When the newest reading in the window was taken.
+    var last = 0;
     private var _t = null;
     private var _hr = null;
 
@@ -61,6 +63,7 @@ class Tally {
             if (gap > widest) { widest = gap; }
         }
         samples++;
+        last = when;
         _t = when;
         _hr = hr;
         Overnight.add(when, hr);
