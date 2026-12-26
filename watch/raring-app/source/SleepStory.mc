@@ -1,5 +1,8 @@
 import Toybox.Graphics;
+import Toybox.Lang;
 import Toybox.System;
+using ForegroundTimers as Timer;
+import Toybox.WatchUi;
 
 module SleepStory {
     var _minute = null;
@@ -7,6 +10,26 @@ module SleepStory {
     var _zone = null;
     var _scheduledBed;
     var _scheduledWake;
+    const ASK_AGAIN = 10;
+    var _emptyAt;
+    var _again;
+
+    // One empty schedule reply can be a failed read. True keeps what is shown
+    // and asks again; a later empty reply is believed.
+    function doubted(now) {
+        if (_emptyAt == null) {
+            _emptyAt = now;
+            if (_again == null) { _again = new Timer.Timer(); }
+            _again.start(new Lang.Method(SleepStory, :askAgain), ASK_AGAIN * 1000, false);
+        }
+        return now == _emptyAt;
+    }
+
+    function askAgain() as Void {
+        var now = Nav.now();
+        refresh(now, Clock.offset(now));
+        WatchUi.requestUpdate();
+    }
 
     function refresh(now, tz) { return refreshWithSchedule(now, tz, Source.schedule()); }
 
@@ -16,6 +39,8 @@ module SleepStory {
         var scheduledBed = schedule == null ? null : schedule[0];
         var scheduledWake = schedule == null ? null : schedule[1];
         var old = SnapText.sleep();
+        if (scheduledWake != null) { _emptyAt = null; }
+        else if (old != null && "schedule".equals(old["bf"]) && SnapText.liveBed(old, now, tz) && doubted(now)) { return old; }
         if (old != null && _minute == minute && _version == Store.version && _zone == tz &&
                 _scheduledBed == scheduledBed && _scheduledWake == scheduledWake && old["sc"] == Store.get("sc")) { return old; }
         var input = BedPlan.inputs(now, tz, schedule);

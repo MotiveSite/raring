@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
 
@@ -294,5 +295,260 @@ function stressCorrectsTheHourIfHistoryViolatesNewestFirst(logger as Test.Logger
     var done = cold.step();
     while (done == false) { done = cold.step(); }
     Test.assert(done == true && !cold.sameHour(early) && cold.hour.samples == early.hour.samples + 1);
+    return true;
+}
+
+(:debug)
+class StressFeedCursor {
+    var when;
+    var data;
+    var at;
+    var from;
+    var breaks;
+    var quietAfter;
+    private var _rows = 0;
+
+    function next() {
+        if (at < from) { return null; }
+        _rows++;
+        if (breaks && _rows == 31) { throw new NotificationError(); }
+        when = new Time.Moment(at);
+        data = quietAfter != null && at > quietAfter ? null : 66;
+        at -= 180;
+        return self;
+    }
+}
+
+(:debug)
+class StressScreenSession extends Stress.Session {
+    var reading = 25;
+    // What each history call does in turn: :breaks, :none, then whole reads.
+    var script = [];
+    var calls = 0;
+    var paints = 0;
+    var quietAfter;
+
+    function repaint() { paints++; }
+    function readLive() { return reading; }
+
+    function readHistory(period) {
+        var kind = calls < script.size() ? script[calls] : null;
+        calls++;
+        if (kind == :none) { return null; }
+        var cursor = new StressFeedCursor();
+        cursor.at = Nav.now();
+        cursor.from = cursor.at - period;
+        cursor.breaks = kind == :breaks;
+        cursor.quietAfter = quietAfter;
+        return cursor;
+    }
+}
+
+// The watch's screen keeps the last frame until something asks it to paint.
+(:debug)
+class StressScreen {
+    var s = new StressScreenSession();
+    var page = :stress;
+    var shown;
+    private var _seen = 0;
+
+    function frame() {
+        var now = Nav.now();
+        var dc = new PageDc();
+        Draw.begin(dc);
+        Stress.now(dc, s, Plan.ctx(now, Clock.offset(now)));
+        return dc;
+    }
+
+    function paint() {
+        var now = Nav.now();
+        s.start(now, Clock.offset(now), page);
+        shown = frame();
+        _seen = s.paints;
+    }
+
+    // Whole seconds until the session's alarm, 0 while it is reading.
+    function wait() {
+        Test.assertEqual(1, ForegroundTimers._timers.size());
+        var left = ForegroundTimers.next().due - System.getTimer();
+        return left > 1000 ? (left + 999) / 1000 : 0;
+    }
+
+    function tick() {
+        s.step();
+        if (s.paints != _seen) { paint(); }
+    }
+
+    function settle() {
+        for (var i = 0; i < 60 && wait() == 0; i++) { tick(); }
+        Test.assert(wait() > 0);
+    }
+
+    function later() {
+        Nav.clock += wait();
+        tick();
+        settle();
+    }
+
+    function says(text) { return stressWrote(shown, text); }
+
+    function starts(text) {
+        for (var i = 0; i < shown.text.size(); i++) {
+            if (shown.text[i][1].find(text) == 0) { return true; }
+        }
+        return false;
+    }
+
+    function assertCurrent() {
+        var now = frame();
+        Test.assertEqual(now.text.toString(), shown.text.toString());
+        Test.assertEqual(now.rects.toString(), shown.rects.toString());
+        Test.assertEqual(now.segments.toString(), shown.segments.toString());
+    }
+}
+
+// Leaves after each step of a cold read in turn, and comes back `gap` seconds
+// later with a new live value.
+(:debug)
+function stressLeaveAndReturn(gap, quiet) {
+    var finished = false;
+    for (var stage = 0; !finished; stage++) {
+        fresh();
+        var at = local(Calendar.parse("2026-12-15"), 12, 0);
+        Nav.clock = at;
+        var screen = new StressScreen();
+        if (quiet) { screen.s.quietAfter = at - 5400; }
+        screen.paint();
+        for (var i = 0; i < stage && screen.wait() == 0; i++) { screen.tick(); }
+        finished = screen.wait() > 0;
+        screen.s.stop();
+        Nav.clock += gap;
+        screen.s.reading = 88;
+        screen.paint();
+        screen.settle();
+        screen.assertCurrent();
+        // A read begun before leaving may finish with its own value, for a minute.
+        if (gap > 60) { Test.assert(screen.says("88")); }
+        screen.later();
+        screen.assertCurrent();
+        Test.assert(screen.says("88"));
+        screen.s.stop();
+    }
+    fresh();
+}
+
+(:test)
+function stressShowsTheNewValueAfterAnImmediateReturn(logger as Test.Logger) as Boolean {
+    stressLeaveAndReturn(0, false);
+    return true;
+}
+
+(:test)
+function stressShowsTheNewValueAfterAMinuteAway(logger as Test.Logger) as Boolean {
+    stressLeaveAndReturn(60, false);
+    return true;
+}
+
+(:test)
+function stressShowsTheNewValueAfterALongerAbsence(logger as Test.Logger) as Boolean {
+    stressLeaveAndReturn(180, false);
+    return true;
+}
+
+(:test)
+function stressShowsTheNewValueWithNoRecentHistory(logger as Test.Logger) as Boolean {
+    stressLeaveAndReturn(61, true);
+    stressLeaveAndReturn(180, true);
+    return true;
+}
+
+(:test)
+function stressSkipsOnlyTheRepaintItsOwnPreviewCovers(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = local(Calendar.parse("2026-12-15"), 12, 0);
+    var screen = new StressScreen();
+    screen.paint();
+    screen.settle();
+    Test.assertEqual(1, screen.s.paints);
+    screen.assertCurrent();
+    screen.s.stop();
+    fresh();
+    return true;
+}
+
+(:test)
+function stressKeepsTheChartAndSaysItIsStaleWhenReadsEndEarly(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = local(Calendar.parse("2026-12-15"), 12, 0);
+    var screen = new StressScreen();
+    screen.s.reading = 90;
+    screen.s.script = [:breaks, :breaks, :none, :breaks];
+    screen.paint();
+    screen.settle();
+    Test.assert(screen.says("90") && !screen.starts("As of ") && !screen.says("No recent history"));
+    for (var i = 1; i < 4; i++) {
+        var paints = screen.s.paints;
+        Test.assertEqual(60, screen.wait());
+        screen.later();
+        Test.assert(screen.s.paints > paints);
+        screen.assertCurrent();
+        Test.assert(screen.says("90") && screen.starts("As of ") && !screen.says("No recent history"));
+        Test.assert(screen.shown.segments.size() > 3);
+    }
+    screen.later();
+    screen.assertCurrent();
+    Test.assert(screen.says("90") && !screen.starts("As of "));
+    screen.s.stop();
+    fresh();
+    return true;
+}
+
+(:test)
+function stressPreparesEveryFiveMinutesBehindOtherPages(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = local(Calendar.parse("2026-12-15"), 12, 0);
+    var screen = new StressScreen();
+    screen.page = :today;
+    screen.paint();
+    screen.settle();
+    for (var i = 0; i < 3; i++) {
+        Test.assertEqual(300, screen.wait());
+        screen.later();
+    }
+    Test.assertEqual(4, screen.s.calls);
+    // Opening Stress shows the prepared hour at once, under its own time.
+    Nav.clock += 100;
+    screen.page = :stress;
+    screen.paint();
+    Test.assert(screen.says("25") && screen.says("As of " + Stress.hhmm(screen.s.result.at)) && screen.wait() == 0);
+    screen.settle();
+    screen.assertCurrent();
+    for (var i = 0; i < 3; i++) {
+        Test.assertEqual(60, screen.wait());
+        screen.later();
+    }
+    Test.assertEqual(8, screen.s.calls);
+    Nav.clock += 30;
+    screen.page = :today;
+    screen.paint();
+    Test.assertEqual(270, screen.wait());
+    screen.page = :stress;
+    screen.paint();
+    Test.assertEqual(30, screen.wait());
+    Test.assertEqual(8, screen.s.calls);
+    screen.s.stop();
+
+    // A failed preparation waits too, but opening Stress asks again at once.
+    screen = new StressScreen();
+    screen.s.script = [:breaks];
+    screen.page = :today;
+    screen.paint();
+    screen.settle();
+    Test.assertEqual(300, screen.wait());
+    screen.page = :stress;
+    screen.paint();
+    Test.assertEqual(0, screen.wait());
+    screen.s.stop();
+    fresh();
     return true;
 }

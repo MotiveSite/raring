@@ -81,6 +81,8 @@ function fresh() {
     Source.scheduleFeed = null;
     Source.stepsFeed = null;
     Source.activityFeed = null;
+    SleepStory._emptyAt = null;
+    if (SleepStory._again != null) { SleepStory._again.stop(); }
     Connect.transport = null;
     Connect.clock = null;
     PersonalAppHost.exit();
@@ -5526,6 +5528,72 @@ function tonightRechecksAReplacedOrStaleScheduleWhenShown(logger as Test.Logger)
     Source.scheduleFeed = [null, local(d, 7, 30)];
     Nav.clock += 60;
     Test.assert(!wrote(page, SleepStory.time(newWake - 8 * 3600)) && wrote(page, "Garmin wake unavailable"));
+    fresh();
+    return true;
+}
+
+// Runs the alarm due within the minute, as the watch would.
+(:debug)
+function askedWithinAMinute() {
+    var job = ForegroundTimers.next();
+    Test.assert(job != null && job.due - System.getTimer() <= 60000);
+    var callback = job.callback;
+    job.stop();
+    callback.invoke();
+}
+
+(:test)
+function tonightKeepsAPlanThroughOneEmptyScheduleReply(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.parse("2026-12-13");
+    Nav.clock = local(d, 21, 0);
+    Store.putDay(d, sleepNight(d, 420, 480, 35));
+    var wake = local(d + 1, 6, 15);
+    var bed = SleepStory.time(wake - 8 * 3600);
+    Source.scheduleFeed = [null, wake];
+    var page = new PageView(:sleep);
+    Test.assert(wrote(page, bed));
+    // As after opening the app: only the stored plan remembers the schedule.
+    SleepStory._minute = null;
+    Source.scheduleFeed = [null, null];
+    Test.assert(wrote(page, bed) && !wrote(page, "Garmin wake unavailable"));
+    Source.scheduleFeed = [null, wake];
+    Nav.clock += 10;
+    askedWithinAMinute();
+    Test.assert(wrote(page, bed));
+    Source.scheduleFeed = [null, null];
+    Test.assert(wrote(page, bed));
+    Nav.clock += 10;
+    askedWithinAMinute();
+    Test.assert(SnapText.sleep()["bt"] == null);
+    Test.assert(!wrote(page, bed) && wrote(page, "Garmin wake unavailable"));
+    fresh();
+    return true;
+}
+
+(:test)
+function windDownKeepsItsPlanThroughOneEmptyScheduleReply(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2026, 12, 16);
+    var bed = local(d, 22, 10);
+    Goals.confirm(d, Goals.settings());
+    seedWind(d, bed);
+    var good = Source.scheduleFeed;
+    Nav.clock = bed - 1800;
+    var page = new PageView(:sleep);
+    Test.assert(page.openWind(Nav.context()) && wrote(page, "WIND DOWN"));
+    Source.scheduleFeed = [null, null];
+    Test.assert(wrote(page, "WIND DOWN"));
+    Source.scheduleFeed = good;
+    Nav.clock += 2;
+    Test.assert(wrote(page, "WIND DOWN"));
+    Source.scheduleFeed = [null, null];
+    Nav.clock += 2;
+    Test.assert(wrote(page, "WIND DOWN"));
+    Nav.clock += 10;
+    askedWithinAMinute();
+    Test.assert(!wrote(page, "WIND DOWN"));
+    page.onHide();
     fresh();
     return true;
 }

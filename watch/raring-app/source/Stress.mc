@@ -15,6 +15,7 @@ module Stress {
     const CADENCE_MAX = 210;
     const DIRECTION_WINDOW = 12 * 60;
     const REFRESH = 60;
+    const PREPARE = 300;
     const PLOT_WIDTH = 162;
 
     function value(v) {
@@ -318,20 +319,50 @@ module Stress {
         private var _due;
         private var _read;
         private var _clock;
+        // The next read counts from here: the last result's time, or the last failure's.
+        private var _since;
 
         function start(now, tz, page) {
+            var opened = _timer == null || !onStress();
             _page = page;
             var reset = observe(now, tz);
-            if (_timer != null) {
-                if (reset || (_due != null && now >= _due)) { _timer.stop(); schedule(50); }
+            if (_timer == null) {
+                if (!Stress.supportsLive() && !Stress.supportsHistory()) { pending = false; return; }
+                _timer = new Timer.Timer();
+                _due = null;
+                // A preview goes with the unfinished read that made it.
+                if (_read != null && now - _read.at > Stress.REFRESH) {
+                    if (hour == _read.preview) { hour = null; }
+                    _read = null;
+                }
+                if (_read != null) {
+                    pending = true;
+                    schedule(50);
+                    return;
+                }
+            } else if (reset) {
+                _timer.stop();
+                schedule(50);
                 return;
+            } else if (_due == null) { return; }
+            arm(now, opened);
+        }
+
+        // A Stress page reads each minute. Behind Dashboard or Today, a result
+        // only has to be there when Stress opens.
+        private function arm(now, opened) {
+            var visible = onStress();
+            var since = _since == null || opened && visible ? (result == null ? null : result.at) : _since;
+            var due = since == null ? now : since + (visible ? Stress.REFRESH : Stress.PREPARE);
+            // A preview left by a failed read has to say when it turns stale.
+            if (_page == :stress && hour != null && hour.at + Stress.REFRESH > now && hour.at + Stress.REFRESH < due) {
+                due = hour.at + Stress.REFRESH;
             }
-            if (!Stress.supportsLive() && !Stress.supportsHistory()) { pending = false; return; }
-            _timer = new Timer.Timer();
-            if (_read != null && now - _read.at > Stress.REFRESH) { _read = null; }
-            var wait = result == null ? 0 : Stress.REFRESH - (now - result.at);
-            pending = _read != null || wait <= 0;
-            if (pending) { schedule(50); } else { rest(now, wait); }
+            if (opened) { pending = due <= now; }
+            if (due <= now) {
+                if (_due != null) { _timer.stop(); }
+                schedule(50);
+            } else if (due != _due) { rest(now, due - now); }
         }
 
         function stop() {
@@ -360,6 +391,7 @@ module Stress {
                 _read = null;
                 result = null;
                 hour = null;
+                _since = null;
                 pending = true;
             }
             return changed;
@@ -372,25 +404,29 @@ module Stress {
             // Garmin can revise older rows. Keep the last complete result on
             // screen while a fresh read rebuilds the whole visible window.
             var history = attempt(HISTORY, now, tz);
-            if (history == null && result != null && Stress.supportsHistory()) { return null; }
+            if (history == null && (result != null || hour != null) && Stress.supportsHistory()) { return null; }
             _read.attach(history, result == null && hour == null);
             return false;
         }
 
         function readHistory(period) { return Stress.history(period); }
+        function readLive() { return Stress.live(); }
 
         // A native API can fail independently of the other reading. Keep one handler:
         // Connect IQ includes the foreground exception table in the background image.
         private function attempt(read, now, tz) {
             try {
                 if (read == BEGIN) { return begin(now, tz); }
-                if (read == LIVE) { return Stress.live(); }
+                if (read == LIVE) { return readLive(); }
                 if (read == HISTORY) { return readHistory(_read.period()); }
                 return _read.step();
             } catch (e instanceof Lang.Exception) { return null; }
         }
 
         private function dayVisible() { return _page == :stressToday || _page == :stressMovement; }
+        private function onStress() { return _page == :stress || dayVisible(); }
+
+        function repaint() { WatchUi.requestUpdate(); }
 
         function step() as Void {
             if (_timer == null) { return; }
@@ -402,20 +438,27 @@ module Stress {
             if (done == :hour) {
                 hour = _read.preview;
                 schedule(50);
-                if (_page == :stress) { WatchUi.requestUpdate(); }
+                if (_page == :stress) { repaint(); }
                 return;
             }
-            var redraw = hour == null;
+            var redraw;
             if (done == true) {
-                if (hour != null) { redraw = !_read.sameHour(hour); }
+                // Only this read's own preview, still fresh and still the same, needs no repaint.
+                redraw = hour == null || hour != _read.preview || now - _read.at >= Stress.REFRESH || !_read.sameHour(hour);
                 _read.preview = null;
                 result = _read;
                 hour = null;
+                _since = result.at;
+            } else {
+                // Keep the chart a failed read leaves, and say so once it is stale.
+                redraw = hour == null || now - hour.at >= Stress.REFRESH;
+                _since = now;
             }
             _read = null;
             pending = false;
-            rest(now, Stress.REFRESH);
-            if (dayVisible() || (_page == :stress && redraw)) { WatchUi.requestUpdate(); }
+            _due = null;
+            arm(now, false);
+            if (dayVisible() || (_page == :stress && redraw)) { repaint(); }
         }
     }
 }

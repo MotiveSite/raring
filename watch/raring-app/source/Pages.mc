@@ -668,6 +668,8 @@ class PageView extends WatchUi.View {
     private var _windWake = null;
     var windTimer = null;
     private var _windAt = null;
+    // Set once the schedule has borne out the Wind down plan now open.
+    private var _windRead = false;
     var stressSession = null;
     const SLEEP_PAGES = ["Tonight", "7 nights"];
     const STRESS_PAGES = ["Now", "Details", "Movement"];
@@ -760,6 +762,7 @@ class PageView extends WatchUi.View {
         _windEvening = data[1];
         _windBed = data[2];
         _windWake = data[3];
+        _windRead = false;
         _asked = true;
     }
 
@@ -770,6 +773,7 @@ class PageView extends WatchUi.View {
         _windEvening = evening;
         _windBed = p[:bed];
         _windWake = p[:wake];
+        _windRead = true;
         return true;
     }
 
@@ -807,10 +811,13 @@ class PageView extends WatchUi.View {
     private function refreshWind(c) {
         if (_windEvening == null) { return null; }
         var p = WindDown.plan(_windEvening, c);
+        if (p != null) { SleepStory._emptyAt = null; }
+        if (p == null && _windRead && emptyReply(c)) { return {:bed => _windBed, :wake => _windWake}; }
         if (p == null || p[:bed] != _windBed || p[:wake] != _windWake) {
             leaveWind();
             return null;
         }
+        _windRead = true;
         var at = c[:now] + p[:tick];
         if (_windAt != at) {
             stopWindTimer();
@@ -819,6 +826,13 @@ class PageView extends WatchUi.View {
             windTimer.start(method(:windBoundary), p[:tick] * 1000, false);
         }
         return p;
+    }
+
+    // Wind down survives a single empty schedule reply, as Tonight does.
+    private function emptyReply(c) {
+        var s = Source.schedule();
+        if (s != null && s[1] != null) { return false; }
+        return c[:now] < _windBed && Bed.evening(c[:now], c[:tz]) == _windEvening && !Snap.sick() && SleepStory.doubted(c[:now]);
     }
 
     function windBoundary() as Void {
