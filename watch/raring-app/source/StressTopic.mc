@@ -2,6 +2,7 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
+module Pages {
 // Last hour and Today so far. Part of the day, Activities today and Activity
 // are pushed over them; Start opens them, so buttons reach every screen.
 class StressTopic extends Topic {
@@ -143,4 +144,5 @@ class StressDetailDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
     }
+}
 }

@@ -2,6 +2,7 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
+module Pages {
 // Readiness, Last night, Sleep vs need, Sleep debt, Tonight and Bedtimes.
 // Tonight's need and Bedtime cue are pushed over them; Start on Tonight lists
 // them, so buttons reach every screen.
@@ -82,7 +83,7 @@ class RecoveryPushedView extends WatchUi.View {
         var v = new PageView(:sleep);
         v.pushed = true;
         v.show(:sleep, :tonight);
-        if (v.openWind(c)) { Nav.open(v, new PageDelegate(v)); }
+        if (v.openWind(c)) { Nav.open(v, new Pages.PageDelegate(v)); }
     }
 
     function initialize(page) {
@@ -141,4 +142,5 @@ class RecoveryPushedDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
     }
+}
 }

@@ -1,6 +1,7 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
+module Pages {
 // Raring: Today, What added up and Two weeks.
 class RaringTopic extends Topic {
     // The column Two weeks shows, or null.
@@ -24,7 +25,7 @@ class RaringTopic extends Topic {
     }
 
     function draw(dc, view, c, key) {
-        if (key == :raring) { RaringPage.draw(dc, Pages.plan(:dashboard, c)); }
+        if (key == :raring) { RaringPages.draw(dc, Pages.plan(:dashboard, c)); }
         else if (key == :effort) { RaringPages.drawEffort(dc, RaringPages.effort(c)); }
         else { RaringPages.drawFit(dc, fit(c), day); }
     }
@@ -49,13 +50,13 @@ class RaringTopic extends Topic {
             return true;
         }
         var t = Pages.plan(:dashboard, c);
-        if (y >= RaringPage.FOOT_Y) {
+        if (y >= RaringPages.FOOT_Y) {
             if (t[:sick]) { view.go(:week, :week); }
             else { view.go(:sleep, :tonight); }
-        } else if (y >= RaringPage.SCORES_Y && x >= 130) {
+        } else if (y >= RaringPages.SCORES_Y && x >= 130) {
             view.go(:dashboard, :effort);
-        } else if (y >= RaringPage.SCORES_Y || t[:status] != null) {
-            if (y >= RaringPage.SCORES_Y || Pages.plan(:morning, c) != null ||
+        } else if (y >= RaringPages.SCORES_Y || t[:status] != null) {
+            if (y >= RaringPages.SCORES_Y || Pages.plan(:morning, c) != null ||
                     PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
                 view.go(:sleep, :recovery);
             } else {
@@ -82,4 +83,5 @@ class RaringTopic extends Topic {
         }
         return false;
     }
+}
 }

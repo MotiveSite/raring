@@ -1,5 +1,6 @@
 import Toybox.Lang;
 
+module Pages {
 // One of the five topics. Its pages run left to right; PageView moves between
 // topics and pages, draws the dots, and keeps what Back returns to.
 // Foreground only.
@@ -33,4 +34,5 @@ module Topics {
         if (id == :bigger) { return new Pages.BiggerTopic(); }
         return null;
     }
+}
 }

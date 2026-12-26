@@ -38,7 +38,7 @@ module PersonalAppHost {
         flow.consume();
         if (flow.state == before) { return; }
         var view = WatchUi.getCurrentView()[0];
-        if (view instanceof ReviewView) {
+        if (view instanceof Pages.ReviewView) {
             _showLaunchResult = true;
         } else if (!(view instanceof KeyView)) {
             openAccount(null);

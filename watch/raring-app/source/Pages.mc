@@ -12,7 +12,7 @@ module Pages {
     function open(id) {
         var v = new PageView(id);
         v.pushed = true;
-        Nav.open(v, new PageDelegate(v));
+        Nav.open(v, new Pages.PageDelegate(v));
     }
 
     // An update is marked shown for its day so the next open skips it.
@@ -275,7 +275,7 @@ class PageView extends WatchUi.View {
     function topic() {
         if (_topicId != id) {
             if (_topic != null) { _topic.hide(); }
-            _topic = Topics.of(id);
+            _topic = Pages.Topics.of(id);
             _topicId = id;
         }
         return _topic;
@@ -287,11 +287,11 @@ class PageView extends WatchUi.View {
         return keys[side < keys.size() ? side : 0];
     }
 
-    function offers(to, page) { return Topics.of(to).pages(self).indexOf(page) >= 0; }
+    function offers(to, page) { return Pages.Topics.of(to).pages(self).indexOf(page) >= 0; }
 
     // Shows topic `to` at the page keyed `page`, or its first.
     function show(to, page) {
-        var at = Topics.of(to).pages(self).indexOf(page);
+        var at = Pages.Topics.of(to).pages(self).indexOf(page);
         move(to, at < 0 ? 0 : at);
     }
 
@@ -326,7 +326,7 @@ class PageView extends WatchUi.View {
             menu.addItem(new WatchUi.MenuItem(names[i], null, i, null));
         }
         menu.setFocus((side + 1) % names.size());
-        Nav.open(menu, new SiblingPicker(self));
+        Nav.open(menu, new Pages.SiblingPicker(self));
     }
 
     function selectSide(next) {
@@ -487,7 +487,7 @@ class PageView extends WatchUi.View {
             WatchUi.requestUpdate();
             return true;
         }
-        var order = Topics.ORDER;
+        var order = Pages.Topics.ORDER;
         trail = [];
         move(order[(order.indexOf(id) + d + order.size()) % order.size()], 0);
         return true;
@@ -578,8 +578,8 @@ class PageView extends WatchUi.View {
         else if (id != :stress) { stopStress(); }
         var names = wind == null ? pageNames() : null;
         if (t != null) {
-            var order = Topics.ORDER;
-            Draw.dots(dc, order.size(), order.indexOf(id), home ? RaringPage.DOTS_R : Draw.EDGE - 4);
+            var order = Pages.Topics.ORDER;
+            Draw.dots(dc, order.size(), order.indexOf(id), home ? Pages.RaringPages.DOTS_R : Draw.EDGE - 4);
         }
         if (names != null) { Draw.pageDots(dc, names.size(), side); }
         if (names != null || home) { Draw.startHint(dc); }
@@ -604,6 +604,7 @@ class PageView extends WatchUi.View {
     }
 }
 
+module Pages {
 class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _view;
     function initialize(view) { BehaviorDelegate.initialize(); _view = view; }
@@ -903,4 +904,5 @@ class ReviewDelegate extends WatchUi.BehaviorDelegate {
         return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
     }
     function onBack() { return _view.back(); }
+}
 }

@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 
+module Pages {
 // Raring's second and third pages (design, "Raring"): What added up and Two
 // weeks. Each page's numbers are built apart from its painting, on the 260 px
 // layout. Foreground only.
@@ -232,4 +233,5 @@ module RaringPages {
         var i = ((x - COL_X + COL_STEP / 2) / COL_STEP).toNumber();
         return x < COL_X - 7 || i >= FIT_DAYS ? null : i;
     }
+}
 }

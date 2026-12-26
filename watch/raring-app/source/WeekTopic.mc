@@ -3,7 +3,7 @@ import Toybox.Lang;
 // Nested in Pages: a module or class of its own would take room in the background.
 module Pages {
     // Week: This week, Day by day, Weekly scores and Last week.
-    class WeekTopic extends Topic {
+    class WeekTopic extends Pages.Topic {
         private var _numbers = {};
         private var _version = null;
         private var _day = null;

@@ -140,10 +140,10 @@ function readinessNamesTheMissingReadingAndShowsNoScore(logger as Test.Logger) a
         Nav.clock = local(d, 8, 0);
         Store.putDay(d - 1, {"rc" => 72, "hv" => 44, "sl" => 450, "nd" => 480});
         Store.putDay(d, {"sl" => 450, "nd" => 480});
-        var p = RecoveryPages.readiness(Nav.context());
+        var p = Pages.RecoveryPages.readiness(Nav.context());
         Test.assert(p[:rec] == null && p[:hrv] == null && p[:hrvLevel] == null);
         var dc = topicDc();
-        RecoveryPages.drawReadiness(dc, Nav.context());
+        Pages.RecoveryPages.drawReadiness(dc, Nav.context());
         Test.assert(dc.says("No score") && !dc.says("72") && !dc.says("0") && dc.says("–"));
     } finally { fresh(); }
     return true;
@@ -157,12 +157,12 @@ function readinessMarksAReadingWorseThanUsual(logger as Test.Logger) as Boolean 
         Nav.clock = local(d, 8, 0);
         for (var i = 1; i <= 20; i++) { Store.putDay(d - i, {"hv" => 44 + i % 3, "rh" => 54 + i % 3, "sl" => 460, "nd" => 480}); }
         Store.putDay(d, {"rc" => 25, "hv" => 30, "rh" => 55, "sl" => 360, "nd" => 480});
-        var p = RecoveryPages.readiness(Nav.context());
+        var p = Pages.RecoveryPages.readiness(Nav.context());
         Test.assertEqual(0, p[:hrvLevel]);
         Test.assertEqual(2, p[:rhrLevel]);
         Test.assertEqual(0, p[:sleptLevel]);
         var dc = topicDc();
-        RecoveryPages.drawReadiness(dc, Nav.context());
+        Pages.RecoveryPages.drawReadiness(dc, Nav.context());
         Test.assert(dc.says("25") && dc.says("far below typical 65") && dc.says("6h 00") && dc.says("of 8h 00"));
     } finally { fresh(); }
     return true;
@@ -177,17 +177,17 @@ function sleepVsNeedCountsOnlyNightsWithBoth(logger as Test.Logger) as Boolean {
         Store.putDay(d, {"sl" => 420, "nd" => 480});
         Store.putDay(d - 1, {"sl" => 500, "nd" => 480});
         Store.putDay(d - 2, {"sl" => 400});
-        var p = RecoveryPages.week(Nav.context());
-        Test.assert(RecoveryPages.sleepSummary(p).equals("1 of 2 nights short"));
+        var p = Pages.RecoveryPages.week(Nav.context());
+        Test.assert(Pages.RecoveryPages.sleepSummary(p).equals("1 of 2 nights short"));
         Test.assert(p[:slept][6] == 420 && p[:slept][3] == null && p[:need][4] == null);
         var dc = topicDc();
-        RecoveryPages.drawSleepNeed(dc, Nav.context());
+        Pages.RecoveryPages.drawSleepNeed(dc, Nav.context());
         Test.assert(dc.says("7:00") && dc.says("8:00") && dc.says("–"));
         Store.drop(Store.dayKey(d));
         // By day a night not read is a gap; before 4 am the week still ends yesterday.
-        Test.assertEqual(d, RecoveryPages.lastNight(Nav.context()));
+        Test.assertEqual(d, Pages.RecoveryPages.lastNight(Nav.context()));
         Nav.clock = local(d, 2, 0);
-        Test.assertEqual(d - 1, RecoveryPages.lastNight(Nav.context()));
+        Test.assertEqual(d - 1, Pages.RecoveryPages.lastNight(Nav.context()));
     } finally { fresh(); }
     return true;
 }
@@ -199,10 +199,10 @@ function sleepDebtSaysWhyItIsNotEstimated(logger as Test.Logger) as Boolean {
         var d = Calendar.civil(2027, 1, 19);
         Nav.clock = local(d, 9, 0);
         Store.putDay(d, {"sl" => 420});
-        var p = RecoveryPages.debtData(Nav.context());
+        var p = Pages.RecoveryPages.debtData(Nav.context());
         Test.assert(p[:now] == null && p[:why].equals("no sleep need from Garmin"));
         var dc = topicDc();
-        RecoveryPages.drawDebt(dc, Nav.context());
+        Pages.RecoveryPages.drawDebt(dc, Nav.context());
         Test.assert(dc.says("Not estimated") && !dc.says("0 min"));
     } finally { fresh(); }
     return true;
@@ -219,29 +219,29 @@ function tonightsNeedSaysWhenGarminsNumberWasRead(logger as Test.Logger) as Bool
         night["nb"] = 480;
         Store.putDay(d, night);
         Store.put("gz", [d, 7 * 3600 + 600]);
-        var n = RecoveryPages.need(Nav.context());
+        var n = Pages.RecoveryPages.need(Nav.context());
         Test.assert(n[:from] == :garmin && n[:min] == 505);
         Test.assert(n[:asOf].equals("as of " + Snap.wallTime(7 * 3600 + 600, SleepStory.hour24())));
         var dc = topicDc();
-        RecoveryPages.drawNeed(dc, Nav.context());
+        Pages.RecoveryPages.drawNeed(dc, Nav.context());
         Test.assert(dc.says("8h 25") && dc.says("+25 min") && dc.says(n[:asOf]));
         // A time from an earlier day does not vouch for tonight's number.
         Store.put("gz", [d - 1, 7 * 3600]);
-        Test.assert(RecoveryPages.need(Nav.context())[:asOf].equals("read time unknown"));
+        Test.assert(Pages.RecoveryPages.need(Nav.context())[:asOf].equals("read time unknown"));
         // The app's debt is a fraction of a minute; the need shown is whole.
         night["pn"] = 0;
         night["sdb"] = 5.4;
         Store.putDay(d, night);
         Store.putDay(d - 1, sleepNight(d - 1, 420, 480, 0));
-        n = RecoveryPages.need(Nav.context());
+        n = Pages.RecoveryPages.need(Nav.context());
         Test.assert(n[:from] == :estimate && n[:min] == 485 && n[:debt] == 5);
         dc = topicDc();
-        RecoveryPages.drawNeed(dc, Nav.context());
+        Pages.RecoveryPages.drawNeed(dc, Nav.context());
         Test.assert(dc.says("8h 05") && dc.says("+5 min"));
         Store.drop(Store.dayKey(d));
         Store.drop(Store.dayKey(d - 1));
         dc = topicDc();
-        RecoveryPages.drawNeed(dc, Nav.context());
+        Pages.RecoveryPages.drawNeed(dc, Nav.context());
         Test.assert(dc.says("None") && dc.says("no Garmin need") && !dc.starts("as of"));
     } finally { fresh(); }
     return true;
@@ -252,14 +252,14 @@ function bedtimeCuePageSavesTheChosenLead(logger as Test.Logger) as Boolean {
     fresh();
     try {
         Store.put(Remind.SETTINGS, [60, 21 * 60]);
-        Test.assertEqual(0, RecoveryPages.leadAt(60, 70));
-        Test.assertEqual(30, RecoveryPages.leadAt(150, 70));
-        Test.assertEqual(90, RecoveryPages.leadAt(150, 140));
-        Test.assert(RecoveryPages.leadAt(130, 200) == null);
-        RecoveryPages.setLead(90);
+        Test.assertEqual(0, Pages.RecoveryPages.leadAt(60, 70));
+        Test.assertEqual(30, Pages.RecoveryPages.leadAt(150, 70));
+        Test.assertEqual(90, Pages.RecoveryPages.leadAt(150, 140));
+        Test.assert(Pages.RecoveryPages.leadAt(130, 200) == null);
+        Pages.RecoveryPages.setLead(90);
         Test.assert(Remind.settings()[0] == 90 && Remind.settings()[1] == 21 * 60);
         var dc = topicDc();
-        RecoveryPages.drawCue(dc, Nav.context());
+        Pages.RecoveryPages.drawCue(dc, Nav.context());
         Test.assert(dc.says("Off") && dc.says("90 min"));
     } finally { fresh(); }
     return true;
@@ -267,7 +267,7 @@ function bedtimeCuePageSavesTheChosenLead(logger as Test.Logger) as Boolean {
 
 (:test)
 function recoveryAndStressTopicsOfferTheirPagesInOrder(logger as Test.Logger) as Boolean {
-    var keys = new RecoveryTopic().pages(null);
+    var keys = new Pages.RecoveryTopic().pages(null);
     var want = [:recovery, :night, :sleep, :debt, :tonight, :rhythm];
     Test.assertEqual(want.size(), keys.size());
     for (var i = 0; i < want.size(); i++) { Test.assert(keys[i] == want[i]); }
@@ -286,14 +286,14 @@ function everyRecoveryAndStressPageDrawsWithNothingStored(logger as Test.Logger)
         var s = new Stress.Session();
         s.pending = false;
         var dc = topicDc();
-        RecoveryPages.drawReadiness(dc, c);
-        RecoveryPages.drawNight(dc, c);
-        RecoveryPages.drawSleepNeed(dc, c);
-        RecoveryPages.drawDebt(dc, c);
-        RecoveryPages.drawTonight(dc, c);
-        RecoveryPages.drawBedtimes(dc, c);
-        RecoveryPages.drawNeed(dc, c);
-        RecoveryPages.drawCue(dc, c);
+        Pages.RecoveryPages.drawReadiness(dc, c);
+        Pages.RecoveryPages.drawNight(dc, c);
+        Pages.RecoveryPages.drawSleepNeed(dc, c);
+        Pages.RecoveryPages.drawDebt(dc, c);
+        Pages.RecoveryPages.drawTonight(dc, c);
+        Pages.RecoveryPages.drawBedtimes(dc, c);
+        Pages.RecoveryPages.drawNeed(dc, c);
+        Pages.RecoveryPages.drawCue(dc, c);
         Stress.drawLastHour(dc, s, c);
         Stress.drawToday(dc, s, c);
         Stress.drawPart(dc, s, c);

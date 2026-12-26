@@ -3,6 +3,7 @@ import Toybox.System;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
 
+module Pages {
 class SleepCueMenu extends WatchUi.Menu2InputDelegate {
     private var _stage;
     private var _hour;
@@ -76,4 +77,5 @@ class SleepCueMenu extends WatchUi.Menu2InputDelegate {
     }
 
     function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+}
 }

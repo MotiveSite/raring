@@ -60,7 +60,6 @@ module MorningPage {
         if (why != null) { out.add(why); }
         return out;
     }
-}
 
 class MorningView extends WatchUi.View {
     // 0 is the newest morning.
@@ -70,7 +69,7 @@ class MorningView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        RecoveryPages.title(dc, "This morning");
+        Pages.RecoveryPages.title(dc, "This morning");
         var rows = MorningPage.rows();
         if (DEMO != null) { System.println("Raring demo draw page=this-morning"); }
         if (rows.size() == 0) {
@@ -111,4 +110,5 @@ class MorningDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
     }
+}
 }

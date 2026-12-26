@@ -16,9 +16,9 @@ module WindDown {
     }
 
     function draw(dc, p) {
-        RecoveryPages.moon(dc, 130, 58, 23);
+        Pages.RecoveryPages.moon(dc, 130, 58, 23);
         Draw.centre(dc, 108, "Bed by", 20, Draw.grey);
-        RecoveryPages.bigTime(dc, 164, p[:bed], 62);
+        Pages.RecoveryPages.bigTime(dc, 164, p[:bed], 62);
         if (p[:wake] != null) { Draw.centre(dc, 195, "Wake " + SleepStory.time(p[:wake]), 25, Draw.ink); }
         Draw.centre(dc, 228, "Put the phone down", 19, Draw.grey);
     }

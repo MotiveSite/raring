@@ -82,8 +82,8 @@ module Nav {
             var open = DEMO["open"];
             if (open == :review) { return reviewScreen(); }
             if (open == :thisMorning) {
-                var view = new MorningView();
-                return [view, new MorningDelegate(view)];
+                var view = new MorningPage.MorningView();
+                return [view, new MorningPage.MorningDelegate(view)];
             }
             if (open != null) { return page(open); }
         }
@@ -98,25 +98,25 @@ module Nav {
         if (route != null) {
             var held = new PageView(route[0]);
             held.show(route[0], route[1]);
-            return [held, new PageDelegate(held)];
+            return [held, new Pages.PageDelegate(held)];
         }
         var data = takeReminder(c);
         if (data == null) { return page(:dashboard); }
         var p = new PageView(:sleep);
         p.openReminder(data);
-        return [p, new PageDelegate(p)];
+        return [p, new Pages.PageDelegate(p)];
     }
 
     // A page as the first screen, the dashboard when the app opens.
     function page(id) {
         var p = new PageView(id);
-        return [p, new PageDelegate(p)];
+        return [p, new Pages.PageDelegate(p)];
     }
 
     function reviewScreen() {
         readReminder();
-        var v = new ReviewView();
-        return [v, new ReviewDelegate(v)];
+        var v = new Pages.ReviewView();
+        return [v, new Pages.ReviewDelegate(v)];
     }
 
     // A timer does not run in parallel with input and paint. Give the next

@@ -260,7 +260,7 @@ function appFirstOpenShowsThePastWeekAndAnAimWithoutTodayHeartRate(logger as Tes
     Store.putDay(d, {});
     Snap.refresh(T0, false);
     var c = Plan.ctx(T0, tz);
-    var days = RaringPages.fit(c);
+    var days = Pages.RaringPages.fit(c);
     Test.assert(days.size() == 14 && days[7][:day] == d - 7 && days[13][:day] == d - 1);
     for (var i = 7; i < 14; i++) {
         Test.assert(days[i][:e] == 46 && days[i][:est]);
@@ -276,9 +276,9 @@ function appReadEffortTakesPrecedenceOverTheEstimate(logger as Test.Logger) as B
     var d = Clock.day(T0, TZ);
     Store.putDay(d - 1, {"est" => 24.0, "c" => 5000, "t" => 100.0});
     var c = Plan.ctx(T0, TZ);
-    Test.assert(RaringPages.fit(c)[13][:e] == 46 && RaringPages.fit(c)[13][:est]);
+    Test.assert(Pages.RaringPages.fit(c)[13][:e] == 46 && Pages.RaringPages.fit(c)[13][:est]);
     Store.putDay(d - 1, {"est" => 24.0, "c" => 80000, "t" => 100.0});
-    var read = RaringPages.fit(c)[13];
+    var read = Pages.RaringPages.fit(c)[13];
     Test.assert(read[:e] == 66 && !read[:est]);
     return true;
 }
@@ -294,7 +294,7 @@ function appThreeReadDaysTakeOverTeachingTheAim(logger as Test.Logger) as Boolea
     Store.putDay(d - 3, {"est" => 24.0, "c" => 80000, "t" => 150.0});
     var aim = Score.aim(d, null, load, false);
     Test.assert(aim[0] == 93 && aim[1] == 100);
-    Test.assert(RaringPages.fit(Plan.ctx(T0, TZ))[7][:est]);
+    Test.assert(Pages.RaringPages.fit(Plan.ctx(T0, TZ))[7][:est]);
     return true;
 }
 
@@ -610,8 +610,8 @@ function usualNights(hv, rh) {
 (:test)
 function appTopicsAreInOrder(logger as Test.Logger) as Boolean {
     var want = [:dashboard, :stress, :sleep, :week, :bigger];
-    Test.assert(Topics.ORDER.size() == want.size());
-    for (var i = 0; i < want.size(); i++) { Test.assert(Topics.ORDER[i] == want[i]); }
+    Test.assert(Pages.Topics.ORDER.size() == want.size());
+    for (var i = 0; i < want.size(); i++) { Test.assert(Pages.Topics.ORDER[i] == want[i]); }
     return true;
 }
 
@@ -621,7 +621,7 @@ function appUpAndDownWalkTheTopicsAtTheirFirstPages(logger as Test.Logger) as Bo
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:dashboard);
-    var input = new PageDelegate(v);
+    var input = new Pages.PageDelegate(v);
     var want = [:dashboard, :stress, :sleep, :week, :bigger, :dashboard];
     for (var i = 0; i < want.size(); i++) {
         Test.assert(v.id == want[i] && v.side == 0);
@@ -645,7 +645,7 @@ function appTopicPagesRunLeftToRightAndResetOnReentry(logger as Test.Logger) as 
     Goals.confirm(d, Goals.settings());
     Store.put("sleepPlan", reminderSnap(d, bed));
     var v = new PageInputView(:dashboard);
-    var input = new PageDelegate(v);
+    var input = new Pages.PageDelegate(v);
     input.onNextPage();
     input.onNextPage();
     Test.assert(v.id == :sleep && v.side == 0);
@@ -998,7 +998,7 @@ function appBackStepsBackThroughATopicAndLeavesFromRaringToday(logger as Test.Lo
     fresh();
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:trends);
-    var input = new PageDelegate(v);
+    var input = new Pages.PageDelegate(v);
     Test.assert(v.id == :dashboard && v.side == 2);
     Test.assert(input.onBack() && v.side == 1 && input.onBack() && v.side == 0);
     // Raring Today doesn't handle Back: the system leaves the app.
@@ -1014,7 +1014,7 @@ function appDashboardTapsOpenTheirOwnPages(logger as Test.Logger) as Boolean {
     Goals.confirm(d, Goals.settings());
     Store.putDay(d, {"rh" => 52, "hv" => 48, "rc" => 72});
     var v = new PageInputView(:dashboard);
-    var input = new PageDelegate(v);
+    var input = new Pages.PageDelegate(v);
     // Garmin offers the tap to onSelect before the coordinate-bearing handler.
     Test.assert(!input.onSelect());
     // Beyond the round screen is nothing.
@@ -1050,7 +1050,7 @@ function appDashboardStartOpensTheMenu(logger as Test.Logger) as Boolean {
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:dashboard);
-    var handled = pressStart(new PageDelegate(v));
+    var handled = pressStart(new Pages.PageDelegate(v));
     Nav.clock = null;
     Test.assert(handled && v.pushedTo == :menu && v.id == :dashboard);
     return true;
@@ -1417,7 +1417,7 @@ function appCollectorImportsOnlyAvailableClosedDaysOnFirstPass(logger as Test.Lo
     Feed.days = [new FakeDaily(start - 5 * 86400, 5000, new FakeActiveMinutes(10, 6))];
     Collect.run(start + 43260);
     Source.dailyFeed = null;
-    var days = RaringPages.fit(Plan.ctx(start + 43260, tz));
+    var days = Pages.RaringPages.fit(Plan.ctx(start + 43260, tz));
     Test.assert(days[13][:e] == 46 && days[13][:est]);
     // All zero totals don't establish that the watch was worn.
     Test.assert(days[12][:e] == null && !days[12][:est]);
@@ -1546,11 +1546,11 @@ function appColdOpenReviewsBeforeShowingTheMorningUpdateOnce(logger as Test.Logg
     Store.putDay(d, {"hv" => 45, "c" => 30000, "t" => 20.0});
     var app = new RaringApp();
     var setup = app.getInitialView()[0];
-    Test.assert(setup instanceof ReviewView && !setup.results);
+    Test.assert(setup instanceof Pages.ReviewView && !setup.results);
     Goals.confirm(d - 1, Goals.settings());
     coldForeground();
     var review = app.getInitialView()[0];
-    Test.assert(review instanceof ReviewView && review.results && Store.day(d)["mu"] == null);
+    Test.assert(review instanceof Pages.ReviewView && review.results && Store.day(d)["mu"] == null);
     Goals.confirm(d, Goals.settings());
     coldForeground();
     Test.assert(Nav.dueUpdate(Nav.context()) == :morning);
@@ -1685,7 +1685,7 @@ function appTrendsLeaveOutDaysTheWatchWasMostlyOff(logger as Test.Logger) as Boo
     Store.putDay(d - 1, {"c" => 80000, "t" => 100.0});
     Store.putDay(d - 2, {"c" => 5000, "t" => 3.0});
     Store.putDay(d, {"c" => 5000, "t" => 3.0});
-    var t = RaringPages.fit(Plan.ctx(T0, TZ));
+    var t = Pages.RaringPages.fit(Plan.ctx(T0, TZ));
     // A closed day under a quarter worn is not a low day; today isn't one of them.
     Test.assert(t[13][:e] != null && t[12][:e] == null && t[13][:day] == d - 1);
     return true;
@@ -2068,7 +2068,7 @@ function appPagesStopForTheReviewOnceTheWeekCloses(logger as Test.Logger) as Boo
     var page = new PageInputView(:today);
     // A page above another goes back for the review to take its place.
     page.pushed = true;
-    var input = new PageDelegate(page);
+    var input = new Pages.PageDelegate(page);
     Nav.clock = T0 + 7 * 86400;
     input.onNextPage();
     Test.assert(page.id == :dashboard && page.side == 1);
@@ -3148,7 +3148,7 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         var d = Calendar.civil(2027, 1, 18);
         gateAt(local(d, 19, 0));
         app.onStart(launch);
-        Test.assert(app.getInitialView()[0] instanceof ReviewView);
+        Test.assert(app.getInitialView()[0] instanceof Pages.ReviewView);
         Goals.confirm(d, Goals.settings());
         Store.putDay(d - 1, {"rc" => 70});
         Store.putDay(d, {"hv" => 45, "c" => 30000, "t" => 20.0});
@@ -3195,7 +3195,7 @@ function appFreshInstallShowsConnectGarminAndAsksNothing(logger as Test.Logger) 
     PersonalAppHost.enter();
     // An empty store opens the initial goals, not the dashboard; keeping them leads to the dashboard.
     Test.assert(Store.get("rv") == null && Store.get(KeyStorage.ACCEPTED) == null);
-    Test.assert(Nav.first()[0] instanceof ReviewView);
+    Test.assert(Nav.first()[0] instanceof Pages.ReviewView);
     Goals.confirm(Nav.context()[:d], Goals.settings());
     Snap.refresh(Nav.now(), false);
     var page = Nav.first()[0];
@@ -3372,7 +3372,7 @@ function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
         var dc = new PageDc();
         drawn(page, dc);
         Test.assert(dc.text.size() == 0 && page.windTimer == null);
-        Test.assert(new RaringApp().getInitialView()[0] instanceof ReviewView);
+        Test.assert(new RaringApp().getInitialView()[0] instanceof Pages.ReviewView);
     } finally {
         page.onHide();
         fresh();
@@ -3571,7 +3571,7 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
     app.onStart(launch);
     var opened = app.getInitialView() as Array;
     var page = opened[0] as PageView;
-    var input = opened[1] as PageDelegate;
+    var input = opened[1] as Pages.PageDelegate;
     try {
         Test.assertEqual(:sleep, page.id);
         page.onShow();
@@ -3579,8 +3579,8 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         drawn(page, dc);
         Test.assert(dc.colours.hasKey("Put the phone down") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
         Test.assertEqual(0, dc.bars.size());
-        Test.assertEqual(2 + Topics.ORDER.size(), dc.circles.size());
-        Test.assertEqual(Draw.ink, dc.circles[2 + Topics.ORDER.indexOf(:sleep)][2]);
+        Test.assertEqual(2 + Pages.Topics.ORDER.size(), dc.circles.size());
+        Test.assertEqual(Draw.ink, dc.circles[2 + Pages.Topics.ORDER.indexOf(:sleep)][2]);
         Test.assert(Store.day(d)["eu"] == null && Nav.boot != null);
         Test.assertEqual(:dashboard, (app.getInitialView()[0] as PageView).id);
         input.onNextPage();
@@ -3665,7 +3665,7 @@ function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as T
         var app = new RaringApp();
         app.onStart(sentReminder(d, bed));
         var initial = app.getInitialView()[0];
-        Test.assert(initial instanceof ReviewView && initial.results == (i != 0));
+        Test.assert(initial instanceof Pages.ReviewView && initial.results == (i != 0));
         if (i == 1) { Nav.clock = bed + 1; }
         if (i == 2) { Store.putDay(d, {}); }
         if (i == 3) { seedCue(d, bed + 300); }
@@ -4681,14 +4681,14 @@ function theReviewListsPausedGoalsInGreyAfterTheCountedOnes(logger as Test.Logge
     var r = Plan.review(Nav.context());
     Test.assert(r[:rows].size() == 1 && r[:rows][0][:status] == Goals.MET && r[:met] == 1 && r[:scored] == 1);
     Test.assert(r[:paused].size() == 2 && r[:paused][0][:name].equals("Zone 2") && r[:unscored].size() == 0);
-    var view = new ReviewView();
+    var view = new Pages.ReviewView();
     Test.assert(wrote(view, "1 of 1 met") && wrote(view, "2 paused · sick") && !wrote(view, "Week paused"));
     // With none counted the head says the week was paused.
     Store.putDay(ws, {"sk" => 1});
-    Test.assert(wrote(new ReviewView(), "Week paused") && wrote(new ReviewView(), "3 paused · sick"));
+    Test.assert(wrote(new Pages.ReviewView(), "Week paused") && wrote(new Pages.ReviewView(), "3 paused · sick"));
     // Without a sick day it reads as before.
     Store.putDay(ws, {});
-    Test.assert(wrote(new ReviewView(), "0 of 3 met") && !wrote(new ReviewView(), "3 paused · sick"));
+    Test.assert(wrote(new Pages.ReviewView(), "0 of 3 met") && !wrote(new Pages.ReviewView(), "3 paused · sick"));
     Nav.clock = null;
     return true;
 }

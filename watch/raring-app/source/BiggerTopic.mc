@@ -5,7 +5,7 @@ import Toybox.WatchUi;
 module Pages {
     // Bigger picture: Overview, VO2 max and its trend, Resting HR, HRV, Fitness
     // Age (with Garmin's factors over it), Weight and Body fat.
-    class BiggerTopic extends Topic {
+    class BiggerTopic extends Pages.Topic {
         private var _numbers = {};
         private var _version = null;
         private var _day = null;

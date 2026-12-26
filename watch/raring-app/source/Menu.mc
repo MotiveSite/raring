@@ -198,8 +198,8 @@ module Menu {
     function cueLabel() {
         var lead = Remind.settings()[0];
         // A watch that can never remind says so even when the reminder is off.
-        if (lead == 0 && SleepCueMenu.offersSchedule()) { return "Off"; }
-        var why = SleepCueMenu.missing();
+        if (lead == 0 && Pages.SleepCueMenu.offersSchedule()) { return "Off"; }
+        var why = Pages.SleepCueMenu.missing();
         return why == null ? lead + " min before bed" : why;
     }
 
@@ -217,9 +217,9 @@ module Menu {
             v.pushed = true;
             v.show(:sleep, :tonight);
             v.openWind(Nav.context());
-            Nav.open(v, new PageDelegate(v));
+            Nav.open(v, new Pages.PageDelegate(v));
         } else if (id == :remind) {
-            SleepCueMenu.open(0, null);
+            Pages.SleepCueMenu.open(0, null);
         } else if (id == :garmin) {
             return garmin();
         } else if (id == :weightCheck) {
@@ -227,8 +227,8 @@ module Menu {
         } else if (id == :weight) {
             Weight.open();
         } else if (id == :morning) {
-            var page = new MorningView();
-            Nav.open(page, new MorningDelegate(page));
+            var page = new MorningPage.MorningView();
+            Nav.open(page, new MorningPage.MorningDelegate(page));
         } else if (id == :about) {
             Nav.open(new AboutView(), new AboutDelegate());
         }
@@ -254,7 +254,6 @@ module Menu {
         function initialize(now, callback) { hold = now; done = callback; }
         function ended(code, nights) as Void { Menu.ended(self, code); }
     }
-}
 
 class RaringMenu extends WatchUi.Menu2 {
     var setupComplete = false;
@@ -298,4 +297,5 @@ class MenuDelegate extends WatchUi.Menu2InputDelegate {
         Menu.shut();
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
     }
+}
 }

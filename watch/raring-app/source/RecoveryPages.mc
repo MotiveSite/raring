@@ -2,6 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 
+module Pages {
 // The Recovery topic's screens (V6): Readiness, Last night, Sleep vs need,
 // Sleep debt, Tonight, Tonight's need, Bedtimes and Bedtime cue. Each screen
 // reads its data into a dictionary, so tests read what the watch shows; a
@@ -80,16 +81,16 @@ module RecoveryPages {
     }
 
     function standing(rec) {
-        return rec > RaringPage.TYPICAL ? "above typical 65" : rec == RaringPage.TYPICAL ? "at typical 65" :
+        return rec > RaringPages.TYPICAL ? "above typical 65" : rec == RaringPages.TYPICAL ? "at typical 65" :
             Score.band(rec) > 0 ? "below typical 65" : "far below typical 65";
     }
 
     function drawReadiness(dc, c) {
         var p = readiness(c);
         var rec = p[:rec];
-        RaringPage.arc(dc, 215, 325, Draw.track);
-        if (rec != null && rec > 0) { RaringPage.arc(dc, 215, RaringPage.recDeg(rec), Draw.recColour(rec)); }
-        RaringPage.tick(dc, RaringPage.recDeg(RaringPage.TYPICAL), Draw.ink);
+        RaringPages.arc(dc, 215, 325, Draw.track);
+        if (rec != null && rec > 0) { RaringPages.arc(dc, 215, RaringPages.recDeg(rec), Draw.recColour(rec)); }
+        RaringPages.tick(dc, RaringPages.recDeg(RaringPages.TYPICAL), Draw.ink);
         title(dc, "Recovery");
         var note = nightNote(c, p);
         var waiting = p[:checked] != null;
@@ -412,8 +413,8 @@ module RecoveryPages {
 
     function cueText() {
         var lead = Remind.settings()[0];
-        if (lead == 0 && SleepCueMenu.offersSchedule()) { return "Cue off"; }
-        var why = SleepCueMenu.missing();
+        if (lead == 0 && Pages.SleepCueMenu.offersSchedule()) { return "Cue off"; }
+        var why = Pages.SleepCueMenu.missing();
         return why == null ? "Cue " + lead + " min before" : why;
     }
 
@@ -595,7 +596,7 @@ module RecoveryPages {
     function cueStatus(c) {
         var lead = Remind.settings()[0];
         if (lead == 0) { return "No reminder"; }
-        var why = SleepCueMenu.missing();
+        var why = Pages.SleepCueMenu.missing();
         if (why != null) { return why; }
         if (Snap.sick()) { return "No cue while sick"; }
         var cue = Bed.cue(c[:now], Bed.evening(c[:now], c[:tz]), c[:tz]);
@@ -661,4 +662,5 @@ module RecoveryPages {
         if (x < 43 || x > 217 || y < 56 || y > 168) { return null; }
         return (y < 112 ? 0 : 60) + (x < 130 ? 0 : 30);
     }
+}
 }

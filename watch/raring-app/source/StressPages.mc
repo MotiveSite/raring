@@ -27,7 +27,7 @@ module Stress {
     // "1h 00", or minutes under an hour.
     function duration(seconds) {
         var m = seconds / 60;
-        return seconds > 0 && m == 0 ? "<1 min" : RecoveryPages.short(m);
+        return seconds > 0 && m == 0 ? "<1 min" : Pages.RecoveryPages.short(m);
     }
 
     // ------------------------------------------------------------ activities
@@ -160,7 +160,7 @@ module Stress {
 
     function drawLastHour(dc, s, c) {
         var p = lastHour(s, c);
-        RecoveryPages.title(dc, "Stress · last hour");
+        Pages.RecoveryPages.title(dc, "Stress · last hour");
         Draw.centre(dc, 62, p[:lead], 24, Draw.ink);
         var value = p[:value];
         if (value != null) {
@@ -169,7 +169,7 @@ module Stress {
             var x = 114;
             if (p[:direction] != null) {
                 if (p[:direction] == :steady) { rightArrow(dc, x + 8, 105); }
-                else { RecoveryPages.arrow(dc, x + 6, 105, p[:direction] == :easing, Draw.grey); }
+                else { Pages.RecoveryPages.arrow(dc, x + 6, 105, p[:direction] == :easing, Draw.grey); }
                 x += 20;
             }
             Draw.text(dc, x, 112, p[:trend], 19, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
@@ -194,7 +194,7 @@ module Stress {
         Draw.text(dc, 219, 204, SleepStory.time(plot.until), 17, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
         var gap = p[:gap];
         if (p[:bed] != null) {
-            RecoveryPages.action(dc, 230, "Bed by " + clock(p[:bed]), 20);
+            Pages.RecoveryPages.action(dc, 230, "Bed by " + clock(p[:bed]), 20);
         } else if (activity != null) {
             Draw.centre(dc, 224, "Saved " + activity[:name].toLower() + " " + span(activity[:start], activity[:end]), 18, Draw.ex);
             if (gap != null) { Draw.centre(dc, 240, "hatched: no reading", 14, Draw.grey); }
@@ -400,7 +400,7 @@ module Stress {
     }
 
     function drawToday(dc, s, c) {
-        RecoveryPages.title(dc, "Stress today");
+        Pages.RecoveryPages.title(dc, "Stress today");
         var why = todayWhy(s, c);
         if (why != null) {
             var r = day(s, c);
@@ -438,7 +438,7 @@ module Stress {
         dc.drawRectangle(134, 207, 11, 11);
         Draw.text(dc, 149, 217, "no reading", 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
         var all = today(c).size();
-        if (all > 0) { RecoveryPages.action(dc, 240, all + (all == 1 ? " recording" : " recordings"), 18); }
+        if (all > 0) { Pages.RecoveryPages.action(dc, 240, all + (all == 1 ? " recording" : " recordings"), 18); }
     }
 
     // ------------------------------------------------------------ part of the day
@@ -470,14 +470,14 @@ module Stress {
         var r = day(s, c);
         var w = r == null ? null : window(r, c);
         if (w == null) {
-            RecoveryPages.title(dc, "Part of the day");
+            Pages.RecoveryPages.title(dc, "Part of the day");
             Draw.centre(dc, 130, s.pending ? "Reading history" : "No usable history", 21, Draw.grey);
             return;
         }
         var i = w[:index];
         var from = w[:from];
         var to = w[:to];
-        RecoveryPages.title(dc, "Stress " + partName(i));
+        Pages.RecoveryPages.title(dc, "Stress " + partName(i));
         Draw.runs(dc, 56, [[duration(r.partElevated[i]), 19, lavender()], 5, ["above 50", 16, Draw.grey]], 130);
         var list = activities(c, r.dayFrom);
         dayPlot(dc, r, list, from, to, 53, 211, 66, 124);
@@ -501,14 +501,14 @@ module Stress {
             var note = gap != null ? "No reading " + span(gap[0], gap[1]) : rows == 0 ? "No saved activity" : null;
             Draw.centre(dc, 180 + rows * 29, note, 17, Draw.grey);
         }
-        if (i > 0) { Draw.text(dc, 98, 232, "‹ earlier", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
-        if (i < w[:count] - 1) { Draw.text(dc, 166, 232, "later ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i > 0) { Draw.text(dc, 98, 232, "‹ earlier", 17, Pages.RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i < w[:count] - 1) { Draw.text(dc, 166, 232, "later ›", 17, Pages.RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
     }
 
     // ------------------------------------------------------------ activities today
 
     function drawActivities(dc, s, c) {
-        RecoveryPages.title(dc, "Activities today");
+        Pages.RecoveryPages.title(dc, "Activities today");
         var list = today(c);
         if (list.size() == 0) {
             Draw.centre(dc, 130, "None saved", 24, Draw.grey);
@@ -557,7 +557,7 @@ module Stress {
         }
         var i = pickedAt(list);
         var a = list[i];
-        RecoveryPages.title(dc, a[:name]);
+        Pages.RecoveryPages.title(dc, a[:name]);
         Draw.centre(dc, 88, span(a[:start], a[:end]), 40, Draw.ink);
         var half = SleepStory.hour24() ? "" : Clock.secondOf(a[:start], c[:tz]) < Clock.DAY / 2 ? " · am" : " · pm";
         Draw.centre(dc, 112, a[:row][1] + " min" + half, 18, Draw.grey);
@@ -565,8 +565,8 @@ module Stress {
         Draw.centre(dc, 170, beside(list, i), 17, Draw.ink);
         Draw.centre(dc, 198, "Stress not recorded", 16, Draw.grey);
         Draw.centre(dc, 216, "while this was running", 16, Draw.grey);
-        if (i > 0) { Draw.text(dc, 98, 232, "‹ before", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
-        if (i < list.size() - 1) { Draw.text(dc, 166, 232, "after ›", 17, RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i > 0) { Draw.text(dc, 98, 232, "‹ before", 17, Pages.RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
+        if (i < list.size() - 1) { Draw.text(dc, 166, 232, "after ›", 17, Pages.RecoveryPages.pink(), Graphics.TEXT_JUSTIFY_CENTER); }
     }
 
     // ------------------------------------------------------------ taps

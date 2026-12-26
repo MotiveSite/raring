@@ -9,7 +9,7 @@ function raringEffortSplitsSavedWorkoutsFromEverydayMoving(logger as Test.Logger
     Nav.clock = T0;
     var rows = [savedRow(6, 30, 20, Act.CARDIO, 14.0, Act.K_ROW), savedRow(12, 10, 32, Act.CARDIO, 24.0, Act.K_RUN)];
     var c = workoutDay(100.0, 38.0, 0.0, rows);
-    var t = RaringPages.effort(Nav.context());
+    var t = Pages.RaringPages.effort(Nav.context());
     Test.assert(t[:e] == 66 && t[:workouts].size() == 2 && t[:saved] > 0 && t[:every] > 0 && t[:saved] + t[:every] == 66);
     Test.assert(c[:dd]["tg"] == null);
     var dc = new WeekDc();
@@ -31,11 +31,11 @@ function raringEffortSaysTheUsualBandWhileSickAndWhenUnread(logger as Test.Logge
     Store.put("sk", 1);
     Store.putDay(d, {"c" => 30000, "t" => 2.5});
     Snap.refresh(T0, false);
-    var t = RaringPages.effort(Plan.ctx(T0, tz));
+    var t = Pages.RaringPages.effort(Plan.ctx(T0, tz));
     Test.assert(t[:sick] && t[:lo] == 8 && t[:hi] == 16);
     Store.drop("sk");
     Store.putDay(d, {});
-    t = RaringPages.effort(Plan.ctx(T0, tz));
+    t = Pages.RaringPages.effort(Plan.ctx(T0, tz));
     Test.assert(t[:e] == null && t[:saved] == 0 && t[:every] == 0);
     Nav.clock = null;
     return true;
@@ -73,8 +73,8 @@ function raringTwoWeeksCountsOnlyReadDaysWithASettledAim(logger as Test.Logger) 
     Store.putDay(d - 5, {"c" => 80000, "t" => 100.0, "tg" => [55, 69, true]});
     Store.putDay(d - 6, {"c" => 100, "t" => 1.0, "tg" => [55, 69, false], "sl" => 400});
     Store.putDay(d - 7, {"est" => 24.0});
-    var days = RaringPages.fit(Plan.ctx(T0, TZ));
-    var n = RaringPages.counts(days);
+    var days = Pages.RaringPages.fit(Plan.ctx(T0, TZ));
+    var n = Pages.RaringPages.counts(days);
     Test.assert(n[0] == 2 && n[1] == 4 && n[2] == 2 && n[3] == 4);
     Test.assert(days[8][:e] == null && days[7][:est] && days[7][:lo] == null);
     return true;
@@ -86,11 +86,11 @@ function raringTwoWeeksSelectsADayByTapOrStart(logger as Test.Logger) as Boolean
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var v = new PageInputView(:trends);
-    var t = v.topic() as RaringTopic;
+    var t = v.topic() as Pages.RaringTopic;
     paint(v);
-    Test.assert(v.tap(RaringPages.column(13), 130) && t.day == 13);
+    Test.assert(v.tap(Pages.RaringPages.column(13), 130) && t.day == 13);
     paint(v);
-    Test.assert(v.tap(RaringPages.column(13), 130) && t.day == null);
+    Test.assert(v.tap(Pages.RaringPages.column(13), 130) && t.day == null);
     Test.assert(v.tap(130, 240) && t.day == null);
     Test.assert(v.start() && t.day == 13 && v.start() && t.day == 12);
     t.day = 0;

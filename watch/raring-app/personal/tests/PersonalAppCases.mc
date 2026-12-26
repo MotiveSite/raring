@@ -470,7 +470,7 @@ module PersonalAppCases {
         if (observeHistory(view, flow) || observeCompetition(view, flow)) { return; }
         if (freshInstall() && !_goalsSeen) {
             // An empty store opens the initial goals, and keeping them leads to the dashboard.
-            if (view instanceof ReviewView && Nav.boot == null) {
+            if (view instanceof Pages.ReviewView && Nav.boot == null) {
                 _goalsSeen = true;
                 require(posts == 0 && gets == 0 && Snap.reviewOwed(PersonalReads.today(NOW)) != null && PersonalReads.record() == null,
                     "fresh install did not open the initial goals");

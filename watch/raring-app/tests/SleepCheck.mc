@@ -18,7 +18,7 @@ class SleepCheck extends RaringApp {
         var page = initial[0];
         if (page instanceof PageView && page.id == :dashboard) {
             var view = new SleepCheckView();
-            return [view, new PageDelegate(view)];
+            return [view, new Pages.PageDelegate(view)];
         }
         return initial;
     }

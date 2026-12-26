@@ -27,7 +27,7 @@ class MenuCheck extends RaringApp {
         seed(Time.now().value());
         PersonalAppHost.enter();
         var view = new MenuCheckView();
-        return [view, new PageDelegate(view)];
+        return [view, new Pages.PageDelegate(view)];
     }
 
     private var _accountCheck;

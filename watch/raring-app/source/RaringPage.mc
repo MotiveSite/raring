@@ -1,9 +1,10 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 
+module Pages {
 // Raring Today, the app's home: the day's verdict, Recovery beside Exertion
 // and its aim on two edge arcs, and tonight's bedtime. Foreground only.
-module RaringPage {
+module RaringPages {
     // Taps above SCORES_Y are the headline's, from FOOT_Y the bottom line's.
     const SCORES_Y = 92;
     const FOOT_Y = 192;
@@ -65,4 +66,5 @@ module RaringPage {
         dc.drawLine(a[0], a[1], b[0], b[1]);
         dc.setPenWidth(1);
     }
+}
 }
