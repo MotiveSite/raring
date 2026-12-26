@@ -216,7 +216,7 @@ module WeekPages {
                 }
             }
             dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(24, y + 24, 236, y + 24);
+            dc.drawLine(28, y + 24, 232, y + 24);
         }
         Draw.centre(dc, 216, "sessions · minutes · minutes", 14, Draw.grey);
         if (p[:note] != null) { Draw.centre(dc, 234, p[:note], 15, p[:note].find("?") == 0 ? Draw.caution : Draw.grey); }
