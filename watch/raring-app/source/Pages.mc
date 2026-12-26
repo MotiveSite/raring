@@ -5,19 +5,9 @@ using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Paints the pages, the morning update and the weekly review. Plan builds
-// what each says, so the watch shows the words the tests read. The dashboard
-// is the first page and the app's home.
+// what each says, so the watch shows the words the tests read. Raring Today
+// is the app's home.
 module Pages {
-    const LOOP = [:dashboard, :today, :stress, :sleep, :week, :trends, :bigger];
-    // Up and Down step through the kinds the dots show. This evening is the
-    // only conditional stop and never changes the order of the others.
-    function loop(c) {
-        if (!Nav.eveningAvailable(c)) { return LOOP; }
-        var eveningOrder = LOOP.slice(0, null);
-        eveningOrder.add(:evening);
-        return eveningOrder;
-    }
-
     // Pushes a page over the one showing; Back returns to it.
     function open(id) {
         var v = new PageView(id);
@@ -70,16 +60,9 @@ module Pages {
         return Plan.morning(c);
     }
 
-    // Paints page `id`; returns how many of its rows didn't fit below `top`.
+    // Paints a page no topic draws; returns how many of its rows didn't fit below `top`.
     function draw(dc, id, c, top) {
-        if (id == :dashboard) { RaringPage.draw(dc, plan(:dashboard, c)); }
-        else if (id == :today) { today(dc, c); }
-        else if (id == :sleep) { SleepStory.tonight(dc, c); }
-        else if (id == :sleepHistory) { SleepStory.timing(dc, c); }
-        else if (id == :evening) { evening(dc, c); }
-        else if (id == :week) { week(dc, c); }
-        else if (id == :trends) { trends(dc, c); }
-        else if (id == :bigger) { bigger(dc, c); }
+        if (id == :evening) { evening(dc, c); }
         else if (id == :morning) { return morning(dc, c, top); }
         else if (id == :made) { return made(dc, c, top); }
         return 0;
@@ -479,7 +462,7 @@ class PageView extends WatchUi.View {
     const CHECK_IN_Y = 223;
     var id;
     // Whether the page was pushed over another, so Back pops it. The first
-    // page isn't: Back goes to the dashboard, and from there leaves the app.
+    // page isn't: Back goes to Raring Today, and from there leaves the app.
     var pushed = false;
     private var _top = 0;
     private var _more = 0;
@@ -493,10 +476,11 @@ class PageView extends WatchUi.View {
     // Set once the schedule has borne out the Wind down plan now open.
     private var _windRead = false;
     var stressSession = null;
-    const SLEEP_PAGES = ["Tonight", "7 nights"];
-    const STRESS_PAGES = ["Now", "Details", "Movement"];
+    // The page within the topic `id`, and the pages Back returns to, latest last.
     var side = 0;
-    private var _fromToday = false;
+    var trail = [];
+    private var _topic = null;
+    private var _topicId = null;
 
     function initialize(page) {
         View.initialize();
@@ -504,16 +488,62 @@ class PageView extends WatchUi.View {
         // Demo shots of a list scrolled down or a particular sibling.
         if (DEMO != null && DEMO["top"] instanceof Number) { _top = DEMO["top"]; }
         if (DEMO != null && id == :sleep && DEMO["side"] == 1) { side = 1; }
+        if (page == :today || page == :trends) {
+            id = :dashboard;
+            side = page == :today ? 1 : 2;
+        }
     }
 
+    function topic() {
+        if (_topicId != id) {
+            if (_topic != null) { _topic.hide(); }
+            _topic = Topics.of(id);
+            _topicId = id;
+        }
+        return _topic;
+    }
+
+    // The shown page's key.
+    function key() {
+        var keys = topic().pages(self);
+        return keys[side < keys.size() ? side : 0];
+    }
+
+    function offers(to, page) { return Topics.of(to).pages(self).indexOf(page) >= 0; }
+
+    // Shows topic `to` at the page keyed `page`, or its first.
+    function show(to, page) {
+        var at = Topics.of(to).pages(self).indexOf(page);
+        move(to, at < 0 ? 0 : at);
+    }
+
+    private function move(to, page) {
+        leaveWind();
+        if (to != id) { stopStress(); }
+        id = to;
+        side = page;
+        WatchUi.requestUpdate();
+    }
+
+    // As show, and Back returns here.
+    function go(to, page) {
+        trail.add([id, side]);
+        show(to, page);
+    }
+
+    // The picker's names, when the topic has more than one page.
     function pageNames() {
-        if (id == :sleep) { return SLEEP_PAGES; }
-        if (id == :stress && (side != 0 || Stress.hasPages())) { return STRESS_PAGES; }
-        return null;
+        var t = topic();
+        if (t == null) { return null; }
+        var keys = t.pages(self);
+        if (keys.size() < 2) { return null; }
+        var names = [];
+        for (var i = 0; i < keys.size(); i++) { names.add(t.title(keys[i])); }
+        return names;
     }
 
     function openPages(names) {
-        var menu = new WatchUi.Menu2({:title => id == :sleep ? "Sleep" : "Stress"});
+        var menu = new WatchUi.Menu2({:title => topic().name()});
         for (var i = 0; i < names.size(); i++) {
             menu.addItem(new WatchUi.MenuItem(names[i], null, i, null));
         }
@@ -524,23 +554,14 @@ class PageView extends WatchUi.View {
     function selectSide(next) {
         if (windShown()) { return false; }
         var c = Nav.pageContext();
-        if (inputBlocked(c, Pages.loop(c))) { return true; }
+        if (inputBlocked(c)) { return true; }
         var names = pageNames();
         if (names == null || next < 0 || next >= names.size()) { return names != null; }
-        leaveWind();
-        side = next;
-        WatchUi.requestUpdate();
+        move(id, next);
         return true;
     }
 
     function nextSide() { return selectSide(side + 1); }
-
-    private function openSleepFromToday() {
-        id = :sleep;
-        side = 0;
-        _fromToday = true;
-        WatchUi.requestUpdate();
-    }
 
     // Opening the app catches up on what the watch kept and, once, shows a
     // morning or evening update that is due.
@@ -555,12 +576,10 @@ class PageView extends WatchUi.View {
         }
         var c = Nav.pageContext();
         if (reviewDue(c) || pushed) { return; }
-        if (Nav.takeStressLaunch()) {
-            leaveWind();
-            id = :stress;
-            side = 0;
-            _fromToday = false;
-            WatchUi.requestUpdate();
+        var route = Nav.takeRoute();
+        if (route != null) {
+            trail = [];
+            show(route[0], route[1]);
         }
         if (id == :stress) { _asked = true; }
         var data = Nav.takeReminder(c);
@@ -568,19 +587,15 @@ class PageView extends WatchUi.View {
         if (_asked || (DEMO != null && DEMO["autoEvening"] != true)) { return; }
         _asked = true;
         var due = Nav.dueUpdate(c);
-        if (due == :evening) {
-            id = :evening;
-            WatchUi.requestUpdate();
-        } else if (due == :morning && DEMO == null) {
+        if (due == :morning && DEMO == null) {
             Pages.markUpdate(c, "mu");
             Pages.open(:morning);
         }
     }
 
     function openReminder(data) {
-        id = :sleep;
-        side = 0;
-        _fromToday = false;
+        trail = [];
+        show(:sleep, :tonight);
         _windEvening = data[1];
         _windBed = data[2];
         _windWake = data[3];
@@ -604,11 +619,11 @@ class PageView extends WatchUi.View {
         stopStress();
     }
 
-    private function stopStress() {
+    function stopStress() {
         if (stressSession != null) { stressSession.stop(); }
     }
 
-    private function stress(c) {
+    function stress(c) {
         if (stressSession == null) {
             stressSession = new Stress.Session();
             if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Demo.stress(c); }
@@ -625,9 +640,9 @@ class PageView extends WatchUi.View {
         _windAt = null;
     }
 
-    private function windShown() { return _windEvening != null && _windRead; }
+    function windShown() { return _windEvening != null && _windRead; }
 
-    private function leaveWind() {
+    function leaveWind() {
         _windEvening = null;
         stopWindTimer();
     }
@@ -681,146 +696,78 @@ class PageView extends WatchUi.View {
         return true;
     }
 
-    private function expireEvening(loop) {
-        if (id != :evening || loop.indexOf(id) >= 0) { return false; }
-        id = :dashboard;
-        return true;
-    }
+    // A week that closed gates a topic page's input.
+    private function inputBlocked(c) { return topic() != null && reviewDue(c); }
 
-    // An input that returns from an expired evening is handled there; it
-    // doesn't also act on the newly visible Dashboard.
-    private function inputBlocked(c, loop) {
-        if ((id == :evening || loop.indexOf(id) >= 0) && reviewDue(c)) { return true; }
-        if (!expireEvening(loop)) { return false; }
-        WatchUi.requestUpdate();
-        return true;
-    }
-
-    // Up and Down loop through the available pages or scroll a detail list.
+    // Up and Down walk the topics, each at its first page, or scroll a detail list.
     function turn(d) {
         var c = Nav.pageContext();
-        var loop = Pages.loop(c);
-        if (inputBlocked(c, loop)) { return true; }
-        var i = loop.indexOf(id);
-        if (i < 0) {
+        if (inputBlocked(c)) { return true; }
+        if (topic() == null) {
             var n = _top + d;
             if (n < 0 || (d > 0 && _more <= 0)) { return true; }
             _top = n;
-        } else {
-            leaveWind();
-            id = loop[(i + d + loop.size()) % loop.size()];
-            side = 0;
-            _fromToday = false;
-        }
-        WatchUi.requestUpdate();
-        return true;
-    }
-
-    // Back goes to the dashboard; from the dashboard it leaves the app. A
-    // page pushed over another, such as an update, goes back to what is under it.
-    function back() {
-        if (id == :dashboard) { return false; }
-        var c = Nav.pageContext();
-        var loop = Pages.loop(c);
-        if ((id == :evening || _windEvening != null) && inputBlocked(c, loop)) { return true; }
-        if (side > 0) { return selectSide(side - 1); }
-        if (_fromToday) {
-            leaveWind();
-            _fromToday = false;
-            id = :today;
             WatchUi.requestUpdate();
             return true;
         }
-        if (!pushed && loop.indexOf(id) >= 0) { return home(); }
+        var order = Topics.ORDER;
+        trail = [];
+        move(order[(order.indexOf(id) + d + order.size()) % order.size()], 0);
+        return true;
+    }
+
+    // Back returns to where the page was opened from, else to the page before,
+    // then to Raring Today, and from there leaves the app. A page pushed over
+    // another, such as an update, goes back to what is under it.
+    function back() {
+        var c = Nav.pageContext();
+        if (_windEvening != null && inputBlocked(c)) { return true; }
+        if (trail.size() > 0) {
+            var from = trail[trail.size() - 1];
+            trail = trail.slice(0, -1);
+            move(from[0], from[1]);
+            return true;
+        }
+        if (side > 0) { return selectSide(side - 1); }
+        if (!pushed && topic() != null) {
+            if (id == :dashboard) { return false; }
+            move(:dashboard, 0);
+            return true;
+        }
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
     }
 
-    private function home() {
-        leaveWind();
-        stopStress();
-        id = :dashboard;
-        side = 0;
-        _fromToday = false;
-        WatchUi.requestUpdate();
-        return true;
-    }
-
-    // Start on the dashboard opens the menu. Start on Today opens what made its
-    // Exertion. Start opens the picker on multipage kinds and edits goals on Week.
-    // On an update or the Exertion list Start is done with it.
+    // Start does the page's action, else opens the topic's page picker. On a
+    // detail list it is done with it.
     function start() {
         var c = Nav.pageContext();
-        var loop = Pages.loop(c);
-        if (inputBlocked(c, loop)) { return true; }
-        if (id == :evening) { return home(); }
-        if (id == :dashboard) {
-            push(:menu);
-        } else if (id == :week) {
-            var v = new ReviewView(false);
-            Nav.open(v, new ReviewDelegate(v));
-        } else if (id == :sleep) {
-            var shown = windShown();
-            leaveWind();
-            if (shown) { WatchUi.requestUpdate(); }
-            else { openPages(SLEEP_PAGES); }
-        } else if (id == :today) {
-            if (Pages.plan(:made, c)[:rows].size() > 0) { push(:made); }
-            else if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); }
-        } else if (id == :stress) {
+        if (inputBlocked(c)) { return true; }
+        var t = topic();
+        if (t == null) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        } else if (!t.start(self, c, key())) {
             var names = pageNames();
             if (names != null) { openPages(names); }
-        } else if (loop.indexOf(id) < 0) {
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
         return true;
     }
 
-    // A tap does what Start does, except on the dashboard, where it opens
-    // the page of the reading it lands on: Exertion's column, number and
-    // what is left to the aim open Today; Recovery and its readings open
-    // Last night (or the Garmin account's page when they aren't there to
-    // open); the goals open Week.
+    // A tap on the round screen is the page's to answer, else it does what Start does.
     function tap(x, y) {
-        if ((id == :sleep && !windShown()) || id == :stress) {
-            var names = pageNames();
-            if (names == null || y < 211 || y > 234 || x < 55 || x > 205) { return false; }
-            var last = names.size() - 1;
-            if (side == 0 || (side < last && x >= 112)) { return selectSide(side + 1); }
-            return selectSide(side - 1);
-        }
-        if (id == :today && x >= 63 && x <= 197 && y >= 212 && y <= 237) {
-            var c = Nav.pageContext();
-            if (inputBlocked(c, Pages.loop(c))) { return true; }
-            if (Pages.plan(:sleep, c)[:bed] != null) { openSleepFromToday(); return true; }
-        }
-        if (id != :dashboard) { return start(); }
-        var c = Nav.context();
-        if (reviewDue(c)) { return true; }
         var dx = x - 130;
         var dy = y - 130;
         if (dx * dx + dy * dy > 130 * 130) { return false; }
+        var c = Nav.pageContext();
+        if (inputBlocked(c)) { return true; }
         if (_weightAction != null && x >= 73 && x <= 187 && y >= CHECK_IN_Y && y <= CHECK_IN_Y + 22) {
             Weight.openCheck();
             WatchUi.requestUpdate();
             return true;
         }
-        var t = Pages.plan(:dashboard, c);
-        if (y >= RaringPage.FOOT_Y) {
-            id = t[:sick] ? :week : :sleep;
-            side = 0;
-            WatchUi.requestUpdate();
-        } else if (y >= RaringPage.SCORES_Y && x >= 130) {
-            id = :today;
-            WatchUi.requestUpdate();
-        } else if (y >= RaringPage.SCORES_Y || t[:status] != null) {
-            if (Pages.plan(:morning, c) != null || PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
-                push(:morning);
-            } else if (PersonalAppHost.status(c[:now]) != null) {
-                push(:garmin);
-            }
-        }
-        return true;
+        var t = topic();
+        if (t != null && t.tap(self, c, x, y, key())) { return true; }
+        return start();
     }
 
     // Puts what made Exertion, the Last night page, the menu or the Garmin
@@ -837,36 +784,32 @@ class PageView extends WatchUi.View {
 
     function onUpdate(screen) {
         var c = Nav.pageContext();
-        if ((id == :evening || _windEvening != null || side != 0) && reviewDue(c)) { return; }
-        var loop = Pages.loop(c);
-        expireEvening(loop);
-        if (id == :evening) { Pages.markUpdate(c, "eu"); }
+        if ((_windEvening != null || side != 0 && id != :dashboard) && reviewDue(c)) { return; }
         var wind = refreshWind(c);
         var dc = Draw.begin(screen);
+        var t = topic();
+        var home = id == :dashboard && side == 0;
         if (wind != null) {
             WindDown.draw(dc, wind);
-        } else if (id == :stress) {
-            var s = stress(c);
-            if (side == 1) { Stress.today(dc, s, c); }
-            else if (side == 2) { Stress.movement(dc, s, c); }
-            else { Stress.now(dc, s, c); }
+        } else if (t == null) {
+            _more = Pages.draw(dc, id, c, _top);
         } else {
-            _more = Pages.draw(dc, id == :sleep && side == 1 ? :sleepHistory : id, c, _top);
-            // Only prepare Stress once a page has painted. Dashboard leaves
-            // startup catch-up alone; Today also works during catch-up.
-            if (id == :today || (id == :dashboard && Nav.boot == null && DEMO == null)) { stress(c); }
-            else { stopStress(); }
+            t.draw(dc, self, c, key());
         }
-        var at = loop.indexOf(id);
-        if (at >= 0) { Draw.dots(dc, loop.size(), at, id == :dashboard ? RaringPage.DOTS_R : Draw.EDGE - 4); }
-        var tabs = wind == null ? pageNames() : null;
-        if (tabs != null) {
-            Draw.pageTabs(dc, tabs, side);
-            Draw.startHint(dc);
-        } else if (id == :week || id == :dashboard) { Draw.startHint(dc); }
-        else if (id != :stress && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
+        // Only prepare Stress once a page has painted. Raring Today leaves
+        // startup catch-up alone; What added up also works during catch-up.
+        if (id == :dashboard && (side == 1 || (home && Nav.boot == null && DEMO == null))) { stress(c); }
+        else if (id != :stress) { stopStress(); }
+        var names = wind == null ? pageNames() : null;
+        if (t != null) {
+            var order = Topics.ORDER;
+            Draw.dots(dc, order.size(), order.indexOf(id), home ? RaringPage.DOTS_R : Draw.EDGE - 4);
+        }
+        if (names != null) { Draw.pageDots(dc, names.size(), side); }
+        if (names != null || id == :week || home) { Draw.startHint(dc); }
+        else if (t == null && (_more > 0 || _top > 0)) { Draw.scroll(dc, _top, _top + _more + 1); }
         // The first dashboard frame and the collector do not load Weight's cache.
-        _weightAction = id == :dashboard && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
+        _weightAction = home && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
         if (_weightAction != null) {
             Draw.ring(dc, 73, CHECK_IN_Y, 114, 22);
             Draw.centre(dc, CHECK_IN_Y + 16, Weight.dashboardLabel(_weightAction), 15, Draw.ink);
@@ -874,9 +817,10 @@ class PageView extends WatchUi.View {
         }
         if (DEMO != null) {
             var stats = System.getSystemStats();
-            var names = {:dashboard => "dashboard", :today => "today", :sleep => "sleep", :week => "week", :trends => "trends", :bigger => "bigger",
+            var labels = {:dashboard => "dashboard", :sleep => "sleep", :week => "week", :bigger => "bigger",
                 :morning => "morning", :evening => "evening", :made => "made", :stress => "stress"};
-            var pageName = wind != null ? "winddown" : names[id];
+            var pageName = wind != null ? "winddown" : labels[id];
+            if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
             if (id == :stress && side > 0) { pageName = side == 1 ? "stress-today" : "stress-movement"; }
             System.println("Raring demo draw light=" + Draw.light + " page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
@@ -888,6 +832,13 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _view;
     function initialize(view) { BehaviorDelegate.initialize(); _view = view; }
     function onNextPage() { return _view.turn(1); }
+    // Holding Up opens the page picker, also where Start has its own action.
+    function onMenu() {
+        var names = _view.pageNames();
+        if (names == null) { return false; }
+        _view.openPages(names);
+        return true;
+    }
     function onPreviousPage() { return _view.turn(-1); }
     function onSwipe(evt) {
         // Mapped page behaviors are consumed above; handle raw vertical

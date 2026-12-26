@@ -15,11 +15,14 @@ module Nav {
     var _pendingReminder = null;
     var _openedReminder = null;
 
-    function takeStressLaunch() {
+    // The page a face hold asks for, once: [topic, page key], else null.
+    // Complications are Recovery 0, Exertion 1, Sleep 2 and Stress 3.
+    function takeRoute() {
         var state = RaringApp.launchState;
-        if (state == null || state[:launchedFromComplication] != 3) { return false; }
+        var id = state == null ? null : state[:launchedFromComplication];
+        if (!(id instanceof Number) || id < 0 || id > 3) { return null; }
         RaringApp.launchState = null;
-        return true;
+        return [[:sleep, :recovery], [:dashboard, :effort], [:sleep, :tonight], [:stress, :stress]][id];
     }
 
     function readReminder() {
@@ -91,7 +94,12 @@ module Nav {
 
     // Called after the setup/review gate, using the current snapshot and time.
     function entry(c) {
-        if (takeStressLaunch()) { return page(:stress); }
+        var route = takeRoute();
+        if (route != null) {
+            var held = new PageView(route[0]);
+            held.show(route[0], route[1]);
+            return [held, new PageDelegate(held)];
+        }
         var data = takeReminder(c);
         if (data == null) { return page(:dashboard); }
         var p = new PageView(:sleep);
@@ -172,19 +180,13 @@ module Nav {
 
     function eveningTime(c) { return Clock.secondOf(c[:now], c[:tz]) >= 18 * 3600; }
 
-    function eveningAvailable(c) {
-        return eveningTime(c) && Score.exertion(c[:dd]) != null;
-    }
-
-    // The first open of a morning with something to say about last night,
-    // or of an evening, shows that update once. Mornings are before noon and
-    // evenings from 18:00 local; the update is marked shown when it opens, so
-    // the second open of the day goes straight to the dashboard.
+    // The first open of a morning with something to say about last night shows
+    // that update once. Mornings are before noon; the update is marked shown
+    // when it opens, so the second open goes straight to Raring Today.
     function dueUpdate(c) {
         var dd = c[:dd];
         if (dd == null) { return null; }
         if (Clock.secondOf(c[:now], c[:tz]) < 12 * 3600 && dd["mu"] != 1 && Plan.morning(c) != null) { return :morning; }
-        if (dd["eu"] != 1 && eveningAvailable(c)) { return :evening; }
         return null;
     }
 
