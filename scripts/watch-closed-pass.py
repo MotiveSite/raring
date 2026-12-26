@@ -5,9 +5,10 @@ Watch shell, heavy pool:
     python3 scripts/watch-closed-pass.py [--device DEVICE] [--prg PRG] [--runs N] [EVIDENCE_DIR]
 
 Each run installs the release build in a fresh simulator, lets the pass that runs while the app is open
-finish, closes the app with Back and waits for the next timed pass. Any service crash fails the check and
-is never retried: paged code once ended most closed passes with "File Read Error", which no test build or
-image-size check showed. --prg checks an already built package instead of building this checkout.
+finish, closes the app with Back and waits for the next timed pass. A service crash, or no timed pass after
+closing, fails the check and is never retried: paged code once ended most closed passes with "File Read
+Error", which no test build or image-size check showed. --prg checks an already built package instead of
+building this checkout.
 """
 import argparse
 import importlib
@@ -40,7 +41,7 @@ def wait_for(log, pattern, pid, seconds):
 
 
 class NotJudged(Exception):
-    """No pass ran with the app closed, and nothing crashed: the run says nothing about the package."""
+    """The app was not closed between its two passes, and nothing crashed: the run says nothing about the package."""
 
 
 class Refused(Exception):
@@ -80,24 +81,28 @@ def one_run(key_check, run_dir, prg, device, evidence):
                             evidence.with_suffix('.app.log').read_bytes():
                         raise Refused()
                     raise NotJudged('no pass while the app was open')
-                opened = re.findall(r'^RUN at=(\d+)', log.read_text(errors='replace'), re.M)
-                if len(opened) != 1:
-                    if crash() is not None:
-                        return f'crashed while open: {crash()}'
-                    raise NotJudged('the next hour began before the app closed')
-                closed_at = log.stat().st_size
                 window = key_check.simulator_window()
                 subprocess.run(['xdotool', 'mousemove', '--window', window, str(1 + back['x'] + back['width'] // 2),
                                 str(26 + back['y'] + back['height'] // 2), 'click', '1'], check=True, timeout=10)
                 app.wait(timeout=20)
+                # Read once the app has exited: a pass logged while it was open or closing is not a closed pass.
+                before = log.read_bytes()
+                opened = re.findall(rb'^RUN at=(\d+)', before, re.M)
+                if len(opened) != 1:
+                    if crash() is not None:
+                        return f'crashed while open: {crash()}'
+                    raise NotJudged('the next hour began before the app closed')
                 # The collector logs RUN once an hour, so the next one is a timed pass in the next hour.
-                wait_for(log, rf'^RUN at=(?!{opened[0]}\b)', sim.pid, NEXT_HOUR_TIMEOUT)
+                wait_for(log, rf'^RUN at=(?!{opened[0].decode()}\b)', sim.pid, NEXT_HOUR_TIMEOUT)
+                # Asked now: the simulator can also end during the wait for a crash log.
+                ended = sim.poll() is not None
                 # A crash late in a pass is written after its first line: give it five more simulated minutes.
                 wait_for(log.parent / 'CIQ_LOG.YML', '^Error', sim.pid, 10)
                 if crash() is not None:
                     return f'crashed closed: {crash()}'
-                if b'RUN at=' not in log.read_bytes()[closed_at:]:
-                    raise NotJudged('no timed pass after closing')
+                if b'RUN at=' not in log.read_bytes()[len(before):]:
+                    why = 'the simulator ended' if ended else f'the {NEXT_HOUR_TIMEOUT} s wait ran out'
+                    return f'no timed pass after closing, {why} (rerun on a quiet host to tell a busy host from a real fault)'
                 return 'passed'
     except (key_check.SimulatorNotStarted, key_check.Failure, subprocess.SubprocessError) as error:
         if crash() is not None:
@@ -142,7 +147,8 @@ def inside(device, runs):
         print(f'run {run}: {result}', flush=True)
         results.append(result)
     passed = results.count('passed')
-    print(f'closed pass on {device}: {passed} of {runs} runs passed', flush=True)
+    failed = ''.join(f'; run {run}: {result}' for run, result in enumerate(results) if result != 'passed')
+    print(f'closed pass on {device}: {passed} of {runs} runs passed{failed}', flush=True)
     return 0 if passed == runs else 1
 
 
