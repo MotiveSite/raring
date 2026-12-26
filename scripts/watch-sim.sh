@@ -33,6 +33,8 @@ if [[ -z ${WATCH_SIM_DISPLAY:-} ]]; then
   display=(-d)
   # xvfb-run scans from the current number when it parses -a.
   [[ -z ${WATCH_SIM_XDISPLAY:-} ]] || display=(-n "$WATCH_SIM_XDISPLAY" -a)
+  # No socket in /tmp: that folder is shared with the host, and in a private network -d always takes :0, so
+  # Xvfb would replace and then delete the X0 socket of a live session. Clients use the private abstract one.
   exec xvfb-run "${display[@]}" -s "-screen 0 1280x1024x24 -nolisten unix" "$0" "$@"
 fi
 
