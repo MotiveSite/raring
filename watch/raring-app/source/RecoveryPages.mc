@@ -91,17 +91,23 @@ module RecoveryPages {
         if (rec != null && rec > 0) { RaringPage.arc(dc, 215, RaringPage.recDeg(rec), Draw.recColour(rec)); }
         RaringPage.tick(dc, RaringPage.recDeg(RaringPage.TYPICAL), Draw.ink);
         title(dc, "Recovery");
-        if (rec == null) {
-            var checked = p[:checked];
-            Draw.centre(dc, checked == null ? 80 : 74, "No score", 32, Draw.ink);
-            Draw.centre(dc, checked == null ? 106 : 97, p[:why], 19, Draw.grey);
-            Draw.centre(dc, 114, checked, 15, Draw.grey);
-        } else {
+        var note = nightNote(c, p);
+        var waiting = p[:checked] != null;
+        if (rec != null) {
             Draw.centre(dc, 90, rec.toString(), 60, Draw.recColour(rec));
-            Draw.centre(dc, 111, standing(rec), 17, Draw.grey);
+            Draw.centre(dc, 111, note == null ? standing(rec) : note, 17, note == null ? Draw.grey : Draw.caution);
+        } else if (waiting) {
+            Draw.centre(dc, 66, "No score", 28, Draw.ink);
+            Draw.centre(dc, 87, p[:why], 18, Draw.grey);
+            Draw.centre(dc, 104, note, 15, Draw.grey);
+            Draw.centre(dc, 120, "Sync in Garmin Connect", 14, Draw.grey);
+        } else {
+            Draw.centre(dc, 80, "No score", 32, Draw.ink);
+            Draw.centre(dc, 106, p[:why], 19, Draw.grey);
+            Draw.centre(dc, 119, note, 14, Draw.caution);
         }
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(44, 120, 226, 120);
+        dc.drawLine(44, 124, 226, 124);
         readingRow(dc, 144, "Slept", p[:slept] == null ? "–" : hm(p[:slept]), p[:need] == null ? "need –" : "of " + hm(p[:need]), p[:sleptLevel], p[:slept] == p[:need]);
         readingRow(dc, 173, "HRV", p[:hrv] == null ? "–" : p[:hrv] + " ms", p[:uhrv] == null ? "usual –" : "usual " + p[:uhrv], p[:hrvLevel], p[:hrv] == p[:uhrv]);
         readingRow(dc, 202, "Rest HR", p[:rhr] == null ? "–" : p[:rhr] + " bpm", p[:urhr] == null ? "usual –" : "usual " + p[:urhr], p[:rhrLevel], p[:rhr] == p[:urhr]);

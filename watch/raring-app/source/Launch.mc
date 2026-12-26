@@ -7,6 +7,8 @@ import Toybox.Time;
 module Launch {
     function open(app) {
         Store.keep = true;
+        // A month that has ended keeps its resting HR and HRV even if Bigger picture is never opened.
+        Plan.keepMeansOnTurn(PersonalReads.today(Nav.now()));
         // Every 5 minutes, the shortest interval allowed; it stays registered
         // while the app is closed.
         Background.registerForTemporalEvent(new Time.Duration(5 * 60));

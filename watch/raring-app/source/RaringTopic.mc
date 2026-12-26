@@ -55,11 +55,10 @@ class RaringTopic extends Topic {
         } else if (y >= RaringPage.SCORES_Y && x >= 130) {
             view.go(:dashboard, :effort);
         } else if (y >= RaringPage.SCORES_Y || t[:status] != null) {
-            if (y >= RaringPage.SCORES_Y && view.offers(:sleep, :recovery)) {
+            if (y >= RaringPage.SCORES_Y || Pages.plan(:morning, c) != null ||
+                    PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
                 view.go(:sleep, :recovery);
-            } else if (Pages.plan(:morning, c) != null || PersonalAppHost.WAITING.equals(PersonalAppHost.status(c[:now]))) {
-                view.push(:morning);
-            } else if (PersonalAppHost.status(c[:now]) != null) {
+            } else {
                 view.push(:garmin);
             }
         }

@@ -1976,28 +1976,6 @@ function stressWrote(dc, text) {
 }
 
 (:test)
-function appLastNightStillScrollsWhenEveningIsAvailable(logger as Test.Logger) as Boolean {
-    fresh();
-    try {
-        var d = Calendar.civil(2027, 1, 19);
-        Nav.clock = local(d, 19, 0);
-        Goals.confirm(d, Goals.settings());
-        Store.putDay(d, {"c" => 30000, "t" => 20.0, "rc" => 72, "rh" => 52, "hv" => 48,
-            "sl" => 440, "ss" => 78, "nb" => 495, "sdb" => 35.0});
-        for (var i = 1; i <= 6; i++) { Store.putDay(d - i, {"rh" => 50, "hv" => 47}); }
-        var view = new PageView(:morning);
-        view.pushed = true;
-        var input = new PageDelegate(view);
-        Test.assert(wrote(view, "RECOVERY") && wrote(view, "Resting HR") && !wrote(view, "Est. sleep debt"));
-        Test.assert(input.onNextPage() && view.id == :morning && wrote(view, "Est. sleep debt") && !wrote(view, "Resting HR"));
-        Test.assert(input.onPreviousPage() && view.id == :morning && wrote(view, "Resting HR"));
-    } finally {
-        fresh();
-    }
-    return true;
-}
-
-(:test)
 function appWhatMadeListScrollsThreeRowsAtATimeWithinBounds(logger as Test.Logger) as Boolean {
     fresh();
     Nav.clock = T0;
@@ -2097,10 +2075,6 @@ function appPagesStopForTheReviewOnceTheWeekCloses(logger as Test.Logger) as Boo
     input.onPreviousPage();
     Test.assert(page.id == :dashboard && page.side == 1);
     Nav.clock = null;
-    // An update isn't one of the five: Up and Down leave it where it is.
-    var morning = new PageView(:morning);
-    new PageDelegate(morning).onNextPage();
-    Test.assert(morning.id == :morning);
     return true;
 }
 
@@ -4774,17 +4748,18 @@ function lastNightStaysSilentWhileSickOrWithTooFewNights(logger as Test.Logger) 
 }
 
 (:test)
-function theSuggestionIsDrawnInAmberAtTheEndOfLastNight(logger as Test.Logger) as Boolean {
+function theSuggestionIsDrawnInAmberOnReadiness(logger as Test.Logger) as Boolean {
     fresh();
     Nav.clock = T0;
     var d = Nav.context()[:d];
     usualFourteen(d);
     Store.putDay(d, {"hv" => 47, "rh" => 52, "sl" => 441});
     var dc = new PageDc();
-    drawn(new PageView(:morning), dc);
+    var v = new PageView(:sleep);
+    drawn(v, dc);
     Test.assert(dc.colours["Unwell? Menu › I'm sick"] == Draw.caution);
     Store.put("sk", 1);
-    Test.assert(!wrote(new PageView(:morning), "Unwell? Menu › I'm sick"));
+    Test.assert(!wrote(v, "Unwell? Menu › I'm sick"));
     Nav.clock = null;
     return true;
 }
@@ -5235,24 +5210,6 @@ function morningShowsMeasuredZeroAndDirectionWithoutDuplicatingGarmin(logger as 
     c[:dd]["sdb"] = 59.6;
     r = Plan.morning(c);
     Test.assert(r.size() == 1 && r[0][1].equals("1 h 00"));
-    return true;
-}
-
-(:test)
-function morningDrawsTheDebtColourForItsRoundedMinutes(logger as Test.Logger) as Boolean {
-    fresh();
-    Nav.clock = T0;
-    var d = Nav.context()[:d];
-    var v = new PageView(:morning);
-    var cases = [[29.4, "29 min"], [29.6, "30 min"], [59.4, "59 min"], [59.6, "1 h 00"]];
-    for (var i = 0; i < cases.size(); i++) {
-        Store.putDay(d, {"sl" => 480, "nb" => 480, "sdb" => cases[i][0]});
-        var dc = new PageDc();
-        drawn(v, dc);
-        var want = i == 0 ? Draw.ink : i == 3 ? Edge.RED : Edge.AMBER;
-        Test.assert(dc.colours[cases[i][1]] == want);
-    }
-    Nav.clock = null;
     return true;
 }
 

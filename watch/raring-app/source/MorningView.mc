@@ -70,7 +70,7 @@ class MorningView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        Draw.crumb(dc, "This morning");
+        RecoveryPages.title(dc, "This morning");
         var rows = MorningPage.rows();
         if (DEMO != null) { System.println("Raring demo draw page=this-morning"); }
         if (rows.size() == 0) {
@@ -79,8 +79,13 @@ class MorningView extends WatchUi.View {
         }
         if (page >= rows.size()) { page = rows.size() - 1; }
         var lines = MorningPage.lines(rows[rows.size() - 1 - page], PersonalReads.today(Nav.now()));
-        for (var i = 0; i < lines.size(); i++) {
-            Draw.centre(dc, 70 + 18 * i, lines[i], i == 0 ? 18 : 16, i == 0 ? Draw.grey : Draw.ink);
+        // The day, then the asks, the closed-app passes and what the night came to.
+        Draw.centre(dc, 57, lines[0], 17, Draw.grey);
+        var y = 79;
+        for (var i = 1; i < lines.size(); i++) {
+            if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 7; }
+            Draw.centre(dc, y, lines[i], 16, Draw.ink);
+            y += 17;
         }
     }
 
