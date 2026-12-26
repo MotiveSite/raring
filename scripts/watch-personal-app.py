@@ -238,7 +238,8 @@ def case_requests(runner, phase):
     if phase == 'interrupt-midnight':
         return [token, *(runner.read_request('hr', n, n) for n in (runner.LAST - 2, runner.LAST - 1))], {}
     if phase == 'resume-midnight':
-        return [token, *(runner.read_request('hr', n, n) for n in (runner.LAST - 1, runner.LAST)), *ordered[age:age + 2]], {}
+        # The token held from the interrupted launch serves the resumed one.
+        return [*(runner.read_request('hr', n, n) for n in (runner.LAST - 1, runner.LAST)), *ordered[age:age + 2]], {}
     if phase == 'fill':
         # Nights 51, 52, 55, 56 and 57, oldest first: night 52 has no estimate and a date two nights share is read once.
         return [token, *(runner.read_request('hr', n, n) for n in FILL_DATES)], {}
@@ -253,7 +254,7 @@ def case_requests(runner, phase):
     if phase == 'competition':
         return [token, *runner.requests('morning')], {}
     if phase == 'competition-reopen':
-        return ordered, {}
+        return ordered[1:], {}
     return [token, *ordered], {}
 
 
