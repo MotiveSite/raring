@@ -220,3 +220,57 @@ function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) a
     Test.assert(Goals.settings()[Goals.ZONE2][1] == 165);
     return true;
 }
+
+(:debug)
+class WeekDc extends PageDc {
+    function initialize() { PageDc.initialize(); }
+    function drawRoundedRectangle(x, y, w, h, r) {}
+}
+
+(:debug)
+function paintsWeek(view, t) {
+    var dc = new WeekDc();
+    drawn(view, dc);
+    for (var i = 0; i < dc.text.size(); i++) { if (dc.text[i][1].equals(t)) { return true; } }
+    return false;
+}
+
+(:debug)
+function greyBars(view) {
+    var dc = new WeekDc();
+    drawn(view, dc);
+    var grey = 0;
+    for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.grey) { grey++; } }
+    return grey;
+}
+
+(:test)
+function weekTopicPaintsFourPagesAndOpensOnlyWhatItNames(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Nav.context()[:d];
+    var ws = Clock.weekStart(d);
+    Goals.confirm(d, weekGoals(2, 150, 20));
+    Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 75, Act.CARDIO, 75, 10, 90]]});
+    var view = new PageInputView(:week);
+    var titles = ["This week", "Day by day", "Weekly scores", "Last week"];
+    Test.assertEqual(4, view.pageNames().size());
+    for (var i = 0; i < titles.size(); i++) {
+        Test.assert(view.selectSide(i) && paintsWeek(view, titles[i]));
+    }
+    view.selectSide(0);
+    Test.assert(greyBars(view) == 0);
+    // Sick pauses what is still short, in grey.
+    Store.put("sk", 1);
+    Test.assert(paintsWeek(view, "Goals paused") && paintsWeek(view, "Paused") && greyBars(view) == 3);
+    Store.drop("sk");
+    // A tap on nothing stays, and By day moves across with Back returning.
+    Test.assert(view.tap(130, 66) && view.side == 0);
+    Test.assert(view.tap(96, 232) && view.side == 1);
+    Test.assert(view.back() && view.side == 0);
+    Test.assert(WeekPages.tapThisWeek(166, 232)[0] == :goals);
+    Test.assert(WeekPages.tapThisWeek(130, 111)[1] == Goals.STRENGTH && WeekPages.tapThisWeek(130, 187)[1] == Goals.ZONE45);
+    Test.assert(WeekPages.tapDays(90, 100, 3) == 0 && WeekPages.tapDays(154, 100, 3) == 3 && WeekPages.tapDays(176, 100, 3) == null);
+    Test.assert(WeekPages.tapScores(52, 90)[0] == :sleepSums && WeekPages.tapScores(52, 90)[1] == 0);
+    Test.assert(WeekPages.tapScores(182, 160)[0] == :goalSums && WeekPages.tapScores(182, 160)[1] == 5);
+    return true;
+}

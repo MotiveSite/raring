@@ -106,7 +106,7 @@ module WeekPages {
             left(dc, 34, y, row[:name], 20, row[:on] ? Draw.ink : Draw.grey);
             right(dc, 226, y, value, 19, colour);
             if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, 19) - 19, y - 7, 13, colour); }
-            goalBar(dc, y + 6, row, met ? Draw.good : Draw.ex);
+            goalBar(dc, y + 6, row, met ? Draw.good : row[:paused] ? Draw.grey : Draw.ex);
         }
         middle(dc, 96, 236, "By day ›", 17, pink());
         middle(dc, 166, 236, "Goals ›", 17, pink());
