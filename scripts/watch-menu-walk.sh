@@ -11,7 +11,7 @@ info=$HOME/.Garmin/ConnectIQ/Devices/$device/simulator.json
 wait_for=${WATCH_SIM_WAIT_FOR:-$(dirname "$(readlink -f "$0")")/wait-for}
 deadline=${WATCH_MENU_DEADLINE:-30}
 failure='Error:|Watchdog Tripped|[Oo]ut [Oo]f [Mm]emory|PERSONAL FAIL'
-order='^MENUCHECK order 0 1 2$'
+order='^MENUCHECK order 0 2 4$'
 
 # Match the simulator's device image origin below the menu bar (watch-sim.sh).
 button() {
@@ -90,9 +90,9 @@ if [[ ${WATCH_MENU_CASE:?} != connected ]]; then
     lines=$(last "$m" '^MENUCHECK lines ' || true)
     [[ $lines == 'MENUCHECK lines Sync now: Sync stopped | Garmin account: Sync stopped' ]] ||
       fail "open menu did not refresh after key rejection: $lines"
-    for ((i = 0; i < 3; i++)); do press "$down_x" "$down_y"; done
+    for ((i = 0; i < 4; i++)); do press "$down_x" "$down_y"; done
     wait_frame "$evidence/garmin-first.png" same_heading "$evidence/../unconnected/garmin-first.png"
-    for ((i = 0; i < 3; i++)); do press "$up_x" "$up_y"; done
+    for ((i = 0; i < 4; i++)); do press "$up_x" "$up_y"; done
     wait_frame "$evidence/sync-first.png" matches_rows "$evidence/../connected/menu.png" "$evidence/garmin-first.png"
   else
     await "$m" '^MENUCHECK lines Sync now: Connect Garmin \| Garmin account: Not connected$'
@@ -152,11 +152,12 @@ shoot "$evidence/after-sync.png"
 synced=$(last "$m" '^MENUCHECK dash ')
 [[ $(field "$synced" sk) == false && $(field "$synced" lo)-$(field "$synced" hi) == "$band" ]] || fail "Sync now moved the band: $synced"
 
-# I'm sick is the second item: the sick band, then the normal one back.
+# I'm sick is below Sync now and This morning: the sick band, then the normal one back.
 m=$(mark)
 press "$start_x" "$start_y"
 await "$m" '^MENUCHECK shown$'
 m=$(mark)
+press "$down_x" "$down_y"
 press "$down_x" "$down_y"
 press "$start_x" "$start_y"
 await "$m" '^MENUCHECK sick$'
@@ -169,6 +170,7 @@ m=$(mark)
 press "$start_x" "$start_y"
 await "$m" '^MENUCHECK shown$'
 m=$(mark)
+press "$down_x" "$down_y"
 press "$down_x" "$down_y"
 press "$start_x" "$start_y"
 await "$m" '^MENUCHECK sick$'

@@ -184,7 +184,8 @@ class WalkDriver:
             self.last = frame.tobytes()
         if action in ('account', 'sync'):
             # Menu2 provides no focus event or getter. Observe every native row change.
-            for _ in range(3):
+            # Garmin account is below Sync now, This morning, I'm sick and Bedtime reminder.
+            for _ in range(4):
                 self.press('down' if action == 'account' else 'up')
                 self.last = self.frame(self.last).tobytes()
             self.press('enter')

@@ -118,7 +118,7 @@ class KeyWalkCases {
 
     function menu(what) as Void {
         if (what == :shown) {
-            KeyCheckAssert.that(_dashboard && !_opened && Menu._menu.findItemById(:garmin) == 3,
+            KeyCheckAssert.that(_dashboard && !_opened && Menu._menu.findItemById(:garmin) == 4,
                 "native start menu with garmin account in its actual row");
             KeyWalk.mark("menu");
         }
