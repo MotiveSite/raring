@@ -418,7 +418,7 @@ module Pages {
         side(dc, low ? 34 : 226, "age " + actual, low, Draw.ink);
         var s = Plan.biggestStep(d);
         if (s != null) {
-            Draw.centre(dc, 187, "Biggest step", 18, Draw.ink);
+            Draw.centre(dc, 187, "Garmin ranks first", 18, Draw.ink);
             Draw.centre(dc, 209, aim(s), 20, Draw.ink);
         } else if (change != null) {
             Draw.centre(dc, 196, change, 20, better(p[:change], true));
@@ -464,7 +464,7 @@ module Pages {
         var key = part[0];
         var target = part[2];
         var ok = met(part);
-        if (biggest) { Draw.centre(dc, 60, "Biggest step", 18, Draw.ink); }
+        if (biggest) { Draw.centre(dc, 60, "Garmin ranks first", 18, Draw.ink); }
         Draw.centre(dc, 86, factorName(key), 24, Draw.ink);
         if (target == null) {
             Draw.centre(dc, 138, mark(part[1]), 44, Draw.ink);

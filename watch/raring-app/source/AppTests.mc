@@ -6533,3 +6533,31 @@ function weightCheckInAnswersTheFocusedActionFromStart(logger as Test.Logger) as
     fresh();
     return true;
 }
+
+// Missing history is never worded as a change; a measured zero is.
+(:test)
+function weightChangeTellsMissingHistoryFromNoChange(logger as Test.Logger) as Boolean {
+    var units = ["kg", "lb"];
+    for (var i = 0; i < units.size(); i++) {
+        var d = LayoutPages.setup(:usual, 17, 40, :empty, {});
+        var level = LayoutPages.weightChange(d, i == 1, true);
+        Test.assert(wrote(level, "Level") && wrote(level, "in 30 days") && !wrote(level, "Not enough to compare"));
+        Test.assert(wrote(level, i == 1 ? "172.0 lb" : "78.0 kg"));
+        d = LayoutPages.setup(:usual, 17, 40, :empty, {});
+        var thin = LayoutPages.weightChange(d, i == 1, false);
+        Test.assert(wrote(thin, "Not enough to compare") && !wrote(thin, "Level"));
+        Test.assert(wrote(thin, "Last reading " + Weight.date(d)) && !wrote(thin, "Trend through " + Weight.date(d)));
+    }
+    fresh();
+    return true;
+}
+
+// Every goal short in a sick week says so on the row's mark and the note.
+(:test)
+function appReviewKeepsPausedRowsReadable(logger as Test.Logger) as Boolean {
+    var view = LayoutPages.build(:reviewPart, :usual);
+    Test.assert(wrote(view, "Week paused") && wrote(view, "3 paused · sick"));
+    Test.assert(wrote(view, "110 of 150") && wrote(view, "12 of 20") && wrote(view, "1 of 2"));
+    fresh();
+    return true;
+}

@@ -349,13 +349,15 @@ module Weight {
                     Draw.centre(dc, 217, value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + " a week", 18, Draw.ink);
                 }
             } else {
-                Draw.centre(dc, 100, !verified ? staleText() : "No change yet", 28, Draw.ink);
+                Draw.centre(dc, 100, !verified ? staleText() : "Not enough to compare", 24, Draw.ink);
                 var checked = _saved["checked"];
                 var why = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
                     last == null ? "No Garmin reading yet" : _today - last[0] > 3 ? "No recent readings" :
                     Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded";
                 Draw.centre(dc, 130, why, 20, Draw.ink);
-                if (verified && last != null) { Draw.centre(dc, 156, "Trend through " + Weight.date(last[0]), 18, Draw.ink); }
+                if (verified && last != null) {
+                    Draw.centre(dc, 156, (last[2] == null ? "Last reading " : "Trend through ") + Weight.date(last[0]), 18, Draw.ink);
+                }
             }
             Draw.centre(dc, 237, "Options ›", 20, Draw.link);
             Draw.startHint(dc);

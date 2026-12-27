@@ -354,6 +354,19 @@ module LayoutPages {
         Weight.save(1, d, d - rows.size() + 1, rows, now);
     }
 
+    // Forty days of one weight, or a single reading with nothing to compare.
+    function weightChange(d, pounds, steady) {
+        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
+        Weight.setUnit(pounds ? "lb" : "kg");
+        var rows = new [40];
+        for (var i = 0; i < rows.size(); i++) { rows[i] = steady || i == rows.size() - 1 ? [78000, null] : []; }
+        Weight.save(1, d, d - rows.size() + 1, rows, Nav.now());
+        var v = new Weight.Chart();
+        v.reload();
+        v.screen = :changes;
+        return v;
+    }
+
     function topic(id, page) {
         var v = new PageView(id);
         v.show(id, page);
@@ -489,6 +502,11 @@ module LayoutPages {
             v.screen = :changes;
             return v;
         }
+        if (name == :weightLevel || name == :weightThin) {
+            var d = setup(variant, 17, 40, :empty, {});
+            var v = weightChange(d, variant == :wide, name == :weightLevel);
+            return v;
+        }
         var chart = [:weightTrend, :weightChanges, :weightReading];
         if (chart.indexOf(name) >= 0) {
             biggerDays(variant);
@@ -514,9 +532,12 @@ module LayoutPages {
         }
         if (name == :review) { setup(variant, 7, 20, :review, {}); return new Pages.ReviewView(); }
         if (name == :reviewPart) {
+            // A sick week with every goal short: the longest rows.
             var d = setup(variant, 7, 20, :review, {});
             var ws = Clock.weekStart(d) - 7;
-            Store.putDay(ws, {"sk" => 1, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
+            var minutes = variant == :wide ? 130 : 110;
+            for (var i = 1; i < 7; i++) { Store.putDay(ws + i, {}); }
+            Store.putDay(ws, {"sk" => 1, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 150, Act.CARDIO, minutes, 12, 10]]});
             return new Pages.ReviewView();
         }
         var edits = [:reviewEdit, :reviewEditing, :reviewZone, :reviewHard, :reviewPill, :reviewOff];
@@ -672,6 +693,6 @@ function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 function biggerTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:longer, :longerShort, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat, :factors,
         :weightTrend, :weightChanges, :weightReading,
-        :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare, :fatChanges]));
+        :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare, :fatChanges, :weightLevel, :weightThin]));
     return true;
 }

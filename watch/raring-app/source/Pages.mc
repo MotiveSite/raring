@@ -765,20 +765,33 @@ class ReviewView extends WatchUi.View {
             var y = 111 + 34 * i;
             var met = row[:status] == Goals.MET;
             var colour = met ? Draw.good : Draw.ink;
-            var value = (row[:status] == Goals.PAUSED ? "paused · " : "") + row[:done] +
-                (row[:status] == Goals.UNSCORED ? "+" : "") + " of " + row[:target];
+            var value = row[:done] + (row[:status] == Goals.UNSCORED ? "+" : "") + " of " + row[:target];
             WeekPages.left(dc, 34, y, row[:name], 20, Draw.ink);
-            var px = row[:status] == Goals.PAUSED ? 18 : 20;
-            WeekPages.right(dc, 226, y, value, px, colour);
-            if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, px) - 18, y - 7, 13, colour); }
+            WeekPages.right(dc, 226, y, value, 20, colour);
+            var mark = 226 - Draw.width(dc, value, 20) - 18;
+            if (met) { Draw.tick(dc, mark, y - 7, 13, colour); }
+            if (row[:status] == Goals.PAUSED) { pauseMark(dc, mark + 1, y); }
             var frac = row[:done].toFloat() / row[:target];
             Draw.bar(dc, 34, y + 8, 192, 7, frac, met ? Draw.good : Draw.ex);
             if (row[:status] == Goals.UNSCORED) { WeekPages.hatch(dc, 34 + (192 * frac).toNumber(), y + 8, 226, 7); }
         }
         var unscored = r[:unscored].size();
         var note = paused > 0 ? paused + " paused · sick" : unscored > 0 ? unscored + " not fully read" : null;
-        if (note != null) { Draw.centre(dc, 211, note, 18, Draw.ink); }
+        if (paused > 0) {
+            var x = 130 - (Draw.width(dc, note, 18) + 18) / 2;
+            pauseMark(dc, x, 211);
+            WeekPages.left(dc, x + 18, 211, note, 18, Draw.ink);
+        } else if (note != null) {
+            Draw.centre(dc, 211, note, 18, Draw.ink);
+        }
         Draw.centre(dc, 233, "Set this week ›", 20, Draw.link);
+    }
+
+    // Two upright bars on baseline y: this goal is paused.
+    private function pauseMark(dc, x, y) {
+        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y - 13, 4, 13);
+        dc.fillRectangle(x + 7, y - 13, 4, 13);
     }
 }
 
