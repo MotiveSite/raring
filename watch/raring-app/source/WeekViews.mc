@@ -444,7 +444,7 @@ module Pages {
                 else { Draw.centre(dc, top + 60, "Off", 40, Draw.ink); }
                 adjust(dc, MINUS_X, top + 46, false);
                 adjust(dc, 260 - MINUS_X, top + 46, true);
-                if (keys && at == g && !editing) { Draw.ring(dc, 32, top, 196, BIG); }
+                if (keys && at == g && !editing) { Draw.ring(dc, 32, top, 196, BIG - 4); }
                 top += BIG;
             }
             var label = editing ? "Done" : changed() ? save : keep;

@@ -162,7 +162,9 @@ module RaringPages {
     function drawFit(dc, days, at) {
         Pages.WeekPages.title(dc, "Effort vs aim");
         var n = counts(days);
-        Draw.centre(dc, 62, n[1] == 0 ? "No aim to compare" : n[0] + " of " + n[1] + (n[1] == 1 ? " day fit" : " days fit"), n[1] == 0 ? 22 : 25, Draw.ink);
+        // A picked day heads the page: there is no room for its date above its line.
+        if (at != null) { Draw.centre(dc, 62, Pages.WeekPages.dated(days[at][:day]), 22, Draw.ink); }
+        else { Draw.centre(dc, 62, n[1] == 0 ? "No aim to compare" : n[0] + " of " + n[1] + (n[1] == 1 ? " day fit" : " days fit"), n[1] == 0 ? 22 : 25, Draw.ink); }
         // The key draws the two marks it names.
         dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(66, 78, 5);
@@ -182,7 +184,7 @@ module RaringPages {
             var cx = column(i);
             if (i == at) {
                 dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(cx - 7, 90, 14, 101, 5);
+                dc.fillRoundedRectangle(cx - 7, 90, 14, 99, 5);
             }
             if (day[:lo] != null) {
                 dc.setColor(i == at ? Draw.paper : Draw.track, Graphics.COLOR_TRANSPARENT);
@@ -202,11 +204,11 @@ module RaringPages {
         }
         if (at != null) {
             var day = days[at];
-            Draw.centre(dc, 213, Pages.WeekPages.dated(day[:day]), 22, Draw.ink);
             var say = day[:e] == null ? "Not read"
                 : day[:est] ? "about " + day[:e] + " (estimate)"
                 : day[:lo] == null ? day[:e] + " · no aim" : day[:e] + (day[:prov] == true ? " · early aim " : " · aim ") + day[:lo] + "–" + day[:hi];
-            Draw.centre(dc, 237, say, 20, Draw.ink);
+            // High enough that the longest line fits the round edge at full size.
+            Draw.centre(dc, 205, say, 20, Draw.ink);
             return;
         }
         Pages.WeekPages.left(dc, 38, 209, Pages.WeekPages.date(days[0][:day]), 18, Draw.ink);

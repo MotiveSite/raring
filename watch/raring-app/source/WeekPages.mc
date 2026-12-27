@@ -196,7 +196,7 @@ module Pages {
             title(dc, "Day by day");
             var today = p[:today];
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.drawRoundedRectangle(44, DAY_Y + DAY_STEP * today - 17, 176, 21, 6);
+            dc.drawRoundedRectangle(44, DAY_Y + DAY_STEP * today - 17, 176, 20, 8);
             var names = ["Str", "Z2", "Z4–5"];
             var rows = p[:rows];
             for (var g = 0; g < rows.size(); g++) { middle(dc, GOAL_X + GOAL_STEP * g, 64, names[g], 20, Draw.ink); }

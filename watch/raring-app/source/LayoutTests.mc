@@ -21,6 +21,8 @@ class LayoutDc {
     static const MARK_GAP = 1.5;
 
     var items = [];
+    // Rounded outlines as [left, top, right, bottom], including the pen.
+    var outlines = [];
     private var _dc;
     private var _colour = 0xFFFFFF;
     private var _pen = 1;
@@ -33,7 +35,10 @@ class LayoutDc {
     function clearClip() {}
     function setColor(fg, bg) { _colour = fg; }
     function setPenWidth(w) { _pen = w; }
-    function clear() { items = []; }
+    function clear() {
+        items = [];
+        outlines = [];
+    }
     function getTextWidthInPixels(t, font) { return _dc.getTextWidthInPixels(t, font); }
 
     function drawText(x, y, font, t, just) {
@@ -65,6 +70,8 @@ class LayoutDc {
     }
 
     function drawRoundedRectangle(x, y, w, h, r) {
+        var half = _pen / 2.0;
+        outlines.add([x - half, y - half, x + w + half, y + h + half]);
         var corners = [[x + w - r, y + r, 0], [x + r, y + r, 90], [x + r, y + h - r, 180], [x + w - r, y + h - r, 270]];
         for (var i = 0; i < 4; i++) { add([:corner, corners[i][0], corners[i][1], r, corners[i][2], _pen]); }
         drawLine(x + r, y, x + w - r, y);
@@ -257,6 +264,17 @@ class LayoutDc {
                         found++;
                         break;
                     }
+                }
+            }
+        }
+        for (var i = 0; i < outlines.size(); i++) {
+            for (var j = i + 1; j < outlines.size(); j++) {
+                var a = outlines[i];
+                var b = outlines[j];
+                if (!holds([:fill, a[0], a[1], a[2], a[3]], [:fill, b[0], b[1], b[2], b[3]]) &&
+                    a[0] < b[2] + MARK_GAP && a[2] > b[0] - MARK_GAP && a[1] < b[3] + MARK_GAP && a[3] > b[1] - MARK_GAP) {
+                    System.println("rim " + page + ": two outlines run together at y " + b[1].toNumber());
+                    found++;
                 }
             }
         }
@@ -579,6 +597,15 @@ module LayoutPages {
             if (name == :fitSel) { v.topic().day = 12; }
             return v;
         }
+        // The longest lines a picked day can have.
+        if (name == :fitEarly || name == :fitEstimate) {
+            var d = setup(variant, 17, 20, :trends, {}) - 2;
+            var most = Math.pow(Math.E, Math.ln(1.0 + Score.TMAX)) - 1.0;
+            Store.putDay(d, name == :fitEarly ? {"c" => 80000, "t" => most + 0.05, "tg" => [86, 100, true]} : {"est" => 1000000.0});
+            var v = topic(:dashboard, :fit);
+            v.topic().day = 12;
+            return v;
+        }
         if (name == :fitLeftOut) {
             var last = setup(variant, 17, 20, :trends, {"edges" => true}) - 1;
             for (var i = 1; i < 14; i++) { Store.putDay(last - i, {}); }
@@ -655,6 +682,12 @@ module LayoutPages {
             weekDays(variant);
             var v = new PageView(:week);
             v.side = week.indexOf(name);
+            return v;
+        }
+        if (name == :daysSunday) {
+            Nav.clock = local(Clock.weekStart(weekDays(variant)) + 6, 20, 0);
+            var v = new PageView(:week);
+            v.side = 1;
             return v;
         }
         if (name == :day) { weekDays(variant); return new Pages.WeekDayView(Nav.context()[:d]); }
@@ -815,6 +848,7 @@ module LayoutPages {
                     Store.put("rv", {"wk" => Clock.weekStart(today), "set" => Goals.settings()});
                 }
                 dc.items = [];
+                dc.outlines = [];
                 view.onUpdate(dc);
                 view.onHide();
                 var page = names[i].toString() + "/" + variants[v].toString();
@@ -845,7 +879,7 @@ class LayoutAccount {
 
 (:test)
 function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitLeftOut, :made, :morning, :review, :about,
+    Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitEarly, :fitEstimate, :fitLeftOut, :made, :morning, :review, :about,
         :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy,
         :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewNone, :reviewNoneSick, :reviewGaps, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
         :reviewPill, :reviewOff, :checkInNone, :checkInDone, :checkInWait, :checkInLoading]));
@@ -895,6 +929,7 @@ function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
         var read = new Stress.Read(at, Clock.offset(at), true);
         feedStress(read, froms[i], froms[i] + 3600, 20);
         dc.items = [];
+        dc.outlines = [];
         Stress.drawPart(dc, daySession(read), Nav.context());
         Test.assertEqual(i == 1, dc.wrote("0 min"));
         Test.assertEqual(i == 0, dc.wrote("No readings"));
@@ -906,7 +941,7 @@ function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
 
 (:test)
 function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :sumGaps, :lastSick, :lastNone, :edit]));
+    Test.assertEqual(0, LayoutPages.check([:week, :days, :daysSunday, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :sumGaps, :lastSick, :lastNone, :edit]));
     // Screen, state, ticks, pause marks.
     var rows = [
         [:running, :zero, 0, 0], [:running, :none, 0, 0], [:running, :met, 3, 0], [:running, :over, 3, 0],
