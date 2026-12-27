@@ -481,6 +481,14 @@ module LayoutPages {
             v.top = factor;
             return v;
         }
+        if (name == :fatChanges) {
+            biggerDays(variant);
+            var v = new Weight.Chart();
+            v.reload();
+            v.selectMetric();
+            v.screen = :changes;
+            return v;
+        }
         var chart = [:weightTrend, :weightChanges, :weightReading];
         if (chart.indexOf(name) >= 0) {
             biggerDays(variant);
@@ -664,6 +672,6 @@ function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 function biggerTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:longer, :longerShort, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat, :factors,
         :weightTrend, :weightChanges, :weightReading,
-        :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare]));
+        :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare, :fatChanges]));
     return true;
 }

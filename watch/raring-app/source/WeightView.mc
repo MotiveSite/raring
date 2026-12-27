@@ -339,7 +339,7 @@ module Weight {
                 Draw.centre(dc, 105, "in " + main[1] + " days", 20, Draw.ink);
                 var first = last[0] - main[1];
                 period(dc, first, last[0]);
-                var ends = [[value(last[2] - main[0], false), Weight.date(first)], [value(last[2], false) + " " + unit(false), Weight.date(last[0])]];
+                var ends = [[value(last[2] - main[0], false), Weight.date(first)], [value(last[2], false) + (metric == Weight.FAT ? "" : " ") + unit(false), Weight.date(last[0])]];
                 for (var i = 0; i < ends.size(); i++) {
                     var just = i == 0 ? Graphics.TEXT_JUSTIFY_LEFT : Graphics.TEXT_JUSTIFY_RIGHT;
                     Draw.text(dc, i == 0 ? 42 : 218, 172, ends[i][0], 20, Draw.ink, just);
