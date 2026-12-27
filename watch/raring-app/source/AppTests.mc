@@ -1369,6 +1369,7 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
 module Feed {
     function steady(from, now) { return samples(from, now, 10, 120); }
     function minutely(from, now) { return samples(from, now, 60, 120); }
+    function silent(from, now) { return null; }
     function endpoint(from, now) { return new FakeIter([new FakeSample(now, 175)]); }
     // The watch's activity history, in whatever order a test gives it.
     var history = [];
@@ -4700,9 +4701,73 @@ function theReviewListsPausedGoalsInGreyAfterTheCountedOnes(logger as Test.Logge
     // With none counted the head says the week was paused.
     Store.putDay(ws, {"sk" => 1});
     Test.assert(wrote(new Pages.ReviewView(), "Week paused") && wrote(new Pages.ReviewView(), "3 paused · sick"));
+    Test.assert(wrote(new Pages.ReviewView(), "Not recorded") && !wrote(new Pages.ReviewView(), "0 of 150"));
     // Without a sick day it reads as before.
-    Store.putDay(ws, {});
+    Store.putDay(ws, {"c" => 600});
     Test.assert(wrote(new Pages.ReviewView(), "0 of 3 met") && !wrote(new Pages.ReviewView(), "3 paused · sick"));
+    Nav.clock = null;
+    return true;
+}
+
+// The first pass before 06:00 on Monday reaches back into Sunday and leaves a
+// day with no covered time, which is not a measured week.
+(:test)
+function theReviewShowsNoZerosForAWeekNothingWasMeasured(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    var ws = Clock.weekStart(Nav.context()[:d]);
+    var now = Clock.start(ws, Clock.offset(T0)) + 3 * 3600;
+    Nav.clock = now;
+    Store.put("rv", {"wk" => ws - 7, "set" => Goals.settings()});
+    Source.feed = new Lang.Method(Feed, :silent);
+    Source.activityFeed = new Lang.Method(Feed, :noHistory);
+    Source.scheduleFeed = [null, null];
+    try {
+        Test.assert(Collect.run(now));
+    } finally {
+        Source.feed = null;
+        Source.activityFeed = null;
+        Source.scheduleFeed = null;
+    }
+    Test.assert(Store.day(ws - 1)["c"] == 0 && Store.day(ws - 1)["as"] == null);
+    var view = new Pages.ReviewView();
+    Test.assert(wrote(view, "Not recorded") && wrote(view, "Set this week ›"));
+    Test.assert(!wrote(view, "0 of 3 met") && !wrote(view, "0 of 150") && !wrote(view, "7 days not recorded"));
+    // Start, a tap and Down each reach the goals, and Back returns.
+    var delegate = new Pages.ReviewDelegate(view);
+    Test.assert(delegate.onKey(new StartKey()) && !view.results);
+    Test.assert(view.back() && view.results && wrote(view, "Not recorded"));
+    Test.assert(view.tap(130, 130) && !view.results);
+    Test.assert(view.back() && view.results);
+    Test.assert(delegate.onNextPage() && !view.results);
+    // A day with heart rate and no workout is a real zero; the rest is missing.
+    Store.putDay(ws - 1, {"c" => 600});
+    view = new Pages.ReviewView();
+    Test.assert(wrote(view, "0 of 3 met") && wrote(view, "0 of 150") && wrote(view, "6 days not recorded"));
+    for (var d = ws - 6; d < ws - 1; d++) { Store.putDay(d, {"c" => 600}); }
+    Test.assert(wrote(view, "1 day not recorded"));
+    Store.putDay(ws - 7, {"c" => 600});
+    Test.assert(wrote(view, "0 of 3 met") && !wrote(view, "1 day not recorded") && !wrote(view, "0 days not recorded"));
+    Nav.clock = null;
+    return true;
+}
+
+// A saved workout is evidence without covered time, and a part-read week says
+// how much is missing ahead of its unread goals.
+(:test)
+function theReviewKeepsKnownTotalsOfAPartReadWeek(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    var ws = Clock.weekStart(Nav.context()[:d]) - 7;
+    Store.put("rv", {"wk" => ws, "set" => Goals.settings()});
+    Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
+    Store.putDay(ws + 6, {"c" => 0});
+    var view = new Pages.ReviewView();
+    Test.assert(wrote(view, "0 of 3 met") && wrote(view, "1 of 2") && wrote(view, "6 days not recorded"));
+    Store.putDay(ws, {"as" => [[3, 30, Act.CARDIO, -1, -1, 10]]});
+    Test.assert(wrote(view, "0+ of 150") && wrote(view, "6 days not recorded") && !wrote(view, "2 not fully read"));
+    for (var d = ws + 1; d < ws + 7; d++) { Store.putDay(d, {"c" => 600}); }
+    Test.assert(wrote(view, "2 not fully read"));
     Nav.clock = null;
     return true;
 }

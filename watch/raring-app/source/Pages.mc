@@ -747,19 +747,26 @@ class ReviewView extends WatchUi.View {
 
     // How many goals were met, then each goal against its target, as the Week
     // page's Last week draws it. A goal the watch couldn't read well enough, or
-    // that a sick day paused, says so and isn't counted.
+    // that a sick day paused, says so and isn't counted. A week with nothing
+    // measured shows no counts.
     private function lastWeek(dc) {
         var r = Plan.review(Nav.context());
         var from = Clock.weekStart(Nav.context()[:d]) - 7;
         WeekPages.title(dc, "Last week");
         Draw.centre(dc, 57, WeekPages.span(from, from + 6), 18, Draw.ink);
         var paused = r[:paused].size();
+        var days = measuredDays(from);
         // A week with every goal paused counts none of them.
-        var head = r[:scored] == 0 && paused > 0 ? "Week paused" : r[:met] + " of " + r[:scored] + " met";
-        Draw.centre(dc, 86, head, 28, Draw.ink);
-        var rows = r[:rows].slice(0, null);
-        rows.addAll(r[:unscored]);
-        rows.addAll(r[:paused]);
+        var head = r[:scored] == 0 && paused > 0 ? "Week paused" : days > 0 ? r[:met] + " of " + r[:scored] + " met" : null;
+        if (head != null) { Draw.centre(dc, 86, head, 28, Draw.ink); }
+        var rows = [];
+        if (days > 0) {
+            rows.addAll(r[:rows]);
+            rows.addAll(r[:unscored]);
+            rows.addAll(r[:paused]);
+        } else {
+            Draw.centre(dc, 130, "Not recorded", 22, Draw.ink);
+        }
         for (var i = 0; i < rows.size(); i++) {
             var row = rows[i];
             var y = 111 + 34 * i;
@@ -776,7 +783,11 @@ class ReviewView extends WatchUi.View {
             if (row[:status] == Goals.UNSCORED) { WeekPages.hatch(dc, 34 + (192 * frac).toNumber(), y + 8, 226, 7); }
         }
         var unscored = r[:unscored].size();
-        var note = paused > 0 ? paused + " paused · sick" : unscored > 0 ? unscored + " not fully read" : null;
+        // A part-read week's totals are only what was measured.
+        var missing = days > 0 ? 7 - days : 0;
+        var note = paused > 0 ? paused + " paused · sick" :
+            missing > 0 ? missing + (missing == 1 ? " day" : " days") + " not recorded" :
+            unscored > 0 ? unscored + " not fully read" : null;
         if (paused > 0) {
             var x = 130 - (Draw.width(dc, note, 18) + 18) / 2;
             pauseMark(dc, x, 211);
@@ -785,6 +796,17 @@ class ReviewView extends WatchUi.View {
             Draw.centre(dc, 211, note, 18, Draw.ink);
         }
         Draw.centre(dc, 233, "Set this week ›", 20, Draw.link);
+    }
+
+    // Days of the week from `ws` with a saved activity or heart rate read. A
+    // `c` of 0 only says the collector opened the day.
+    private function measuredDays(ws) {
+        var days = 0;
+        for (var d = ws; d < ws + 7; d++) {
+            var dd = Store.day(d);
+            if (dd != null && (dd["as"] instanceof Array || Score.num(dd["c"]) > 0)) { days++; }
+        }
+        return days;
     }
 
     // Two upright bars on baseline y: this goal is paused.

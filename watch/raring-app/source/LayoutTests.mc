@@ -540,6 +540,14 @@ module LayoutPages {
             Store.putDay(ws, {"sk" => 1, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 150, Act.CARDIO, minutes, 12, 10]]});
             return new Pages.ReviewView();
         }
+        if (name == :reviewNone || name == :reviewNoneSick || name == :reviewGaps) {
+            var d = setup(variant, 7, 20, :review, {});
+            var ws = Clock.weekStart(d) - 7;
+            for (var i = 0; i < 7; i++) { Store.putDay(ws + i, {"c" => 0}); }
+            if (name == :reviewNoneSick) { Store.putDay(ws, {"sk" => 1}); }
+            if (name == :reviewGaps) { Store.putDay(ws, {"c" => 600}); }
+            return new Pages.ReviewView();
+        }
         var edits = [:reviewEdit, :reviewEditing, :reviewZone, :reviewHard, :reviewPill, :reviewOff];
         var edit = edits.indexOf(name);
         if (edit >= 0) {
@@ -626,7 +634,7 @@ class LayoutAccount {
 function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitLeftOut, :made, :morning, :review, :about,
         :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy,
-        :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
+        :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewNone, :reviewNoneSick, :reviewGaps, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
         :reviewPill, :reviewOff, :checkInNone, :checkInDone, :checkInWait, :checkInLoading]));
     return true;
 }
