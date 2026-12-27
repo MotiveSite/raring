@@ -6516,3 +6516,20 @@ function weightCheckInTapsTheActionItShows(logger as Test.Logger) as Boolean {
     fresh();
     return true;
 }
+
+// Buttons alone, then a button after a swipe's focus move: one focus for both.
+(:test)
+function weightCheckInAnswersTheFocusedActionFromStart(logger as Test.Logger) as Boolean {
+    fresh();
+    LayoutPages.setup(:usual, 7, 20, :empty, {"weightFixture" => :nudge});
+    var view = new Weight.CheckIn();
+    var input = new Weight.CheckInDelegate(view);
+    view.onShow();
+    input.onNextPage();
+    input.onNextPage();
+    input.onPreviousPage();
+    pressStart(input);
+    Test.assert(Weight.interval() == 7 && Store.get(Weight.NUDGE_KEY)[0] == Weight.NUDGE_STEPS.indexOf(:dismiss));
+    fresh();
+    return true;
+}
