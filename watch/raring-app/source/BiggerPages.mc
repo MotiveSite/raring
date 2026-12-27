@@ -598,7 +598,7 @@ module Pages {
         var shown = w[:points].size();
         if (last == null) {
             Draw.centre(dc, 100, metric == Weight.WEIGHT ? "No Garmin weight" : "No body fat readings", 22, Draw.ink);
-            Draw.centre(dc, 128, w[:problem] == null ? "in the last " + Weight.DAYS + " days" : w[:problem], 20, Draw.ink);
+            Draw.centre(dc, 128, w[:problem] == null ? "in the last " + w[:covered] + " days" : w[:problem], 20, Draw.ink);
         } else if (w[:change] != null) {
             var delta = Weight.fmt(w[:change][0], metric, pounds, true);
             Draw.centre(dc, 76, delta.equals("0.0") ? "Level" : delta + " " + (metric == Weight.WEIGHT ? unit : "pts"), 40, Draw.ink);

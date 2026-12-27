@@ -41,9 +41,11 @@ module Weight {
             }
             if (!(latest instanceof Dictionary) || day["numOfWeightEntries"] == 0 ||
                 (latest.hasKey("calendarDate") && PersonalRanges.exactDate(latest["calendarDate"]) != d)) { return null; }
+            // Garmin's specification says kilograms, but its replies carry grams.
+            // Nobody weighs 1000 kg or 1 kg, so the size tells the two apart.
             var mass = Connect.number(latest["weight"]);
-            if (mass == null || !(mass >= 0.01 && mass <= 1000)) { return null; }
-            var grams = Math.round(mass * 1000).toNumber();
+            if (mass == null || !(mass >= 0.01 && mass <= 1000000)) { return null; }
+            var grams = Math.round(mass > 1000 ? mass : mass * 1000).toNumber();
             var fat = Connect.number(latest["bodyFat"]);
             fat = fat != null && fat >= 0.05 && fat <= 100 ? Math.round(fat * 10).toNumber() : null;
             var stamp = timestamp(latest["timestampGMT"]);

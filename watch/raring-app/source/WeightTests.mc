@@ -6,7 +6,7 @@ import Toybox.Test;
 (:debug)
 module WeightTestData {
     function summary(d, grams, fat, minute) {
-        var dto = {"calendarDate" => Clock.iso(d), "weight" => grams / 1000.0, "bodyFat" => fat};
+        var dto = {"calendarDate" => Clock.iso(d), "weight" => grams.toFloat(), "bodyFat" => fat};
         if (minute != null) { dto["timestampGMT"] = Clock.start(d, 0).toLong() * 1000 + minute * 60000; }
         return {"summaryDate" => Clock.iso(d), "numOfWeightEntries" => 2, "latestWeight" => dto};
     }
@@ -26,6 +26,68 @@ module WeightTestData {
         for (var i = 0; i < 14; i++) { rows[i] = i == 13 - since ? [78200, 210] : []; }
         return Weight.save(revision, day, day - 13, rows, now);
     }
+}
+
+// The official read as Garmin answers it: grams, though its specification says
+// kilograms. A morning check finds nothing; a later one finds yesterday's entry.
+(:test)
+function weightShowsALateManualEntryFromAGarminGramReply(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Connect.clock = T0;
+    Nav.clock = T0;
+    Weight.setUnit("kg");
+    var topic = new Pages.BiggerTopic();
+    var tail = Weight.tail(day);
+    Test.assert(Weight.start(T0, tail, net.method(:done)));
+    net.deliver(200, "header.payload.signature");
+    net.deliver(200, WeightTestData.reply([]));
+    Test.assert(biggerPage(topic, Nav.context(), :longer).indexOf("no trend") < 0);
+    var empty = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(empty.indexOf("No Garmin weight") >= 0 && empty.indexOf("in the last 15 days") >= 0);
+
+    Connect.clock = T0 + 240;
+    Nav.clock = Connect.clock;
+    Store.put("ga", Connect.clock);
+    Test.assert(Weight.start(Connect.clock, tail, net.method(:done)));
+    var entry = {"calendarDate" => Clock.iso(day - 1), "weight" => 70443.0, "bodyFat" => null,
+        "sourceType" => "MANUAL", "timestampGMT" => Clock.start(day - 1, 0).toLong() * 1000 + 25200000};
+    net.deliver(200, {"dailyWeightSummaries" => [{"summaryDate" => Clock.iso(day - 1), "numOfWeightEntries" => 1,
+        "latestWeight" => entry}], "totalAverage" => {"weight" => 70443.0}});
+    Test.assertEqual(200, net.status);
+    var overview = biggerPage(topic, Nav.context(), :longer);
+    Test.assert(overview.indexOf("70.4") >= 0 && overview.indexOf("no trend") >= 0);
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("70.4 kg") >= 0 && page.indexOf("scale, " + Weight.date(day - 1)) >= 0 &&
+        page.indexOf("Not enough for a trend") >= 0);
+    Weight.setUnit("lb");
+    Test.assert(biggerPage(topic, Nav.context(), :weight).indexOf("155.3 lb") >= 0);
+
+    // After midnight the reading keeps its date and claims no trend.
+    Nav.clock = T0 + Clock.DAY;
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("155.3 lb") >= 0 && page.indexOf("scale, " + Weight.date(day - 1)) >= 0 &&
+        page.indexOf("Waiting for Garmin") >= 0);
+    Weight.setUnit(:device);
+    Nav.clock = null;
+    fresh();
+    return true;
+}
+
+// Kilograms, as specified, still decode; an impossible mass rejects the reply.
+(:test)
+function weightDecodesGramsAndKilograms(logger as Test.Logger) as Boolean {
+    var day = 20800;
+    var masses = [70443, 70443.0d, 70.443, 1000, 1001, 1000001, 0, null];
+    var grams = [70443, 70443, 70443, 1000000, 1001, null, null, null];
+    for (var i = 0; i < masses.size(); i++) {
+        var rows = Weight.decode(WeightTestData.reply([{"summaryDate" => Clock.iso(day), "numOfWeightEntries" => 1,
+            "latestWeight" => {"weight" => masses[i]}}]), day, day);
+        Test.assert(grams[i] == null ? rows == null : rows[0][0] == grams[i]);
+    }
+    return true;
 }
 
 (:test)
