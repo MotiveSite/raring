@@ -362,3 +362,28 @@ function todaySoFarDropsItsTotalsWhenTheClockOrOffsetChanges(logger as Test.Logg
     } finally { view.onHide(); fresh(); }
     return true;
 }
+
+// One empty schedule reply keeps the last bed-by for ten seconds. A read of the
+// same night in that time can take away the only need it was worked out from.
+(:test)
+function tonightDropsAKeptBedByWhoseNeedHasGone(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2026, 12, 16);
+    seedWind(d, local(d, 22, 10));
+    Nav.clock = local(d, 20, 0);
+    SleepStory._emptyAt = null;
+    var first = Pages.RecoveryPages.tonight(Nav.context());
+    Test.assert(first[:bed] != null && first[:need][:min] != null);
+    // As the sleep read stores a night whose window it can't use.
+    var row = Store.day(d);
+    PersonalReads.merge(row, {"ws" => 0, "we" => 0, "pn" => 0, "pr" => 0});
+    Store.putDay(d, row);
+    Source.scheduleFeed = [null, null];
+    var p = Pages.RecoveryPages.tonight(Nav.context());
+    Pages.RecoveryPages.drawTonight(new LayoutDc(), Nav.context());
+    Test.assert(p[:bed] == null && p[:why] != null);
+    SleepStory._again.stop();
+    SleepStory._emptyAt = null;
+    fresh();
+    return true;
+}

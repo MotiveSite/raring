@@ -424,9 +424,11 @@ module RecoveryPages {
         var schedule = Source.schedule();
         var wake = bed[:wake];
         if (wake == null && schedule != null) { wake = schedule[1]; }
-        var out = {:sick => Snap.sick(), :bed => bed[:bed], :wake => wake, :need => n,
-            :usual => bed[:bed] != null && !bed[:scheduled]};
-        if (bed[:bed] == null) {
+        // A bed-by kept through one empty schedule reply can outlive the need it came from.
+        var by = n[:min] == null ? null : bed[:bed];
+        var out = {:sick => Snap.sick(), :bed => by, :wake => wake, :need => n,
+            :usual => by != null && !bed[:scheduled]};
+        if (by == null) {
             var status = bed[:status];
             out[:why] = bed[:limited] ? "Too far before your bedtime" : bed[:expired] ? "Bedtime has passed" :
                 n[:min] != null ? "Garmin wake unavailable" :
