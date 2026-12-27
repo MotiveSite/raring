@@ -180,7 +180,7 @@ module Weight {
         }
 
         function tap(x, y) {
-            if (screen == :changes || screen == :reading) { return y >= 186 && y <= 244 && options(); }
+            if (screen == :changes || screen == :reading) { return y >= 194 && y <= 244 && options(); }
             if (y >= 211 && y <= 247 && x >= 53 && x < 207) { return range(x < 105 ? 0 : x < 155 ? 1 : 2); }
             return y >= 48 && y <= 123 && start();
         }
@@ -324,21 +324,34 @@ module Weight {
         }
 
         function changes(dc) {
-            Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight change" : "Body fat change");
+            Pages.WeekPages.title(dc, metric == Weight.WEIGHT ? "Weight change" : "Body fat change");
             var verified = fresh();
-            var last = _points.size() == 0 ? null : _points[_points.size() - 1][0];
+            var n = _points.size();
+            var last = n == 0 ? null : _points[n - 1];
             var weekly = verified ? Weight.change(_saved, _points, _today, 7) : null;
             var monthly = verified ? Weight.change(_saved, _points, _today, 30) : null;
-            Draw.centre(dc, 75, !verified ? staleText() : last == null ? "No Garmin reading yet" : "Trend through " + Weight.date(last), 18, Draw.ink);
-            Draw.pair(dc, 39, 116, "Per week", weekly == null ? "--" : value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + "/wk", 21, Draw.ink);
-            Draw.pair(dc, 39, 151, "In " + (monthly == null ? 30 : monthly[1]) + " days", monthly == null ? "--" : value(monthly[0], true) + " " + unit(true), 21, Draw.ink);
-            var checked = _saved["checked"];
-            var detail = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
-                last != null && _today - last > 3 ? "No recent readings" :
-                weekly == null || monthly == null ? (Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded") :
-                weekly[1] > 7 ? "Weekly rate from " + weekly[1] + " days" : "Based on the trend";
-            Draw.centre(dc, 180, detail, 18, Draw.ink);
-            Draw.pill(dc, 194, 120, "Options");
+            var main = monthly != null ? monthly : weekly;
+            if (main != null) {
+                var delta = value(main[0], true);
+                if (delta.equals("0.0")) { Draw.centre(dc, 94, "Level", 44, Draw.ink); }
+                else { Draw.runs(dc, 94, [[delta, 48, Draw.ink], 5, [unit(true), 22, Draw.ink]], 130); }
+                Draw.centre(dc, 119, "in " + main[1] + " days", 22, Draw.ink);
+                Draw.centre(dc, 146, "Trend " + value(last[2] - main[0], false) + " to " + value(last[2], false) + " " + unit(false), 20, Draw.ink);
+                if (monthly != null && weekly != null) {
+                    Draw.centre(dc, 169, value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + " a week" +
+                        (weekly[1] > 7 ? " (" + weekly[1] + " days)" : ""), 20, Draw.ink);
+                }
+                Draw.centre(dc, 190, "Trend through " + Weight.date(last[0]), 18, Draw.ink);
+            } else {
+                Draw.centre(dc, 100, !verified ? staleText() : "No change yet", 28, Draw.ink);
+                var checked = _saved["checked"];
+                var why = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
+                    last == null ? "No Garmin reading yet" : _today - last[0] > 3 ? "No recent readings" :
+                    Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded";
+                Draw.centre(dc, 130, why, 20, Draw.ink);
+                if (verified && last != null) { Draw.centre(dc, 156, "Trend through " + Weight.date(last[0]), 18, Draw.ink); }
+            }
+            Draw.pill(dc, 199, 120, "Options");
             Draw.startHint(dc);
         }
 

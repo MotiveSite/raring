@@ -208,8 +208,9 @@ function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) a
     paint(new Pages.WeekSumsView(0, true));
     var view = new Pages.WeekGoalsView();
     paint(view);
-    view.tap(202, 126);
-    Test.assert(Goals.settings()[Goals.ZONE2][1] == 150);
+    view.tap(130, 145);
+    view.tap(206, 132);
+    Test.assert(view.editor.set[Goals.ZONE2][1] == 165 && Goals.settings()[Goals.ZONE2][1] == 150);
     // Back during a button edit drops only that edit.
     view.move(-1);
     view.pick();
@@ -217,8 +218,9 @@ function weekViewsPaintAndTheEditorKeepsOnlyWhatIsSaved(logger as Test.Logger) a
     view.back();
     Test.assert(!view.back());
     var again = new Pages.WeekGoalsView();
-    again.tap(202, 126);
-    again.tap(130, 227);
+    again.tap(130, 145);
+    again.tap(206, 132);
+    again.tap(130, 222);
     Test.assert(Goals.settings()[Goals.ZONE2][1] == 165);
     return true;
 }

@@ -1617,17 +1617,17 @@ function appReviewEditsTheSelectedGoalAndSavesIt(logger as Test.Logger) as Boole
     var buttons = review[1];
     var day = Nav.context()[:d];
     buttons.onNextPage();
-    Test.assert(view.at == Goals.ZONE2);
+    Test.assert(view.editor.at == Goals.ZONE2);
     pressStart(buttons);
     buttons.onPreviousPage();
-    Test.assert(view.at == Goals.ZONE2);
+    Test.assert(view.editor.at == Goals.ZONE2);
     buttons.onPreviousPage();
     buttons.onNextPage();
     pressStart(buttons);
     Test.assert(Goals.settings()[Goals.ZONE2][1] == 150 && Snap.reviewOwed(day) != null);
     buttons.onNextPage();
     buttons.onNextPage();
-    Test.assert(view.at == Goals.COUNT);
+    Test.assert(view.editor.at == Goals.COUNT);
     pressStart(buttons);
     var saved = Goals.settings();
     Test.assert(saved[Goals.ZONE2][1] == 165);
@@ -1691,33 +1691,69 @@ function appTrendsLeaveOutDaysTheWatchWasMostlyOff(logger as Test.Logger) as Boo
     return true;
 }
 
+// The goal editor's places with Strength large: its minus and plus, then
+// the two small rows.
 (:test)
-function appReviewTapEditsTheGoalItLandsOn(logger as Test.Logger) as Boolean {
+function appReviewTapChangesTheSelectedGoalAndPicksAnother(logger as Test.Logger) as Boolean {
+    fresh();
+    var review = Nav.reviewScreen();
+    var view = review[0];
+    paint(view);
+    // Plus and minus change at once; the number between them does nothing.
+    view.tap(206, 98);
+    view.tap(130, 98);
+    Test.assert(view.editor.set[Goals.STRENGTH][1] == 3);
+    view.tap(54, 98);
+    view.tap(206, 98);
+    // Beside the rows is no row.
+    view.tap(8, 180);
+    Test.assert(view.editor.at == Goals.STRENGTH);
+    // A tap picks Zone 4-5, which then has the minus and plus.
+    view.tap(130, 180);
+    Test.assert(view.editor.at == Goals.ZONE45 && view.editor.set[Goals.ZONE45][1] == 20);
+    view.tap(206, 166);
+    // Nothing is kept before the pill, and a tap beside it does nothing.
+    view.tap(20, 222);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null && Goals.settings()[Goals.ZONE45][1] == 20);
+    view.tap(130, 222);
+    Test.assert(Goals.settings()[Goals.ZONE45][1] == 25 && Goals.settings()[Goals.STRENGTH][1] == 3);
+    Test.assert(Snap.reviewOwed(Nav.context()[:d]) == null);
+    return true;
+}
+
+// One selection and one value, whichever way they were reached.
+(:test)
+function appGoalEditorTakesButtonsAndTouchTogether(logger as Test.Logger) as Boolean {
     fresh();
     var review = Nav.reviewScreen();
     var view = review[0];
     var input = review[1];
-    paint(view);
-    // Buttons focus Strength; a tap on Zone 4-5 edits Zone 4-5. The top of
-    // its band, just under Zone 2's, is still Zone 4-5.
-    Test.assert(!input.onSelect());
-    // Beside the rows is no row.
-    view.tap(8, 148);
-    Test.assert(view.at == Goals.STRENGTH);
-    view.tap(130, 148);
-    Test.assert(view.at == Goals.ZONE45);
+    // Start edits Strength, a tap on plus adds to the same edit, Up adds
+    // again, and Back drops all of it.
+    pressStart(input);
+    view.tap(206, 98);
     input.onPreviousPage();
-    // While editing, the pill is gone: a tap where it was saves nothing.
-    view.tap(130, 212);
-    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
-    // A second tap on the row confirms; a tap beside the pill does nothing.
-    view.tap(130, 176);
-    paint(view);
-    view.tap(20, 212);
-    Test.assert(Snap.reviewOwed(Nav.context()[:d]) != null);
-    view.tap(130, 212);
-    Test.assert(Goals.settings()[Goals.ZONE45][1] == 25 && Goals.settings()[Goals.STRENGTH][1] == 2);
-    Test.assert(Snap.reviewOwed(Nav.context()[:d]) == null);
+    Test.assert(view.editor.editing && view.editor.set[Goals.STRENGTH][1] == 4);
+    Test.assert(input.onBack() && !view.editor.editing && view.editor.set[Goals.STRENGTH][1] == 2);
+    // The pill finishes an edit without saving the week.
+    pressStart(input);
+    input.onPreviousPage();
+    view.tap(130, 222);
+    Test.assert(!view.editor.editing && view.editor.set[Goals.STRENGTH][1] == 3 && Snap.reviewOwed(Nav.context()[:d]) != null);
+    // Picking another goal by touch keeps what is on screen; buttons go on from there.
+    pressStart(input);
+    input.onPreviousPage();
+    view.tap(130, 145);
+    Test.assert(!view.editor.editing && view.editor.at == Goals.ZONE2 && view.editor.set[Goals.STRENGTH][1] == 4);
+    pressStart(input);
+    input.onNextPage();
+    pressStart(input);
+    input.onNextPage();
+    input.onNextPage();
+    Test.assert(view.editor.at == Goals.COUNT);
+    view.tap(130, 222);
+    var saved = Goals.settings();
+    Test.assert(saved[Goals.STRENGTH][1] == 4 && saved[Goals.ZONE2][1] == 135);
     return true;
 }
 
@@ -2052,7 +2088,7 @@ function appReviewShowsLastWeekBeforeTheGoals(logger as Test.Logger) as Boolean 
     // Down or Start moves on to the goals; Back returns to the results, and
     // Back from the results leaves (the system pops the app's first screen).
     input.onNextPage();
-    Test.assert(!view.results && view.at == Goals.STRENGTH);
+    Test.assert(!view.results && view.editor.at == Goals.STRENGTH);
     Test.assert(input.onBack() && view.results);
     Test.assert(!input.onBack());
     pressStart(input);
@@ -2075,28 +2111,6 @@ function appPagesStopForTheReviewOnceTheWeekCloses(logger as Test.Logger) as Boo
     input.onPreviousPage();
     Test.assert(page.id == :dashboard && page.side == 1);
     Nav.clock = null;
-    return true;
-}
-
-(:test)
-function appReviewTapOnAnotherGoalDropsThePendingChange(logger as Test.Logger) as Boolean {
-    fresh();
-    var review = Nav.reviewScreen();
-    var view = review[0];
-    var input = review[1];
-    paint(view);
-    view.tap(130, 90);
-    input.onPreviousPage();
-    // Strength was 3 while being changed; moving to Zone 2 puts it back.
-    view.tap(130, 134);
-    Test.assert(view.at == Goals.ZONE2);
-    input.onNextPage();
-    pressStart(input);
-    input.onNextPage();
-    input.onNextPage();
-    pressStart(input);
-    var saved = Goals.settings();
-    Test.assert(saved[Goals.STRENGTH][1] == 2 && saved[Goals.ZONE2][1] == 135);
     return true;
 }
 
@@ -6458,5 +6472,47 @@ function aResumedImportCountsTheDaysItAnsweredBeforeItWasCutOff(logger as Test.L
     Test.assertEqual(60, read["days"]);
     Test.assertEqual(58, read["nights"]);
     Test.assertEqual("All 60 days read", PersonalAppHost.actions.historyStatus()[0]);
+    return true;
+}
+
+(:test)
+function appThisMorningTakesButtonsAndTouchTogether(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = PersonalReads.today(Nav.now());
+    Store.put(MorningPage.KEY, [[d - 1, 14460, 1, 1, 0, null, 0, null, null, null, null, 200, 30000, null],
+        [d, 14460, 2, 1, 0, null, 0, 27600, null, null, null, 200, 30000, null]]);
+    var view = new MorningPage.MorningView();
+    var input = new MorningPage.MorningDelegate(view);
+    Test.assert(wrote(view, "Sleep data") && wrote(view, "07:40") && wrote(view, "not in") && !wrote(view, "1 unanswered"));
+    // Details by touch, another morning by button, back to that morning's answer.
+    Test.assert(!input.onSelect());
+    view.tap(130, 100);
+    Test.assert(!view.details);
+    view.tap(130, 224);
+    Test.assert(view.details && wrote(view, "1 unanswered"));
+    input.onNextPage();
+    Test.assert(view.page == 1 && view.details);
+    input.onBack();
+    Test.assert(!view.details && view.page == 1 && wrote(view, "No sleep or HRV"));
+    // And by the button alone.
+    input.onPreviousPage();
+    Test.assert(pressStart(input) && view.details && view.page == 0);
+    return true;
+}
+
+(:test)
+function weightCheckInTapsTheActionItShows(logger as Test.Logger) as Boolean {
+    fresh();
+    for (var at = 0; at < 3; at++) {
+        LayoutPages.setup(:usual, 7, 20, :empty, {"weightFixture" => :nudge});
+        var view = new Weight.CheckIn();
+        view.onShow();
+        // The buttons' focus stays on the first; the tap answers what it lands on.
+        Test.assert(wrote(view, "since weigh-in, 15 Oct") && wrote(view, "7 days"));
+        view.tap(130, 140 + 37 * at);
+        var mark = Store.get(Weight.NUDGE_KEY);
+        Test.assert(at == 2 ? Weight.interval() == 0 : Weight.interval() == 7 && mark[0] == Weight.NUDGE_STEPS.indexOf(at == 0 ? :snooze : :dismiss));
+    }
+    fresh();
     return true;
 }

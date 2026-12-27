@@ -469,7 +469,7 @@ module Plan {
             for (var i = 0; i < r[0].size(); i++) {
                 var row = r[0][i];
                 // An unscored count is a floor: "80+" with more in workouts not read.
-                var line = {:name => Goals.name(row[0]), :status => row[3],
+                var line = {:name => Goals.name(row[0]), :status => row[3], :done => row[1], :target => row[2],
                     :text => row[1].toString() + (row[3] == Goals.UNSCORED ? "+" : "") + " of " + row[2].toString() + (row[0] == Goals.STRENGTH ? "" : " min")};
                 if (row[3] == Goals.UNSCORED) { out[:unscored].add(line); } else if (row[3] == Goals.PAUSED) { out[:paused].add(line); } else { out[:rows].add(line); }
             }

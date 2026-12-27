@@ -438,11 +438,6 @@ module Pages {
             key.equals("rhr") ? "Resting HR" : key.equals("bodyFat") ? "Body fat" : "BMI";
     }
 
-    function reading(key, v) {
-        return key.equals("vigorousDaysAvg") ? mark(v) + " a week" : key.equals("vigorousMinutesAvg") ? mark(v) + " min a week" :
-            key.equals("rhr") ? mark(v) + " bpm" : key.equals("bodyFat") ? mark(v) + "%" : mark(v);
-    }
-
     function aim(part) {
         var key = part[0];
         var t = mark(part[2]);
@@ -457,32 +452,46 @@ module Pages {
         return part[2] != null && (more ? part[1] >= part[2] : part[1] <= part[2]);
     }
 
-    const ROWS = 3;
+    function factorUnit(key) {
+        return key.equals("vigorousDaysAvg") ? "days a week" : key.equals("vigorousMinutesAvg") ? "min a week" :
+            key.equals("rhr") ? "bpm" : key.equals("bodyFat") ? "%" : null;
+    }
 
-    function drawFactors(dc, parts, top) {
+    // One factor: where it is against Garmin's aim, and the Fitness Age Garmin
+    // gives for reaching it. `v` is today's Fitness Age in tenths.
+    function drawFactor(dc, part, v, biggest) {
         WeekPages.title(dc, "Garmin's factors");
-        for (var i = 0; i < ROWS && top + i < parts.size(); i++) {
-            var part = parts[top + i];
-            var y = 66 + i * 53;
-            var target = part[2];
-            var ok = met(part);
-            var colour = ok ? Draw.good : Draw.ex;
-            WeekPages.left(dc, 40, y, factorName(part[0]), 20, Draw.ink);
-            if (ok) { Draw.tick(dc, 202, y - 7, 18, Draw.good); }
-            else if (part[3] != null) { WeekPages.right(dc, 220, y, "to " + tenth(part[3]), 20, Draw.ink); }
-            if (target != null) {
-                var share = ok ? 1.0 : part[1] < target ? part[1] / target : target / part[1];
-                block(dc, 40, y + 7, 180, 7, 3, Draw.track);
-                if (share > 0) { block(dc, 40, y + 7, (180 * share).toNumber(), 7, 3, colour); }
-            }
-            var sub = reading(part[0], part[1]);
-            if (part[5]) { sub += " · old reading"; }
-            else if (target != null && !ok) {
-                sub += " · aim " + mark(target) + (part[0].equals("bodyFat") ? "%" : "");
-            }
-            WeekPages.left(dc, 40, target == null ? y + 22 : y + 31, sub, 18, Draw.ink);
+        var key = part[0];
+        var target = part[2];
+        var ok = met(part);
+        if (biggest) { Draw.centre(dc, 60, "Biggest step", 18, Draw.ink); }
+        Draw.centre(dc, 86, factorName(key), 24, Draw.ink);
+        if (target == null) {
+            Draw.centre(dc, 138, mark(part[1]), 44, Draw.ink);
+        } else {
+            WeekPages.middle(dc, 82, 134, mark(part[1]), 44, ok ? Draw.good : Draw.ink);
+            WeekPages.middle(dc, 178, 134, mark(target), 44, Draw.ink);
+            WeekPages.middle(dc, 82, 156, "now", 18, Draw.ink);
+            WeekPages.middle(dc, 178, 156, "aim", 18, Draw.ink);
+            line(dc, 130, 100, 130, 156, 2, Draw.track);
         }
-        if (parts.size() > ROWS) { Draw.scroll(dc, top, parts.size() - ROWS + 1); }
+        var unit = factorUnit(key);
+        if (unit != null) { Draw.centre(dc, 178, unit, 18, Draw.ink); }
+        var age = part[3];
+        if (part[5]) {
+            Draw.centre(dc, 210, "Old reading", 20, Draw.ink);
+        } else if (target == null) {
+            Draw.centre(dc, 210, "Garmin gives no aim", 20, Draw.ink);
+        } else if (ok) {
+            var w = Draw.width(dc, "On target", 22);
+            Draw.tick(dc, 130 - (w + 24) / 2, 203, 16, Draw.good);
+            WeekPages.left(dc, 130 - (w + 24) / 2 + 24, 210, "On target", 22, Draw.good);
+        } else if (age != null && v != null && age < v) {
+            Draw.centre(dc, 204, "Fitness age", 18, Draw.ink);
+            Draw.centre(dc, 228, tenth(v) + " to " + tenth(age), 22, Draw.ink);
+        } else {
+            Draw.centre(dc, 210, "No age estimate", 20, Draw.ink);
+        }
     }
 
     function openFactors(parts) {
@@ -493,14 +502,27 @@ module Pages {
     class Factors extends WatchUi.View {
         var parts;
         var top = 0;
+        private var _v;
+        private var _biggest = false;
 
         function initialize(parts_) {
             View.initialize();
             parts = parts_;
+            _v = Plan.ageNow()[:v];
+            // Garmin's first-ranked step leads; the others keep their order.
+            var step = Plan.biggestStep({"parts" => parts});
+            if (step != null) {
+                var ordered = [step];
+                for (var i = 0; i < parts.size(); i++) {
+                    if (parts[i] != step) { ordered.add(parts[i]); }
+                }
+                parts = ordered;
+                _biggest = true;
+            }
         }
 
         function move(d) {
-            if (top + d >= 0 && top + d <= parts.size() - ROWS) {
+            if (top + d >= 0 && top + d < parts.size()) {
                 top += d;
                 WatchUi.requestUpdate();
             }
@@ -510,7 +532,11 @@ module Pages {
         function pick() { return true; }
         function back() { return false; }
         function tap(x, y) { return true; }
-        function onUpdate(screen) { drawFactors(Draw.begin(screen), parts, top); }
+        function onUpdate(screen) {
+            var dc = Draw.begin(screen);
+            drawFactor(dc, parts[top], _v, _biggest && top == 0 && !met(parts[top]));
+            if (parts.size() > 1) { Draw.scroll(dc, top, parts.size()); }
+        }
     }
 
     // ------------------------------------------------------------ weight and body fat

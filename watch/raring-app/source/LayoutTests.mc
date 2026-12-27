@@ -469,10 +469,17 @@ module LayoutPages {
             v.side = bigger.indexOf(name);
             return v;
         }
-        if (name == :factors) {
+        var factors = [:factors, :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare];
+        var factor = factors.indexOf(name);
+        if (factor >= 0) {
             biggerDays(variant);
             var detail = Plan.ageNow()[:detail];
-            return detail == null ? null : new Pages.Factors(detail["parts"]);
+            if (detail == null) { return null; }
+            if (name == :factorsMet) { return new Pages.Factors([["rhr", 48.0, 52.0, 388, 1, false]]); }
+            if (name == :factorsBare) { return new Pages.Factors([["bmi", 24.6, null, null, null, false]]); }
+            var v = new Pages.Factors(detail["parts"]);
+            v.top = factor;
+            return v;
         }
         var chart = [:weightTrend, :weightChanges, :weightReading];
         if (chart.indexOf(name) >= 0) {
@@ -483,9 +490,63 @@ module LayoutPages {
             return v;
         }
         if (name == :made) { setup(variant, 19, 40, :made, {}); return new PageView(:made); }
-        if (name == :morning) { setup(variant, 9, 20, :empty, {"mornings" => true}); return new MorningPage.MorningView(); }
+        var mornings = [:morning, :morningDetail, :morningReady, :morningBare];
+        var morning = mornings.indexOf(name);
+        if (morning >= 0) {
+            var d = setup(variant, 9, 20, :empty, {"mornings" => true});
+            if (name == :morningReady) {
+                Store.putDay(d, {"sl" => 440, "hv" => 52, "rc" => 76});
+                Store.put(MorningPage.KEY, [[d - 1, 14460, 3, 3, 9, 30000, 3, 27600, 27700, 27800, null, 200, 30000, null],
+                    [d, 14460, 33, 31, 109, 30000, 27, 27600, 27700, 27800, null, 200, 30000, null]]);
+            }
+            if (name == :morningBare) { Store.put(MorningPage.KEY, [[d - 2, 0, 0, 0, 2, 30000, 0, null, null, null, null, null, null, null]]); }
+            var v = new MorningPage.MorningView();
+            v.details = name == :morningDetail;
+            return v;
+        }
         if (name == :review) { setup(variant, 7, 20, :review, {}); return new Pages.ReviewView(); }
-        if (name == :reviewEdit) { setup(variant, 7, 20, :review, {}); var v = new Pages.ReviewView(); return v; }
+        if (name == :reviewPart) {
+            var d = setup(variant, 7, 20, :review, {});
+            var ws = Clock.weekStart(d) - 7;
+            Store.putDay(ws, {"sk" => 1, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
+            return new Pages.ReviewView();
+        }
+        var edits = [:reviewEdit, :reviewEditing, :reviewZone, :reviewHard, :reviewPill, :reviewOff];
+        var edit = edits.indexOf(name);
+        if (edit >= 0) {
+            setup(variant, 7, 20, :review, {});
+            var v = new Pages.ReviewView();
+            v.pick();
+            if (name == :reviewEditing || name == :reviewZone) { v.move(1); }
+            if (name == :reviewEditing) { v.pick(); }
+            if (name == :reviewHard) { v.move(1); v.move(1); }
+            if (name == :reviewPill) { v.move(-1); }
+            // Up past a goal's limit turns it off.
+            if (name == :reviewOff) {
+                v.pick();
+                for (var i = 0; i < 60 && v.editor.set[Goals.STRENGTH][0] == 1; i++) { v.move(-1); }
+            }
+            return v;
+        }
+        var checks = [:checkIn, :checkInNone, :checkInDone, :checkInWait, :checkInLoading];
+        var checkIn = checks.indexOf(name);
+        if (checkIn >= 0) {
+            var d = setup(variant, 7, 20, :empty, {"weightFixture" => name == :checkIn ? :nudge : :steady});
+            Weight.settings(name == :checkInNone ? 14 : 7);
+            if (name == :checkInNone) {
+                var rows = new [14];
+                for (var i = 0; i < rows.size(); i++) { rows[i] = []; }
+                Weight.save(1, d, d - 13, rows, Nav.now());
+            }
+            if (name == :checkInWait || name == :checkInLoading) { Weight.save(1, d - 3, d - 9, [[78000, null], [], [], [], [], [], []], Nav.now() - 3 * Clock.DAY); }
+            Connect.transport = new WeightTestTransport();
+            var v = new Weight.CheckIn();
+            v.onShow();
+            if (name == :checkInDone) { v.done(200); }
+            if (name == :checkInWait) { v.done(500); }
+            Connect.transport = null;
+            return v;
+        }
         setup(variant, 7, 20, :empty, {});
         return new Menu.AboutView();
     }
@@ -501,7 +562,7 @@ module LayoutPages {
                 if (view == null) { continue; }
                 // An owed weekly review stands in front of every other page.
                 var today = Nav.context()[:d];
-                if (names[i] != :review && Snap.reviewOwed(today) != null) {
+                if (!(view instanceof Pages.ReviewView) && Snap.reviewOwed(today) != null) {
                     Store.put("rv", {"wk" => Clock.weekStart(today), "set" => Goals.settings()});
                 }
                 dc.items = [];
@@ -535,7 +596,9 @@ class LayoutAccount {
 (:test)
 function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitLeftOut, :made, :morning, :review, :about,
-        :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy]));
+        :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy,
+        :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
+        :reviewPill, :reviewOff, :checkInNone, :checkInDone, :checkInWait, :checkInLoading]));
     return true;
 }
 
@@ -600,6 +663,7 @@ function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 (:test)
 function biggerTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:longer, :longerShort, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat, :factors,
-        :weightTrend, :weightChanges, :weightReading]));
+        :weightTrend, :weightChanges, :weightReading,
+        :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare]));
     return true;
 }

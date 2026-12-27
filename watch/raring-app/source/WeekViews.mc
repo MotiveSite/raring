@@ -328,80 +328,179 @@ module Pages {
         }
     }
 
-    // Set your week: the goal editor as the design draws it. A tap on − or +
-    // changes that goal; with the buttons, Up and Down move between the goals and
-    // Start edits the one in focus, as the weekly review does. Back leaves the
-    // goals as they were.
-    class WeekGoalsView extends WatchUi.View {
-        static const ROW_Y = 66;
-        static const ROW_STEP = 48;
+    // The goals being set: all three in order, the selected one large between
+    // its minus and plus. A tap on those changes it and a tap on another goal
+    // selects it. With the buttons Up and Down move the focus, Start edits, Up
+    // and Down then change, Start confirms and Back undoes that edit.
+    class GoalEditor {
+        static const TOP = 52;
+        static const SMALL = 34;
+        static const BIG = 76;
+        static const PILL_Y = 200;
+        static const MINUS_X = 54;
         var at = 0;
-        private var _original;
-        private var _set;
-        private var _editing = false;
-        private var _before = null;
+        var set;
+        var editing = false;
         // Set once a button moved the focus: taps alone draw no ring.
-        private var _keys = false;
+        var keys = false;
+        private var _original;
+        private var _before = null;
+        // The goal drawn large; the pill's focus leaves it there.
+        private var _shown = 0;
+
+        function initialize() {
+            _original = Goals.settings();
+            set = _original;
+        }
+
+        function move(d) {
+            keys = true;
+            if (editing) { set = Goals.step(at, set, -d); }
+            else { select((at + d + Goals.COUNT + 1) % (Goals.COUNT + 1)); }
+        }
+
+        // :save when the pill has the focus.
+        function pick() {
+            keys = true;
+            if (at == Goals.COUNT) { return :save; }
+            _before = editing ? null : set;
+            editing = !editing;
+            return null;
+        }
+
+        function back() {
+            if (!editing) { return false; }
+            set = _before;
+            editing = false;
+            return true;
+        }
+
+        private function select(to) {
+            at = to;
+            if (to < Goals.COUNT) { _shown = to; }
+        }
+
+        // :save for the pill, except during an edit, which it finishes.
+        function tap(x, y) {
+            if (y >= PILL_Y - 2) {
+                if (x < 60 || x > 200) { return null; }
+                if (editing) { editing = false; return null; }
+                return :save;
+            }
+            var top = TOP;
+            for (var g = 0; g < Goals.COUNT; g++) {
+                var h = g == _shown ? BIG : SMALL;
+                if (y >= top && y < top + h && x >= 24 && x <= 236) {
+                    keys = false;
+                    if (g != _shown) {
+                        // What is on screen stays: moving on keeps an edit.
+                        editing = false;
+                        select(g);
+                    } else if (x < 96 || x > 164) {
+                        at = g;
+                        set = Goals.step(g, set, x < 130 ? -1 : 1);
+                    }
+                }
+                top += h;
+            }
+            return null;
+        }
+
+        function changed() {
+            for (var g = 0; g < Goals.COUNT; g++) {
+                if (set[g][0] != _original[g][0] || (set[g][0] == 1 && set[g][1] != _original[g][1])) { return true; }
+            }
+            return false;
+        }
+
+        function draw(dc, save, keep) {
+            var top = TOP;
+            for (var g = 0; g < Goals.COUNT; g++) {
+                var on = set[g][0] == 1;
+                var unit = g == Goals.STRENGTH ? (on && set[g][1] == 1 ? "session" : "sessions") : "min";
+                if (g != _shown) {
+                    WeekPages.left(dc, 46, top + 23, Goals.name(g), 20, Draw.ink);
+                    WeekPages.right(dc, 214, top + 23, on ? set[g][1] + " " + unit : "Off", 20, Draw.ink);
+                    top += SMALL;
+                    continue;
+                }
+                Draw.centre(dc, top + 20, Goals.name(g), 20, Draw.ink);
+                if (on) { Draw.runs(dc, top + 60, [[set[g][1].toString(), 40, Draw.ink], 5, [unit, 18, Draw.ink]], 130); }
+                else { Draw.centre(dc, top + 60, "Off", 40, Draw.ink); }
+                adjust(dc, MINUS_X, top + 46, false);
+                adjust(dc, 260 - MINUS_X, top + 46, true);
+                if (keys && at == g && !editing) { Draw.ring(dc, 28, top, 204, BIG); }
+                top += BIG;
+            }
+            var label = editing ? "Done" : changed() ? save : keep;
+            var focus = keys && at == Goals.COUNT;
+            var w = Draw.width(dc, label, 22) + 36;
+            dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+            if (focus) {
+                dc.fillRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
+            } else {
+                dc.setPenWidth(3);
+                dc.drawRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
+                dc.setPenWidth(1);
+            }
+            Draw.centre(dc, PILL_Y + 25, label, 22, focus ? Draw.paper : Draw.ink);
+        }
+
+        // The minus or plus: an outline, and filled while the buttons change the value.
+        private function adjust(dc, x, y, plus) {
+            dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
+            if (editing) {
+                dc.fillCircle(x, y, 19);
+                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+            }
+            dc.setPenWidth(3);
+            if (!editing) { dc.drawCircle(x, y, 18); }
+            dc.drawLine(x - 8, y, x + 8, y);
+            if (plus) { dc.drawLine(x, y - 8, x, y + 8); }
+            dc.setPenWidth(1);
+        }
+    }
+
+    // Set your week, from the Week page. Back leaves the goals as they were.
+    class WeekGoalsView extends WatchUi.View {
+        var editor;
         private var _week;
 
         function initialize() {
             View.initialize();
             _week = Clock.weekStart(Nav.context()[:d]);
-            _original = Goals.settings();
-            _set = _original;
+            editor = new GoalEditor();
         }
 
         function move(d) {
-            _keys = true;
-            if (_editing) { _set = Goals.step(at, _set, -d); }
-            else { at = (at + d + Goals.COUNT + 1) % (Goals.COUNT + 1); }
+            editor.move(d);
             WatchUi.requestUpdate();
             return true;
         }
 
         function pick() {
-            _keys = true;
-            if (at == Goals.COUNT) { return save(); }
-            _before = _editing ? null : _set;
-            _editing = !_editing;
+            if (editor.pick() == :save) { return save(); }
             WatchUi.requestUpdate();
             return true;
         }
 
         function back() {
-            if (!_editing) { return false; }
-            _set = _before;
-            _editing = false;
+            if (!editor.back()) { return false; }
             WatchUi.requestUpdate();
             return true;
         }
 
         function tap(x, y) {
-            if (y >= 208 && x >= 60 && x <= 200) { return save(); }
-            var row = (y - (ROW_Y - 14)) / ROW_STEP;
-            if (y < ROW_Y - 14 || row >= Goals.COUNT) { return true; }
-            var direction = x < 90 ? -1 : x > 170 ? 1 : 0;
-            if (direction == 0) { return true; }
-            _editing = false;
-            _keys = false;
-            at = row;
-            _set = Goals.step(row, _set, direction);
+            if (editor.tap(x, y) == :save) { return save(); }
             WatchUi.requestUpdate();
             return true;
-        }
-
-        private function changed() {
-            for (var g = 0; g < Goals.COUNT; g++) {
-                if (_set[g][0] != _original[g][0] || (_set[g][0] == 1 && _set[g][1] != _original[g][1])) { return true; }
-            }
-            return false;
         }
 
         // A week that closed under this editor is reviewed first: leave unsaved.
         private function save() {
             var d = Nav.context()[:d];
             if (Clock.weekStart(d) == _week && Snap.reviewOwed(d) == null) {
-                Goals.confirm(d, _set);
+                Goals.confirm(d, editor.set);
                 Snap.refresh(Nav.now(), false);
             }
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
@@ -411,28 +510,7 @@ module Pages {
         function onUpdate(screen) {
             var dc = Draw.begin(screen);
             WeekPages.title(dc, "Set your week");
-            for (var g = 0; g < Goals.COUNT; g++) {
-                var y = ROW_Y + ROW_STEP * g;
-                var on = _set[g][0] == 1;
-                var focus = _keys && g == at;
-                Draw.centre(dc, y, Goals.name(g), 20, Draw.ink);
-                var v = !on ? "Off" : _set[g][1].toString() + (g == Goals.STRENGTH ? "" : " min");
-                Draw.centre(dc, y + 26, v, 27, focus && _editing ? Draw.link : Draw.ink);
-                if (focus && !_editing) { Draw.ring(dc, 86, y - 17, 88, 49); }
-                for (var side = -1; side <= 1; side += 2) {
-                    var x = 130 + 72 * side;
-                    dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
-                    dc.setPenWidth(3);
-                    dc.drawCircle(x, y + 12, 18);
-                    dc.drawLine(x - 7, y + 12, x + 7, y + 12);
-                    if (side > 0) { dc.drawLine(x, y + 5, x, y + 19); }
-                    dc.setPenWidth(1);
-                }
-            }
-            dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(67, 210, 126, 34, 17);
-            Draw.centre(dc, 235, changed() ? "Save" : "Keep", 22, Draw.paper);
-            if (_keys && at == Goals.COUNT) { Draw.ring(dc, 63, 206, 134, 42); }
+            editor.draw(dc, "Save", "Keep");
         }
     }
 

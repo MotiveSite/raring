@@ -61,9 +61,34 @@ module MorningPage {
         return out;
     }
 
+    // The answer for one morning: {:head, :why, :asked, :at, :sleep, :hrv}.
+    // Today's reasons are the Recovery page's own.
+    function summary(r, today) {
+        var d = r[0];
+        var dd = Store.readDay(Store.dayKey(d));
+        var sleep = r[7] != null || (dd != null && dd["sl"] != null);
+        var hrv = r[8] != null || Connect.hasHrv(dd);
+        var ready = r[9] != null || (dd != null && dd["rc"] != null);
+        var out = {:head => ready ? "Recovery ready" : d == today ? "No Recovery yet" : "No Recovery",
+            :why => null, :asked => null, :at => time(r[9]),
+            :sleep => r[7] != null ? time(r[7]) : sleep ? "in" : "not in",
+            :hrv => r[8] != null ? time(r[8]) : hrv ? "in" : "not in"};
+        if (ready) { return out; }
+        if (d == today) {
+            out[:why] = Pages.RecoveryPages.readiness(Nav.context())[:why];
+            out[:asked] = r[2] == 0 ? "Not asked yet" : r[11] == null ? "No answer yet" :
+                (r[11] == 200 ? "Last answer" : result(r[11])) + " " + time(r[12]);
+        } else {
+            out[:why] = !sleep && !hrv ? "No sleep or HRV" : !sleep ? "No sleep data" : !hrv ? "No HRV data" : "Not scored";
+        }
+        return out;
+    }
+
 class MorningView extends WatchUi.View {
     // 0 is the newest morning.
     var page = 0;
+    // The requests and times behind the answer.
+    var details = false;
 
     function initialize() { View.initialize(); }
 
@@ -77,17 +102,50 @@ class MorningView extends WatchUi.View {
             return;
         }
         if (page >= rows.size()) { page = rows.size() - 1; }
-        var lines = MorningPage.lines(rows[rows.size() - 1 - page], PersonalReads.today(Nav.now()));
-        // The day heads the page; the asks, the closed-app passes and what the
-        // night came to follow.
+        var today = PersonalReads.today(Nav.now());
+        var r = rows[rows.size() - 1 - page];
+        var lines = MorningPage.lines(r, today);
+        // The day heads the page.
         Pages.RecoveryPages.title(dc, lines[0].equals("Today") ? "This morning" : lines[0]);
-        var y = 64;
-        for (var i = 1; i < lines.size(); i++) {
-            if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 4; }
-            Draw.centre(dc, y, lines[i], 18, Draw.ink);
-            y += 19;
+        if (rows.size() > 1) { Draw.scroll(dc, page, rows.size()); }
+        if (details) {
+            var y = 64;
+            for (var i = 1; i < lines.size(); i++) {
+                if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 4; }
+                Draw.centre(dc, y, lines[i], 18, Draw.ink);
+                y += 19;
+            }
+            return;
         }
+        var s = MorningPage.summary(r, today);
+        if (s[:why] == null) {
+            Draw.centre(dc, 80, s[:head], 28, Draw.ink);
+            Draw.centre(dc, 133, s[:at], 48, Draw.ink);
+        } else {
+            Draw.centre(dc, 75, s[:head], 28, Draw.ink);
+            Draw.centre(dc, 104, s[:why], 22, Draw.ink);
+            Draw.centre(dc, 130, s[:asked], 20, Draw.ink);
+        }
+        Draw.pair(dc, 46, 164, "Sleep data", s[:sleep], 20, Draw.ink);
+        Draw.pair(dc, 46, 190, "HRV data", s[:hrv], 20, Draw.ink);
+        Draw.centre(dc, 226, "Details ›", 20, Draw.link);
+        Draw.startHint(dc);
     }
+
+    function open() {
+        if (MorningPage.rows().size() > 0) { details = true; }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    function back() {
+        if (!details) { return false; }
+        details = false;
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    function tap(x, y) { return !details && y >= 204 && open(); }
 
     function turn(by) {
         var n = MorningPage.rows().size();
@@ -107,8 +165,16 @@ class MorningDelegate extends WatchUi.BehaviorDelegate {
     function onNextPage() as Boolean { _view.turn(1); return true; }
     function onPreviousPage() as Boolean { _view.turn(-1); return true; }
 
+    function onSelect() as Boolean { return false; }
+    function onKey(evt) as Boolean { return evt.getKey() == WatchUi.KEY_ENTER && _view.open(); }
+
+    function onTap(evt) as Boolean {
+        var c = evt.getCoordinates();
+        return _view.tap(Draw.tap(c[0]), Draw.tap(c[1]));
+    }
+
     function onBack() as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        if (!_view.back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
         return true;
     }
 }

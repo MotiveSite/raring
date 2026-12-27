@@ -650,39 +650,22 @@ class SiblingPicker extends WatchUi.Menu2InputDelegate {
 // first, then this week's goals to keep or change. Without a closed week (the
 // first setup) it opens on the goals.
 //
-// On the goals, Up and Down move between them and Start edits the one in
-// focus: Up and Down then change it and Start confirms. The last row keeps
-// or saves the week. A tap edits the goal it lands on, or saves.
+// The goals are set with GoalEditor.
 class ReviewView extends WatchUi.View {
-    var at = 0;
     var results;
-    private var _original;
-    private var _set;
-    private var _editing = false;
-    // The goals as they were when the edit in progress began.
-    private var _before = null;
-    // The width of the pill on screen, 0 while none is: a tap saves only
-    // inside it.
-    private var _pill = 0;
+    var editor;
     // The week this screen opened for; Save is for that week only.
     private var _week;
-
-    // The goal rows' baselines are ROW_Y + ROW_STEP * g; each row's band
-    // runs from 27 px above its baseline to 9 below. The pill is PILL_Y to
-    // PILL_Y + 36.
-    const ROW_X = 34;
-    const ROW_Y = 92;
-    const ROW_STEP = 42;
-    const PILL_Y = 194;
 
     function initialize() {
         View.initialize();
         start();
-        // Demo shots: the goals list, a row in focus, one being changed.
+        // Demo shots: the goals list, a goal in focus, one being changed.
         if (DEMO != null && DEMO["focus"] instanceof Number) {
             results = false;
-            at = DEMO["focus"];
-            edit(DEMO["editing"] == true);
+            for (var i = 0; i < DEMO["focus"]; i++) { editor.move(1); }
+            editor.keys = true;
+            if (DEMO["editing"] == true) { editor.pick(); }
         }
     }
 
@@ -690,21 +673,13 @@ class ReviewView extends WatchUi.View {
     // results first when there was a last week.
     private function start() {
         _week = Clock.weekStart(Nav.context()[:d]);
-        _original = Goals.settings();
-        _set = _original;
+        editor = new GoalEditor();
         results = Goals.closedSettings() != null;
-        at = 0;
-        _editing = false;
-        _pill = 0;
     }
 
     function move(d) {
         if (results) { return d > 0 ? pick() : true; }
-        if (_editing) {
-            _set = Goals.step(at, _set, -d);
-        } else {
-            at = (at + d + Goals.COUNT + 1) % (Goals.COUNT + 1);
-        }
+        editor.move(d);
         WatchUi.requestUpdate();
         return true;
     }
@@ -712,20 +687,12 @@ class ReviewView extends WatchUi.View {
     function pick() {
         if (results) {
             results = false;
-            _pill = 0;
-        } else if (at == Goals.COUNT) {
+            editor.keys = true;
+        } else if (editor.pick() == :save) {
             return save();
-        } else {
-            edit(!_editing);
         }
         WatchUi.requestUpdate();
         return true;
-    }
-
-    private function edit(on) {
-        _before = on ? _set : null;
-        _editing = on;
-        if (on) { _pill = 0; }
     }
 
     private function save() {
@@ -736,7 +703,7 @@ class ReviewView extends WatchUi.View {
             WatchUi.requestUpdate();
             return true;
         }
-        Goals.confirm(d, _set);
+        Goals.confirm(d, editor.set);
         Snap.refresh(Nav.now(), false);
         var p = Nav.entry(Nav.context());
         WatchUi.switchToView(p[0], p[1], WatchUi.SLIDE_LEFT);
@@ -746,12 +713,9 @@ class ReviewView extends WatchUi.View {
     // Back undoes the edit in progress, then steps from the goals to the
     // results; from the review's first screen it leaves the app.
     function back() {
-        if (_editing) {
-            _set = _before;
-            edit(false);
+        if (!results && editor.back()) {
         } else if (!results && Goals.closedSettings() != null) {
             results = true;
-            _pill = 0;
         } else {
             return false;
         }
@@ -759,134 +723,62 @@ class ReviewView extends WatchUi.View {
         return true;
     }
 
-    // A tap on a goal edits it, or confirms it if it's the one being
-    // edited; a tap on the pill saves. Rows split the gaps between them.
     function tap(x, y) {
-        if (results) { return pick(); }
-        var top = ROW_Y - 27 - (ROW_STEP - 36) / 2;
-        if (y >= top && y < top + ROW_STEP * Goals.COUNT && x >= ROW_X - 10 && x <= 270 - ROW_X) {
-            var row = (y - top) / ROW_STEP;
-            var confirm = _editing && at == row;
-            // Another goal while one is being changed drops that change, as Back does.
-            if (_editing && !confirm) { _set = _before; edit(false); }
-            at = row;
-            edit(!confirm);
-            WatchUi.requestUpdate();
-        } else if (!_editing && onPill(x, y)) {
-            at = Goals.COUNT;
+        if (results) {
+            results = false;
+            editor.keys = false;
+        } else if (editor.tap(x, y) == :save) {
             return save();
         }
+        WatchUi.requestUpdate();
         return true;
-    }
-
-    // Inside the pill on screen, its round ends included.
-    private function onPill(x, y) {
-        if (_pill == 0 || y < PILL_Y || y > PILL_Y + 36) { return false; }
-        var dx = (x - 130).abs() - (_pill / 2 - 18);
-        var dy = y - (PILL_Y + 18);
-        return dx <= 0 || dx * dx + dy * dy <= 18 * 18;
-    }
-
-    private function changed() {
-        for (var g = 0; g < Goals.COUNT; g++) {
-            if (_set[g][0] != _original[g][0] || (_set[g][0] == 1 && _set[g][1] != _original[g][1])) { return true; }
-        }
-        return false;
     }
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        if (results) { lastWeek(dc); } else { goals(dc); }
-        if (DEMO != null) { System.println("Raring demo draw review at=" + at + " results=" + results); }
+        if (results) {
+            lastWeek(dc);
+        } else {
+            WeekPages.title(dc, Goals.closedSettings() == null ? "Set your week" : "This week");
+            editor.draw(dc, "Save this week", "Keep this week");
+        }
+        if (DEMO != null) { System.println("Raring demo draw review at=" + editor.at + " results=" + results); }
     }
 
-    // How many goals were met, then each goal's count against its target;
-    // goals the watch couldn't read well enough are named, not scored.
+    // How many goals were met, then each goal against its target, as the Week
+    // page's Last week draws it. A goal the watch couldn't read well enough, or
+    // that a sick day paused, says so and isn't counted.
     private function lastWeek(dc) {
         var r = Plan.review(Nav.context());
-        Draw.crumb(dc, "Last week");
-        var all = r[:scored] > 0 && r[:met] == r[:scored];
-        var green = Draw.good;
+        var from = Clock.weekStart(Nav.context()[:d]) - 7;
+        WeekPages.title(dc, "Last week");
+        Draw.centre(dc, 57, WeekPages.span(from, from + 6), 18, Draw.ink);
         var paused = r[:paused].size();
         // A week with every goal paused counts none of them.
         var head = r[:scored] == 0 && paused > 0 ? "Week paused" : r[:met] + " of " + r[:scored] + " met";
-        Draw.centre(dc, 88, head, 34, all ? green : Draw.ink);
-        // Goals the watch couldn't fully read, or that a sick day paused, are
-        // listed in grey, uncounted.
-        var unscored = r[:unscored].size();
-        if (paused > 0) { Draw.centre(dc, 108, paused + " paused · sick", 18, Draw.ink); }
-        else if (unscored > 0) { Draw.centre(dc, 108, unscored + " not fully read", 18, Draw.ink); }
-        var rows = r[:rows];
-        var y = 128;
-        var x = Draw.inset(180, 22);
+        Draw.centre(dc, 86, head, 28, Draw.ink);
+        var rows = r[:rows].slice(0, null);
+        rows.addAll(r[:unscored]);
+        rows.addAll(r[:paused]);
         for (var i = 0; i < rows.size(); i++) {
-            // A closed week's goal is met (green) or short (amber), on a mark
-            // before it: words this size take no hue.
-            dc.setColor(rows[i][:status] == Goals.MET ? green : Draw.caution, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(x + 5, y - 7, 5);
-            line(dc, x, y, 18, rows[i][:name], rows[i][:text], Draw.ink, Draw.ink);
-            y += 25;
+            var row = rows[i];
+            var y = 111 + 34 * i;
+            var met = row[:status] == Goals.MET;
+            var colour = met ? Draw.good : Draw.ink;
+            var value = (row[:status] == Goals.PAUSED ? "paused · " : "") + row[:done] +
+                (row[:status] == Goals.UNSCORED ? "+" : "") + " of " + row[:target];
+            WeekPages.left(dc, 34, y, row[:name], 20, Draw.ink);
+            var px = row[:status] == Goals.PAUSED ? 18 : 20;
+            WeekPages.right(dc, 226, y, value, px, colour);
+            if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, px) - 18, y - 7, 13, colour); }
+            var frac = row[:done].toFloat() / row[:target];
+            Draw.bar(dc, 34, y + 8, 192, 7, frac, met ? Draw.good : Draw.ex);
+            if (row[:status] == Goals.UNSCORED) { WeekPages.hatch(dc, 34 + (192 * frac).toNumber(), y + 8, 226, 7); }
         }
-        var greyed = r[:unscored].slice(0, null);
-        greyed.addAll(r[:paused]);
-        for (var i = 0; i < greyed.size(); i++) {
-            line(dc, x, y, 18, greyed[i][:name], greyed[i][:text], Draw.ink, Draw.ink);
-            y += 25;
-        }
-        pill(dc, "Next", true);
-    }
-
-    // A name `indent` px in from x and its value ending as far from the
-    // right, stepping down together until they leave a gap.
-    private function line(dc, x, y, indent, name, value, nameColour, valueColour) {
-        var px = 22;
-        while (px > 18 && Draw.width(dc, name, px) + 10 + Draw.width(dc, value, px) > 260 - 2 * x - indent) { px -= 1; }
-        Draw.text(dc, x + indent, y, name, px, nameColour, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, 260 - x, y, value, px, valueColour, Graphics.TEXT_JUSTIFY_RIGHT);
-    }
-
-    // The goals as rows, the one in focus ringed and, while it's being
-    // changed, filled; the last row keeps or saves them.
-    private function goals(dc) {
-        Draw.crumb(dc, Goals.closedSettings() == null ? "Set your week" : "This week");
-        var x = ROW_X;
-        for (var g = 0; g < Goals.COUNT; g++) {
-            var y = ROW_Y + ROW_STEP * g;
-            var on = _set[g][0] == 1;
-            var focus = g == at;
-            var editing = focus && _editing;
-            if (editing) {
-                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x - 10, y - 27, 260 - 2 * x + 20, 37, 12);
-            } else if (focus) {
-                Draw.ring(dc, x - 10, y - 27, 260 - 2 * x + 20, 37);
-            }
-            var fg = editing ? Draw.paper : focus ? Draw.ink : Draw.ink;
-            Draw.text(dc, x, y, Goals.name(g), 24, fg, Graphics.TEXT_JUSTIFY_LEFT);
-            var v = on ? _set[g][1].toString() + (g == Goals.STRENGTH ? "" : " min") : "Off";
-            Draw.text(dc, 260 - x, y, v, 24, editing ? Draw.paper : on ? Draw.ink : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-        }
-        if (_editing) {
-            _pill = 0;
-            Draw.centre(dc, 214, "Up or Down to change", 18, Draw.ink);
-            return;
-        }
-        pill(dc, changed() ? "Save this week" : "Keep this week", at == Goals.COUNT);
-    }
-
-    // The screen's one action at the bottom: filled when in focus.
-    private function pill(dc, label, focus) {
-        var w = Draw.width(dc, label, 22) + 36;
-        _pill = w;
-        dc.setColor(focus ? Draw.ink : Draw.ink, Graphics.COLOR_TRANSPARENT);
-        if (focus) {
-            dc.fillRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
-        } else {
-            dc.setPenWidth(3);
-            dc.drawRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
-            dc.setPenWidth(1);
-        }
-        Draw.centre(dc, PILL_Y + 25, label, 22, focus ? Draw.paper : Draw.ink);
+        var unscored = r[:unscored].size();
+        var note = paused > 0 ? paused + " paused · sick" : unscored > 0 ? unscored + " not fully read" : null;
+        if (note != null) { Draw.centre(dc, 211, note, 18, Draw.ink); }
+        Draw.centre(dc, 233, "Set this week ›", 20, Draw.link);
     }
 }
 

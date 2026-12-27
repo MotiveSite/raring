@@ -40,7 +40,7 @@ module Weight {
                 var first = Weight.checked(saved, now, Weight.interval());
                 if (first != null) {
                     var today = PersonalReads.today(now);
-                    _checked = [first, today, saved["checked"]];
+                    _checked = [first, today, Weight.latest(saved, today)];
                     _reminder = Weight.show(saved, now);
                     if (_reminder != null) { _status = :confirmed; }
                     else if (Weight.latest(saved, today) == null) {
@@ -76,11 +76,16 @@ module Weight {
             return true;
         }
 
+        const ACTION_STEP = 37;
+
+        // The first action's top: two actions sit lower than three.
+        private function actionTop() { return 124 + (3 - actions().size()) * ACTION_STEP / 2; }
+
         function tap(x, y) {
             if (x < 49 || x > 211) { return false; }
             if (_status != :confirmed) { return y >= 170 && y <= 220 && start(); }
-            var at = (y - 119).toNumber();
-            return at >= 0 && at / 35 < actions().size() && answer(at / 35);
+            var at = (y - actionTop()).toNumber();
+            return at >= 0 && at / ACTION_STEP < actions().size() && answer(at / ACTION_STEP);
         }
 
         function close() {
@@ -94,38 +99,40 @@ module Weight {
             return close();
         }
 
-        function window(first, today) { return Weight.date(first) + " – " + Weight.date(today); }
-
-        function checkedAt(at) {
-            return "Checked " + Weight.date(PersonalReads.today(at)) + " · " + Calendar.hhmm(Clock.secondOf(at, Clock.offset(at)));
+        // The time since the last weigh-in Garmin has, or how far back it looked.
+        private function since(dc, last, first, today) {
+            if (last == null) {
+                Draw.centre(dc, 82, "No weigh-in", 30, Draw.ink);
+                Draw.centre(dc, 108, "in Garmin for " + (today - first + 1) + " days", 20, Draw.ink);
+                return;
+            }
+            var days = today - last;
+            Draw.centre(dc, 85, days == 0 ? "Today" : days == 1 ? "1 day" : days + " days", 44, Draw.ink);
+            Draw.centre(dc, 115, (days == 0 ? "weighed in, " : "since weigh-in, ") + Weight.date(last), 18, Draw.ink);
         }
 
         function onUpdate(screenDc) as Void {
             var dc = Draw.begin(screenDc);
-            Draw.crumb(dc, "Weight check-in");
+            Pages.WeekPages.title(dc, "Weight check-in");
             if (_status == :confirmed) {
-                if (_reminder[0] == null) {
-                    Draw.centre(dc, 68, "No Garmin weight", 23, Draw.ink);
-                    Draw.centre(dc, 90, window(_reminder[3], _reminder[4]), 18, Draw.ink);
-                    Draw.centre(dc, 111, checkedAt(_reminder[2]), 18, Draw.ink);
-                } else {
-                    Draw.centre(dc, 68, "Last saved " + Weight.date(_reminder[0]), 23, Draw.ink);
-                    Draw.centre(dc, 90, checkedAt(_reminder[2]), 18, Draw.ink);
-                    Draw.centre(dc, 111, "Record it in Garmin", 18, Draw.ink);
-                }
+                since(dc, _reminder[0], _reminder[3], _reminder[4]);
                 var rows = actions();
                 for (var i = 0; i < rows.size(); i++) {
-                    var y = 119 + i * 35;
-                    if (i == _focus) { Draw.ring(dc, 55, y + 1, 150, 32); }
-                    var act = rows[i];
-                    Draw.centre(dc, y + 24, act == :snooze ? "Snooze 7 days" : act == :dismiss ? "Dismiss" : "Turn off", 20, Draw.ink);
+                    var y = actionTop() + i * ACTION_STEP;
+                    var label = rows[i] == :snooze ? "Snooze 7 days" : rows[i] == :dismiss ? "Dismiss" : "Stop reminders";
+                    var on = i == _focus;
+                    if (on) {
+                        var w = Draw.width(dc, label, 20) + 36;
+                        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+                        dc.fillRoundedRectangle(130 - w / 2, y + 1, w, 32, 16);
+                    }
+                    Draw.centre(dc, y + 24, label, 20, on ? Draw.paper : Draw.ink);
                 }
             } else {
                 var complete = _status == :checked || _status == :empty;
                 if (complete) {
-                    Draw.centre(dc, 100, _status == :empty ? "No Garmin weight" : "Garmin checked", 24, Draw.ink);
-                    Draw.centre(dc, 126, _status == :empty ? window(_checked[0], _checked[1]) : "No reminder due", 18, Draw.ink);
-                    Draw.centre(dc, 153, checkedAt(_checked[2]), 18, Draw.ink);
+                    since(dc, _checked[2], _checked[0], _checked[1]);
+                    if (_status == :checked) { Draw.centre(dc, 152, "No reminder due", 20, Draw.ink); }
                 } else {
                     Draw.centre(dc, 121, _status == :loading ? "Checking Garmin" : "Waiting for Garmin", 24, Draw.ink);
                 }
