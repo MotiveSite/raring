@@ -1,10 +1,18 @@
 import Toybox.Communications;
 import Toybox.Lang;
+import Toybox.WatchUi;
+using ForegroundTimers as Timer;
 
 module Weight {
     const PATH = "/weight-service/weight/range/";
     var sent = null;
     var hold = null;
+    var job = null;
+    // A view that found a read already out, told when it ends.
+    var follow = null;
+    var retry = null;
+    // Between a visit's own asks while today's reading is still missing.
+    const AGAIN = 60 * 60;
 
     // A request without a callback can hold the slot for this whole window.
     // Don't start one when the morning read will need that slot.
@@ -51,16 +59,61 @@ module Weight {
         return (held == null || held == hold) && gateAt(now) > now;
     }
 
-    // Only an explicit Weight action can admit a read. Even an idle gate
-    // cannot make an unsolicited read safe: its last request starts GAP.
-    function start(now, range, done) {
+    function reading() { return job != null && job.current(); }
+
+    function due(now) {
+        var revision = Weight.revision();
+        if (revision == null || PersonalReads.stopped() || Connect.backedOff(now)) { return false; }
+        var saved = Weight.load(revision);
+        var today = PersonalReads.today(now);
+        var held = Weight.row(saved, today);
+        if (Weight.fresh(saved, now) && held != null && held.size() > 0) { return false; }
+        var tried = saved["tried"];
+        return !(tried instanceof Number && tried <= now && now - tried < AGAIN && PersonalReads.today(tried) == today);
+    }
+
+    // Called as a page that shows weight is drawn. A refused read waits for a later redraw.
+    function visit(now) {
+        if (DEMO != null || reading() || !due(now)) { return; }
+        if (!admit(now, Weight.tail(PersonalReads.today(now)), new Lang.Method(Weight, :arrived), true)) { later(now); }
+    }
+
+    // A held gate brings no redraw of its own when it opens.
+    function later(now) {
+        var at = gateAt(now);
+        if (at <= now || Connect.backedOff(now)) { return; }
+        if (retry == null) { retry = new Timer.Timer(); }
+        retry.start(new Lang.Method(Weight, :redraw), (at - now) * 1000, false);
+    }
+
+    function redraw() as Void { WatchUi.requestUpdate(); }
+
+    function arrived(code) as Void { WatchUi.requestUpdate(); }
+
+    function tell(code) {
+        var told = follow;
+        follow = null;
+        if (told != null) { told.invoke(code); }
+    }
+
+    // Reads come from a Weight action or a visit, never the background. Each one
+    // starts the gate's GAP, so essential work is checked first.
+    function start(now, range, done) { return admit(now, range, done, false); }
+
+    // The wearer's own read of the recent dates counts as failed until it is saved. A visit's
+    // leaves the cache as it stands until it knows better.
+    function admit(now, range, done, visiting) {
         if (DEMO != null || priority(now)) { return false; }
         var record = PersonalReads.ready(now, false);
         if (record == null) { return false; }
-        if (range[1] == PersonalReads.today(now)) { Weight.failed(record["revision"]); }
-        var job = new Weight.ReadJob(now, record, range, done);
-        PersonalForegroundReads.watchExpiry(job);
-        job.start(record["key"]);
+        if (range[1] == PersonalReads.today(now)) {
+            Weight.asked(record["revision"], now);
+            if (!visiting) { Weight.failed(record["revision"]); }
+        }
+        var next = new Weight.ReadJob(now, record, range, done, visiting);
+        PersonalForegroundReads.watchExpiry(next);
+        job = next;
+        next.start(record["key"]);
         return true;
     }
 
@@ -74,18 +127,24 @@ module Weight {
         private var _width;
         private var _lastDay;
         private var _queries = 0;
+        private var _visiting;
+        private var _yielded = false;
 
-        function initialize(now, record, range, done) {
+        function initialize(now, record, range, done, visiting) {
             PersonalReadJob.initialize(now, record, done, true);
             _today = PersonalReads.today(now);
             _range = range;
             _rows = [];
             _width = range[1] - range[0] + 1;
+            _visiting = visiting;
         }
 
         function allowed() {
             var now = Connect.stamp();
-            if (Weight.priority(now)) { return false; }
+            if (Weight.priority(now)) {
+                _yielded = true;
+                return false;
+            }
             Weight.sent = now;
             Weight.hold = _hold;
             return true;
@@ -124,12 +183,42 @@ module Weight {
         function ended(code) {
             PersonalForegroundReads.unwatchExpiry(self);
             var done = finish();
-            if (done != null) { done.invoke(code); PersonalForegroundReads.resumePriority(); }
+            if (done != null) {
+                if (code != 200) { unanswered(); }
+                Weight.job = null;
+                done.invoke(code);
+                Weight.tell(code);
+                PersonalForegroundReads.resumePriority();
+            }
+        }
+
+        // A visit that gave way may ask again; one that Garmin left unanswered has failed.
+        private function unanswered() {
+            if (!_visiting || Weight.revision() != _revision) { return; }
+            if (_yielded) { Weight.asked(_revision, null); }
+            else { Weight.failed(_revision); }
+        }
+
+        // Leaving cancels a visit's request: hand back its slot and let the next look ask again.
+        function leave() {
+            if (!_visiting || !current()) { return; }
+            Weight.asked(_revision, null);
+            Connect.free();
+            Store.drop("gr");
+            // A reply that still arrives finds nothing to finish.
+            _active = false;
+            _pending = null;
+            _done = null;
+            Weight.job = null;
+            Weight.follow = null;
         }
 
         function abandoned(done) {
             PersonalForegroundReads.unwatchExpiry(self);
+            unanswered();
+            Weight.job = null;
             done.invoke(null);
+            Weight.tell(null);
             PersonalForegroundReads.resumePriority();
         }
     }

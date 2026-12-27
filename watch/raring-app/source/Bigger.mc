@@ -282,7 +282,8 @@ module Plan {
 
     // {:points (Weight's, within `span` days), :change ([delta, days] or
     // null), :latest (the newest point of all 100 days), :read (the oldest day
-    // asked of Garmin), :problem (why the data may be old, or null)}.
+    // asked of Garmin), :covered (the days back from today with no gap in what
+    // was asked), :problem (why the data may be old, or null)}.
     function weightPage(c, metric, span) {
         var today = PersonalReads.today(c[:now]);
         var revision = Weight.revision();
@@ -291,17 +292,20 @@ module Plan {
         var points = [];
         for (var i = 0; i < all.size(); i++) { if (all[i][0] >= today - span) { points.add(all[i]); } }
         var problem = revision == null ? "Connect Garmin" : Store.get(PersonalReads.STOPPED) == revision ? "Garmin sync stopped" :
-            Weight.fresh(saved, c[:now]) ? null : "Waiting for Garmin";
+            Weight.fresh(saved, c[:now]) ? null : Weight.staleText(saved);
         var read = null;
         var keys = saved["days"].keys();
         for (var i = 0; i < keys.size(); i++) {
             var d = Weight.storedDay(keys[i]);
             if (d != null && d > today - Weight.DAYS && (read == null || d < read)) { read = d; }
         }
+        var covered = 0;
+        while (all.size() == 0 && covered < Weight.DAYS && Weight.row(saved, today - covered) != null) { covered++; }
         // Six months are more than the days kept, so they show no change.
         var change = problem != null || span > Weight.DAYS ? null : Weight.change(saved, all, today, span);
         return {:points => points, :change => change, :latest => all.size() == 0 ? null : all[all.size() - 1],
-            :read => read, :problem => problem, :today => today, :span => span, :metric => metric, :pounds => Weight.pounds()};
+            :read => read, :covered => covered, :problem => problem, :today => today, :span => span, :metric => metric,
+            :pounds => Weight.pounds()};
     }
 
     // ------------------------------------------------------------ overview

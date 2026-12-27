@@ -46,6 +46,7 @@ module PersonalAppHost {
     }
     function exit() {
         Menu.leave();
+        if (Weight.job != null) { Weight.job.leave(); }
         PersonalForegroundReads.closeDeadlines();
         if (_retry != null) { _retry.stop(); }
         if (flow != null) { flow.exit(); }

@@ -37,7 +37,13 @@ module Pages {
         }
 
         function draw(dc, view, c, key) {
+            var weight = key == :longer || key == :weight || key == :fat;
+            if (weight) { Weight.visit(c[:now]); }
             var p = numbers(c, key);
+            if (weight) {
+                var w = key == :longer ? p[:weight] : p;
+                w[:checking] = Weight.reading();
+            }
             if (key == :longer) { Pages.drawOverview(dc, p); }
             else if (key == :vo2) { Pages.drawVo2(dc, p); }
             else if (key == :vo2trend) { Pages.drawVo2Trend(dc, p); }

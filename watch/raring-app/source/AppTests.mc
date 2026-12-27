@@ -98,6 +98,10 @@ function fresh() {
     PersonalForegroundReads.pace = null;
     PersonalForegroundReads.stage = null;
     PersonalAppHost.retryPace = null;
+    if (Weight.retry != null) { Weight.retry.stop(); }
+    Weight.retry = null;
+    Weight.job = null;
+    Weight.follow = null;
 }
 
 // Samples every `every` seconds from `a` up to (not including) `b`, all at `hr`.

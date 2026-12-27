@@ -154,7 +154,7 @@ function biggerWeightShowsNoChangeBeyondWhatIsKept(logger as Test.Logger) as Boo
     // Old data keeps its readings and claims no change.
     Nav.clock = T0 + 2 * Clock.DAY;
     var old = Plan.weightPage(Nav.context(), Weight.WEIGHT, 30);
-    Test.assert(old[:problem].equals("Waiting for Garmin") && old[:change] == null && old[:latest] != null);
+    Test.assert(old[:problem].equals("Not checked today") && old[:change] == null && old[:latest] != null);
     var topic = new Pages.BiggerTopic();
     Test.assert(biggerPage(topic, Nav.context(), :weight).indexOf("Only 100 days are kept") < 0);
     Nav.clock = T0;

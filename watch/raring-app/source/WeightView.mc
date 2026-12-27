@@ -97,6 +97,7 @@ module Weight {
         private var _loading = false;
         private var _requested = null;
         private var _openedAt = null;
+        private var _version;
 
         function initialize() {
             View.initialize();
@@ -112,17 +113,27 @@ module Weight {
             _points = Weight.series(_saved, _today, metric);
             _older = Weight.next(_saved, _today, SPANS[_range]) != null;
             _pounds = Weight.pounds();
+            _version = Store.version;
         }
 
         function onShow() as Void {
             _live = true;
             reload();
+            ask();
+        }
+
+        // A refused check or older read stays asked for until the gate lets it through.
+        private function ask() {
             if (_requested == null) { return; }
             var range = _requested == :check ? Weight.tail(_today) : Weight.next(_saved, _today, SPANS[_range]);
-            _requested = null;
-            if (_loading || range == null) { return; }
+            if (_loading || range == null) { _requested = null; return; }
+            var now = Nav.now();
             _loading = true;
-            if (!Weight.start(_now, range, method(:done))) { _loading = false; }
+            if (Weight.start(now, range, method(:done))) { _requested = null; }
+            else {
+                _loading = false;
+                Weight.later(now);
+            }
         }
 
         function onHide() as Void { _live = false; }
@@ -187,6 +198,9 @@ module Weight {
         }
 
         function onUpdate(screenDc) as Void {
+            ask();
+            Weight.visit(Nav.now());
+            if (_version != Store.version) { reload(); }
             var dc = Draw.begin(screenDc);
             if (screen == :changes) { changes(dc); }
             else if (screen == :reading) { reading(dc); }
@@ -207,10 +221,10 @@ module Weight {
         function fresh() { return _revision != null && !_stopped && Weight.fresh(_saved, Nav.now()); }
 
         function staleText() {
-            if (_loading) { return "Checking Garmin"; }
+            if (_loading || Weight.reading()) { return "Checking Garmin"; }
             if (_revision == null) { return "Connect Garmin"; }
             if (_stopped) { return "Garmin sync stopped"; }
-            return "Waiting for Garmin";
+            return Weight.staleText(_saved);
         }
 
         function historyText() { return _loading ? "Reading older weights" : "Older weights not loaded"; }
@@ -221,7 +235,8 @@ module Weight {
                 var verified = fresh();
                 var empty = metric == Weight.WEIGHT ? (_older ? "No recent weight" : "No Garmin weight yet") :
                     _older ? "No recent body fat" : "No body fat readings";
-                Draw.centre(dc, 127, verified ? empty : staleText(), 24, Draw.ink);
+                // A visit's read may still fill a page that was checked empty.
+                Draw.centre(dc, 127, verified && (_loading || !Weight.reading()) ? empty : staleText(), 24, Draw.ink);
                 Draw.centre(dc, 159, verified && _older ? historyText() : "Read from Garmin Connect", 18, Draw.ink);
             } else {
                 var p = _points[_points.size() - 1];

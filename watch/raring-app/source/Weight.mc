@@ -41,9 +41,11 @@ module Weight {
             }
             if (!(latest instanceof Dictionary) || day["numOfWeightEntries"] == 0 ||
                 (latest.hasKey("calendarDate") && PersonalRanges.exactDate(latest["calendarDate"]) != d)) { return null; }
+            // Garmin's specification says kilograms, but its replies carry grams.
+            // Nobody weighs 1000 kg or 1 kg, so the size tells the two apart.
             var mass = Connect.number(latest["weight"]);
-            if (mass == null || !(mass >= 0.01 && mass <= 1000)) { return null; }
-            var grams = Math.round(mass * 1000).toNumber();
+            if (mass == null || !(mass >= 0.01 && mass <= 1000000)) { return null; }
+            var grams = Math.round(mass > 1000 ? mass : mass * 1000).toNumber();
             var fat = Connect.number(latest["bodyFat"]);
             fat = fat != null && fat >= 0.05 && fat <= 100 ? Math.round(fat * 10).toNumber() : null;
             var stamp = timestamp(latest["timestampGMT"]);
@@ -94,10 +96,22 @@ module Weight {
         return saved;
     }
 
+    // When the recent dates were last asked for, null if that ask gave way.
+    function asked(revision, at) {
+        var saved = load(revision);
+        saved["tried"] = at;
+        Store.put(HISTORY_KEY, saved);
+    }
+
     function failed(revision) {
         var saved = load(revision);
         saved["failed"] = true;
         Store.put(HISTORY_KEY, saved);
+    }
+
+    function staleText(saved) {
+        return saved["failed"] == true ? "Couldn't check Garmin" :
+            saved["checked"] instanceof Number ? "Not checked today" : "Not checked yet";
     }
 
     function fresh(saved, now) {
