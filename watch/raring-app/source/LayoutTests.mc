@@ -575,28 +575,7 @@ module LayoutPages {
             v.side = bigger.indexOf(name);
             return v;
         }
-        // The states a visit's weight read passes through, with one reading or none.
-        var visits = [:longerChecking, :weightNoneChecking, :weightChecking, :weightFailed, :weightAged, :chartChecking];
-        var visit = visits.indexOf(name);
-        if (visit >= 0) {
-            biggerDays(variant);
-            var now = Nav.now();
-            var d = PersonalReads.today(now);
-            Store.drop(Weight.HISTORY_KEY);
-            if (name != :longerChecking && name != :weightNoneChecking && name != :chartChecking && variant != :empty) {
-                Weight.save(1, d - 2, d - 2, [[variant == :wide ? 134000 : 77000, null]], now - 2 * Clock.DAY);
-                if (name != :weightChecking) { Weight.asked(1, now); }
-                if (name == :weightFailed) { Weight.failed(1); }
-            }
-            Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
-            Store.put("ga", now);
-            Connect.clock = now;
-            Connect.transport = new WeightTestTransport();
-            if (name == :chartChecking) { return new Weight.Chart(); }
-            var v = new PageView(:bigger);
-            v.side = name == :longerChecking ? 0 : 6;
-            return v;
-        }
+        if (VISITS.indexOf(name) >= 0) { return visiting(name, variant); }
         var factors = [:factors, :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare];
         var factor = factors.indexOf(name);
         if (factor >= 0) {
@@ -701,6 +680,29 @@ module LayoutPages {
         }
         setup(variant, 7, 20, :empty, {});
         return new Menu.AboutView();
+    }
+
+    // The states a visit's weight read passes through, with one reading or none. Apart from
+    // build(), whose frame the simulator's stack already strains under.
+    const VISITS = [:longerChecking, :weightNoneChecking, :weightChecking, :weightFailed, :weightAged, :chartChecking];
+    function visiting(name, variant) {
+        biggerDays(variant);
+        var now = Nav.now();
+        var d = PersonalReads.today(now);
+        Store.drop(Weight.HISTORY_KEY);
+        if (name != :longerChecking && name != :weightNoneChecking && name != :chartChecking && variant != :empty) {
+            Weight.save(1, d - 2, d - 2, [[variant == :wide ? 134000 : 77000, null]], now - 2 * Clock.DAY);
+            if (name != :weightChecking) { Weight.asked(1, now); }
+            if (name == :weightFailed) { Weight.failed(1); }
+        }
+        Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
+        Store.put("ga", now);
+        Connect.clock = now;
+        Connect.transport = new WeightTestTransport();
+        if (name == :chartChecking) { return new Weight.Chart(); }
+        var v = new PageView(:bigger);
+        v.side = name == :longerChecking ? 0 : 6;
+        return v;
     }
 
     // Draws each page with ordinary, widest and no readings.
