@@ -288,7 +288,7 @@ module LayoutPages {
 
     function weekDays(variant) {
         var d = setup(variant, 17, 40, :empty, {});
-        if (variant == :empty) { return; }
+        if (variant == :empty) { return d; }
         var ws = Clock.weekStart(d);
         var current = [[1, 2], [1, 150], [1, 20]];
         var wide = variant == :wide;
@@ -322,6 +322,7 @@ module LayoutPages {
         if (variant == :wide) {
             for (var i = 0; i < 3; i++) { act(ws + i, 9, 600, Act.CARDIO, 188, 188, Act.K_BIKE); }
         }
+        return d;
     }
 
     function biggerDays(variant) {
@@ -474,6 +475,31 @@ module LayoutPages {
         if (name == :counted) { weekDays(variant); return new Pages.WeekCountedView(1); }
         if (name == :sumSleep) { weekDays(variant); return new Pages.WeekSumsView(5, false); }
         if (name == :sumGoals) { weekDays(variant); return new Pages.WeekSumsView(5, true); }
+        if (name == :sumGaps) {
+            // Missing days and an unread workout in one week.
+            var d = weekDays(variant);
+            act(Clock.weekStart(d) - 11, 7, 30, Act.CARDIO, -1, -1, Act.K_RUN);
+            return new Pages.WeekSumsView(4, true);
+        }
+        if (name == :lastSick) {
+            var d = weekDays(variant);
+            act(Clock.weekStart(d) - 7, 12, 30, Act.CARDIO, 0, 0, Act.K_WALK);
+            var dd = Store.dayOrNew(Clock.weekStart(d) - 7);
+            dd["sk"] = 1;
+            Store.putDay(Clock.weekStart(d) - 7, dd);
+            var v = new PageView(:week);
+            v.side = 3;
+            return v;
+        }
+        if (name == :lastNone) {
+            var d = weekDays(variant);
+            var ws = Clock.weekStart(d) - 7;
+            for (var i = 0; i < 7; i++) { Store.putDay(ws + i, {"c" => 0}); }
+            Store.putDay(ws, {"sk" => 1});
+            var v = new PageView(:week);
+            v.side = 3;
+            return v;
+        }
         if (name == :edit) { weekDays(variant); return new Pages.WeekGoalsView(); }
         var bigger = [:longer, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat];
         if (bigger.indexOf(name) >= 0) {
@@ -693,7 +719,7 @@ function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
 
 (:test)
 function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :edit]));
+    Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :sumGaps, :lastSick, :lastNone, :edit]));
     return true;
 }
 

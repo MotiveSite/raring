@@ -87,6 +87,7 @@ function weekGoalScoreCapsEachGoalAndRoundsDownOnce(logger as Test.Logger) as Bo
     fresh();
     var ws = weekMonday();
     Goals.confirm(ws, weekGoals(3, 150, 20));
+    weekRead(ws);
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 90, Act.CARDIO, 100, 60, 90]]});
     // 1/3, 100/150 and a capped 1: exactly two thirds.
     var score = Plan.Week.goals(ws, ws + 7);
@@ -117,8 +118,14 @@ function weekGoalScoreLeavesSickAndEmptyWeeksUnscored(logger as Test.Logger) as 
     Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :unread);
     Store.putDay(ws + 1, {"sl" => 480, "nd" => 480});
     Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :unread);
+    // Nor does a day the collector opened with no covered time.
     Store.putDay(ws + 1, {"c" => 0});
-    Test.assert(Plan.Week.goals(ws, ws + 7)[1] == 0);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[0] == :unread);
+    // One day read is a floor of 0; all seven make it a measured 0.
+    Store.putDay(ws + 1, {"c" => 600});
+    Test.assert(Plan.Week.goals(ws, ws + 7)[1] == 0 && Plan.Week.goals(ws, ws + 7)[2]);
+    weekRead(ws);
+    Test.assert(Plan.Week.goals(ws, ws + 7)[1] == 0 && !Plan.Week.goals(ws, ws + 7)[2]);
     Store.putDay(ws + 3, {"sk" => 1, "sl" => 480, "nd" => 480});
     var score = Plan.Week.goals(ws, ws + 7);
     Test.assert(score[0] == :sick && score[1] == null && score[3].size() == 3);
@@ -138,6 +145,12 @@ function weekUnreadCountsEachActivityOnce(logger as Test.Logger) as Boolean {
     Test.assert(Goals.credit([2, 45, Act.UNSURE, -1, -1, 80], Goals.STRENGTH) == -1);
     Test.assert(Goals.credit([2, 45, Act.OTHER, -1, -1, 80], Goals.ZONE2) == 0);
     return true;
+}
+
+// Every day of the week from `ws` with covered time and nothing saved.
+(:debug)
+function weekRead(ws) {
+    for (var d = ws; d < ws + 7; d++) { Store.putDay(d, {"c" => 600}); }
 }
 
 // A context at day `d`, for the pages' numbers.
@@ -175,6 +188,7 @@ function weekLastShowsWhatItAllowedAgainstItsOwnTargets(logger as Test.Logger) a
     var ws = weekMonday();
     Test.assertEqual("Not recorded", Pages.WeekPages.last(weekContext(ws + 7))[:note]);
     Goals.confirm(ws, weekGoals(2, 150, 20));
+    weekRead(ws);
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80], [2, 45, Act.STRENGTH, -1, -1, 80],
         [3, 90, Act.CARDIO, 90, 12, 90], [4, 30, Act.CARDIO, -1, -1, 10]]});
     // This week's new targets leave last week's alone.
@@ -334,5 +348,119 @@ function weekScoresDashAWeekWithNoNights(logger as Test.Logger) as Boolean {
     // Too few nights to score still says so.
     Store.putDay(Clock.weekStart(Nav.context()[:d]) - 7, {"sl" => 400, "nd" => 480});
     Test.assert(weekWords(view).indexOf("few") >= 0);
+    return true;
+}
+
+// The first pass before 06:00 on Monday leaves Sunday and Monday with no
+// covered time, which no Week screen reads as a day.
+(:test)
+function weekScreensClaimNoZeroFromAnEarlyMondayPass(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    var ws = Clock.weekStart(Nav.context()[:d]);
+    var now = Clock.start(ws, Clock.offset(T0)) + 3 * 3600;
+    Nav.clock = now;
+    Store.put("gl", weekGoals(2, 150, 20));
+    Store.put("rv", {"wk" => ws - 7, "set" => weekGoals(2, 150, 20)});
+    Source.feed = new Lang.Method(Feed, :silent);
+    Source.activityFeed = new Lang.Method(Feed, :noHistory);
+    Source.scheduleFeed = [null, null];
+    try {
+        Test.assert(Collect.run(now));
+    } finally {
+        Source.feed = null;
+        Source.activityFeed = null;
+        Source.scheduleFeed = null;
+    }
+    Test.assert(Store.day(ws - 1)["c"] == 0 && Store.day(ws)["c"] == 0);
+    var c = Nav.context();
+
+    var p = Pages.WeekPages.thisWeek(c);
+    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read", Pages.WeekPages.word(p[:rows][g], p[:read])); }
+    var days = Pages.WeekPages.days(c);
+    Test.assert(days[:rows][Goals.ZONE2][:cells][0] == null && days[:note].equals("Not read yet"));
+    Test.assert(weekWords(new Pages.WeekDayView(ws)).indexOf("Not read yet") >= 0);
+    var words = weekWords(new Pages.WeekCountedView(Goals.ZONE2));
+    Test.assert(words.indexOf("–") >= 0 && words.indexOf("Not read yet") >= 0 && words.indexOf("0 min") < 0);
+    var scores = Pages.WeekPages.scores(c);
+    Test.assert(scores[5][2][0] == :unread && Pages.WeekPages.goalLabel(scores[5][2]).equals("–"));
+    words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("Not scored") >= 0 && words.indexOf("not recorded") >= 0 && words.indexOf("–") >= 0);
+    Test.assert(words.indexOf("0/150") < 0 && words.indexOf("0+/150") < 0);
+    var last = Pages.WeekPages.last(c);
+    Test.assert(last[:note].equals("Not recorded") && last[:rows].size() == 0 && last[:foot] == null);
+    Test.assert(wrote(new Pages.ReviewView(), "Not recorded"));
+
+    // A sick week with nothing read keeps saying so.
+    Store.putDay(ws - 7, {"sk" => 1, "c" => 0});
+    last = Pages.WeekPages.last(c);
+    Test.assert(last[:note].equals("Not recorded") && last[:foot].equals("Sick · nothing missed"));
+    words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("Paused") >= 0 && words.indexOf("0/150") < 0);
+    Nav.clock = null;
+    return true;
+}
+
+(:test)
+function weekScreensMarkAPartReadWeekAsAtLeast(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    var c = Nav.context();
+    var from = Clock.weekStart(c[:d]) - 7;
+    Store.put("gl", weekGoals(2, 150, 20));
+    Store.put("rv", {"wk" => from, "set" => weekGoals(2, 150, 20)});
+
+    // Seven days read and nothing saved is a measured zero.
+    weekRead(from);
+    var last = Pages.WeekPages.last(c);
+    Test.assert(last[:rows][Goals.ZONE2][:text].equals("0 of 150") && !last[:rows][Goals.ZONE2][:unread] && last[:note] == null);
+    var score = Pages.WeekPages.scores(c)[5][2];
+    Test.assert(score[1] == 0 && Pages.WeekPages.goalLabel(score).equals("0"));
+    var words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("0%") >= 0 && words.indexOf("average of 3") >= 0 && words.indexOf("0/150") >= 0);
+
+    // One day read, by a saved workout with no heart rate or covered time.
+    for (var d = from; d < from + 7; d++) { Store.putDay(d, {"c" => 0}); }
+    Store.putDay(from, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
+    // Nights count on their own, read day or not.
+    for (var d = from + 1; d < from + 6; d++) { Store.putDay(d, {"sl" => 480, "nd" => 480}); }
+    Test.assert(Plan.Week.sleep(from, from + 7)[0] == 100);
+    last = Pages.WeekPages.last(c);
+    Test.assert(last[:rows][Goals.STRENGTH][:text].equals("1+ of 2") && last[:rows][Goals.ZONE2][:text].equals("0+ of 150"));
+    Test.assert(last[:rows][Goals.ZONE2][:unread] && last[:note].equals("6 days not recorded"));
+    score = Pages.WeekPages.scores(c)[5][2];
+    Test.assert(score[1] == 16 && Pages.WeekPages.goalLabel(score).equals("16+"));
+    words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("16+%") >= 0 && words.indexOf("at least; 6 days not recorded") >= 0);
+    Test.assert(words.indexOf("1+/2") >= 0 && words.indexOf("0+/150") >= 0 && words.indexOf("0+%") >= 0);
+    var view = new Pages.ReviewView();
+    Test.assert(wrote(view, "0+ of 3 met") && wrote(view, "1+ of 2") && wrote(view, "6 days not recorded"));
+
+    // A workout not read is still said beside the missing days.
+    Store.putDay(from + 1, {"as" => [[2, 30, Act.CARDIO, -1, -1, 10]]});
+    words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("5 days not recorded, 1 unread") >= 0);
+    Test.assert(Pages.WeekPages.last(c)[:note].equals("5 days not recorded"));
+
+    // Without saved targets the amounts are floors too.
+    Store.put("rv", {"wk" => from + 7, "set" => weekGoals(2, 150, 20)});
+    last = Pages.WeekPages.last(c);
+    Test.assert(last[:rows][Goals.STRENGTH][:text].equals("1+ sessions") && last[:rows][Goals.ZONE2][:text].equals("0+ min"));
+    Test.assertEqual("Goals not saved then", last[:note]);
+
+    // A sick part week keeps its pause and the floors.
+    Store.put("rv", {"wk" => from, "set" => weekGoals(2, 150, 20)});
+    Store.putDay(from, {"sk" => 1, "as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
+    last = Pages.WeekPages.last(c);
+    Test.assert(last[:note].equals("Sick · nothing missed") && last[:rows][Goals.ZONE2][:text].equals("0+ of 150"));
+    words = weekWords(new Pages.WeekSumsView(5, true));
+    Test.assert(words.indexOf("Paused") >= 0 && words.indexOf("0+/150") >= 0);
+
+    // The running week's days to come are not missing.
+    var ws = from + 7;
+    Store.putDay(ws, {"c" => 600});
+    words = weekWords(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true));
+    Test.assert(words.indexOf("In progress") >= 0 && words.indexOf("0/150") >= 0);
+    Nav.clock = null;
     return true;
 }

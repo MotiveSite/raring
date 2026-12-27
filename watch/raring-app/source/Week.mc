@@ -35,17 +35,21 @@ module Plan {
         }
 
         // Whether the watch has read a day's activities: the collector leaves
-        // covered heart-rate seconds or activity rows. A night imported from
-        // Garmin alone says nothing about workouts.
-        static function recorded(dd) { return dd != null && (dd["c"] != null || dd["as"] instanceof Array); }
+        // covered heart-rate seconds or activity rows. A `c` of 0 only says it
+        // opened the day, and a night imported from Garmin alone says nothing
+        // about workouts.
+        static function recorded(dd) { return dd != null && (dd["as"] instanceof Array || Score.num(dd["c"]) > 0); }
 
-        // Whether any day of the week starting on `ws` has been read.
-        static function anyRecorded(ws) {
+        // How many days of the week starting on `ws` have been read.
+        static function recordedDays(ws) {
+            var days = 0;
             for (var d = ws; d < ws + 7; d++) {
-                if (recorded(Store.day(d))) { return true; }
+                if (recorded(Store.day(d))) { days++; }
             }
-            return false;
+            return days;
         }
+
+        static function anyRecorded(ws) { return recordedDays(ws) > 0; }
 
         static function history() {
             var h = Store.get(KEY);
@@ -98,8 +102,9 @@ module Plan {
 
         // Goals met: [why, percent, at least, parts]. `why` is null when the week
         // is scored, else :sick, :now (still running), :unsaved (no targets were
-        // saved for it), :off (no goal was on) or :unread (no day of it was kept).
-        // Parts are [goal, done, target, unread] for each goal that was on.
+        // saved for it), :off (no goal was on) or :unread (no day of it was read).
+        // `at least` marks a short goal with a workout or a day not read. Parts
+        // are [goal, done, target, unread] for each goal that was on.
         static function goals(ws, thisWeek) {
             var now = ws >= thisWeek;
             var set = now ? Goals.settings() : targets(ws, thisWeek);
@@ -111,8 +116,9 @@ module Plan {
                     parts.add([g, p[0], set[g][1], p[2]]);
                 }
             }
+            var days = recordedDays(ws);
             var why = Goals.sick(ws) || (now && Snap.sick()) ? :sick : now ? :now : set == null ? :unsaved :
-                parts.size() == 0 ? :off : !anyRecorded(ws) ? :unread : null;
+                parts.size() == 0 ? :off : days == 0 ? :unread : null;
             if (why != null) { return [why, null, false, parts]; }
             // The average of each goal's share, each at most 1, rounded down once.
             var num = 0;
@@ -122,7 +128,7 @@ module Plan {
                 var done = parts[i][1];
                 var target = parts[i][2];
                 if (done > target) { done = target; }
-                if (done < target && parts[i][3] > 0) { atLeast = true; }
+                if (done < target && (parts[i][3] > 0 || days < 7)) { atLeast = true; }
                 num = num * target + done * den;
                 den *= target;
             }

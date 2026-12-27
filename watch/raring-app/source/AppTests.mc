@@ -4703,7 +4703,7 @@ function theReviewListsPausedGoalsInGreyAfterTheCountedOnes(logger as Test.Logge
     Test.assert(wrote(new Pages.ReviewView(), "Week paused") && wrote(new Pages.ReviewView(), "3 paused · sick"));
     Test.assert(wrote(new Pages.ReviewView(), "Not recorded") && !wrote(new Pages.ReviewView(), "0 of 150"));
     // Without a sick day it reads as before.
-    Store.putDay(ws, {"c" => 600});
+    weekRead(ws);
     Test.assert(wrote(new Pages.ReviewView(), "0 of 3 met") && !wrote(new Pages.ReviewView(), "3 paused · sick"));
     Nav.clock = null;
     return true;
@@ -4743,7 +4743,7 @@ function theReviewShowsNoZerosForAWeekNothingWasMeasured(logger as Test.Logger) 
     // A day with heart rate and no workout is a real zero; the rest is missing.
     Store.putDay(ws - 1, {"c" => 600});
     view = new Pages.ReviewView();
-    Test.assert(wrote(view, "0 of 3 met") && wrote(view, "0 of 150") && wrote(view, "6 days not recorded"));
+    Test.assert(wrote(view, "0+ of 3 met") && wrote(view, "0+ of 150") && wrote(view, "6 days not recorded"));
     for (var d = ws - 6; d < ws - 1; d++) { Store.putDay(d, {"c" => 600}); }
     Test.assert(wrote(view, "1 day not recorded"));
     Store.putDay(ws - 7, {"c" => 600});
@@ -4763,7 +4763,7 @@ function theReviewKeepsKnownTotalsOfAPartReadWeek(logger as Test.Logger) as Bool
     Store.putDay(ws, {"as" => [[1, 45, Act.STRENGTH, -1, -1, 80]]});
     Store.putDay(ws + 6, {"c" => 0});
     var view = new Pages.ReviewView();
-    Test.assert(wrote(view, "0 of 3 met") && wrote(view, "1 of 2") && wrote(view, "6 days not recorded"));
+    Test.assert(wrote(view, "0+ of 3 met") && wrote(view, "1+ of 2") && wrote(view, "6 days not recorded"));
     Store.putDay(ws, {"as" => [[3, 30, Act.CARDIO, -1, -1, 10]]});
     Test.assert(wrote(view, "0+ of 150") && wrote(view, "6 days not recorded") && !wrote(view, "2 not fully read"));
     for (var d = ws + 1; d < ws + 7; d++) { Store.putDay(d, {"c" => 600}); }
@@ -6622,7 +6622,7 @@ function weightChangeTellsMissingHistoryFromNoChange(logger as Test.Logger) as B
 function appReviewKeepsPausedRowsReadable(logger as Test.Logger) as Boolean {
     var view = LayoutPages.build(:reviewPart, :usual);
     Test.assert(wrote(view, "Week paused") && wrote(view, "3 paused · sick"));
-    Test.assert(wrote(view, "110 of 150") && wrote(view, "12 of 20") && wrote(view, "1 of 2"));
+    Test.assert(wrote(view, "110+ of 150") && wrote(view, "12+ of 20") && wrote(view, "1+ of 2"));
     fresh();
     return true;
 }

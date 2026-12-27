@@ -301,27 +301,35 @@ module Pages {
             var why = score[0];
             var head = why == null ? score[1] + (score[2] ? "+" : "") + "%" : why == :sick ? "Paused" :
                 why == :now ? "In progress" : why == :off ? "Off" : "Not scored";
-            var sub = why == null ? (score[2] ? "at least; one not read" : "average of " + score[3].size()) :
-                why == :sick ? "sick week, not scored" : why == :now ? "scored after Sunday" :
+            var set = ws == thisWeek ? Goals.settings() : Plan.Week.targets(ws, thisWeek);
+            var days = Plan.Week.recordedDays(ws);
+            var kept = days > 0;
+            // The running week's days to come are not missing.
+            var gaps = ws < thisWeek && days < 7;
+            var sub = why == :sick ? "sick week, not scored" : why == :now ? "scored after Sunday" :
                 why == :off ? "no goal was on" : why == :unsaved ? "goals not saved then" : "not recorded";
+            if (why == null) {
+                var unread = Plan.Week.unread(ws, set);
+                sub = !score[2] ? "average of " + score[3].size() : !gaps ? "at least; one not read" :
+                    unread == 0 ? "at least; " + WeekPages.missing(7 - days) : WeekPages.missing(7 - days) + ", " + unread + " unread";
+            }
             Draw.centre(dc, 84, head, why == null ? 44 : 32, Draw.ink);
             Draw.centre(dc, 106, sub, 18, Draw.ink);
-            var set = ws == thisWeek ? Goals.settings() : Plan.Week.targets(ws, thisWeek);
-            var kept = Plan.Week.anyRecorded(ws);
             for (var g = 0; g < Goals.COUNT; g++) {
                 var y = 134 + 31 * g;
                 var on = set != null && set[g][0] == 1;
                 WeekPages.left(dc, 34, y, Goals.name(g), 20, Draw.ink);
                 var p = Goals.progress(g, ws);
                 if (!on) {
-                    var t = set != null ? "off" : !kept ? "–" : WeekPages.amount(g, p[0]) + (p[2] > 0 ? "+" : "");
+                    var t = set != null ? "off" : !kept ? "–" : WeekPages.amount(g, p[0]) + (p[2] > 0 || gaps ? "+" : "");
                     WeekPages.right(dc, 228, y, t, 20, Draw.ink);
                     continue;
                 }
                 var target = set[g][1];
-                WeekPages.right(dc, 180, y, kept ? p[0] + (p[2] > 0 && p[0] < target ? "+" : "") + "/" + target : "–", 20, Draw.ink);
+                var more = p[0] < target && (p[2] > 0 || gaps) ? "+" : "";
+                WeekPages.right(dc, 180, y, kept ? p[0] + more + "/" + target : "–", 20, Draw.ink);
                 var share = p[0] >= target ? 100 : p[0] * 100 / target;
-                if (why == null) { WeekPages.right(dc, 228, y, share + "%", 20, Draw.ink); }
+                if (why == null) { WeekPages.right(dc, 228, y, share + more + "%", 20, Draw.ink); }
                 Draw.bar(dc, 34, y + 8, 194, 6, kept ? share / 100.0 : 0.0, Draw.ex);
                 if (!kept) { WeekPages.hatch(dc, 34, y + 8, 228, 6); }
             }

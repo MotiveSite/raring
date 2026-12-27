@@ -58,10 +58,12 @@ module Pages {
             return done.toString() + " min";
         }
 
-        // A count against its target; "+" when something wasn't read.
-        static function of(done, target, unread) {
-            return done.toString() + (unread > 0 && done < target ? "+" : "") + " of " + target;
+        // A count against its target; "+" when it is short and something wasn't read.
+        static function of(done, target, atLeast) {
+            return done.toString() + (atLeast && done < target ? "+" : "") + " of " + target;
         }
+
+        static function missing(days) { return days + (days == 1 ? " day" : " days") + " not recorded"; }
 
         // ------------------------------------------------------------ this week
 
@@ -92,7 +94,7 @@ module Pages {
             if (done >= row[:target]) { return "Done"; }
             if (row[:paused]) { return "Paused"; }
             if (!read) { return "not read"; }
-            if (row[:unread] > 0) { return of(done, row[:target], row[:unread]); }
+            if (row[:unread] > 0) { return of(done, row[:target], true); }
             var more = row[:target] - done;
             return more + (row[:goal] == Goals.STRENGTH ? " left" : " min left");
         }
@@ -292,35 +294,39 @@ module Pages {
         // ------------------------------------------------------------ last week
 
         // What last week allowed against the targets it was run with. Without
-        // saved targets it shows the amounts alone; with no day of it kept,
-        // nothing is claimed.
+        // saved targets it shows the amounts alone; with no day of it read,
+        // nothing is claimed, and with days missing the amounts are floors.
         static function last(c) {
             var ws = Clock.weekStart(c[:d]);
             var from = ws - 7;
-            var out = {:span => span(from, from + 6), :rows => [], :note => null};
-            if (!Plan.Week.anyRecorded(from)) {
+            var out = {:span => span(from, from + 6), :rows => [], :note => null, :foot => null};
+            var days = Plan.Week.recordedDays(from);
+            var sick = Goals.sick(from);
+            var paused = "Sick · nothing missed";
+            if (days == 0) {
                 out[:note] = "Not recorded";
+                if (sick) { out[:foot] = paused; }
                 return out;
             }
             var set = Plan.Week.targets(from, ws);
-            var sick = Goals.sick(from);
             for (var g = 0; g < Goals.COUNT; g++) {
                 var p = Goals.progress(g, from);
-                var row = {:name => Goals.name(g), :done => p[0], :target => null, :met => false, :unread => p[2] > 0};
+                var more = p[2] > 0 || days < 7;
+                var row = {:name => Goals.name(g), :done => p[0], :target => null, :met => false, :unread => more};
                 if (set == null) {
-                    row[:text] = g == Goals.STRENGTH ? amount(g, p[0]) : p[0] + (p[2] > 0 ? "+" : "") + " min";
+                    row[:text] = g == Goals.STRENGTH ? (more ? p[0] + "+ sessions" : amount(g, p[0])) : p[0] + (more ? "+" : "") + " min";
                 } else if (set[g][0] != 1) {
                     row[:text] = "Off";
                 } else {
                     row[:target] = set[g][1];
                     row[:met] = p[0] >= set[g][1];
-                    row[:text] = of(p[0], set[g][1], p[2]);
+                    row[:text] = of(p[0], set[g][1], more);
                 }
                 out[:rows].add(row);
             }
             var unread = Plan.Week.unread(from, set);
-            out[:note] = set == null ? "Goals not saved then" : sick ? "Sick week · nothing missed" :
-                unread == 0 ? null : unread == 1 ? "1 workout not read" : unread + " workouts not read";
+            out[:note] = set == null ? "Goals not saved then" : sick ? paused :
+                days < 7 ? missing(7 - days) : unread == 0 ? null : unread == 1 ? "1 workout not read" : unread + " workouts not read";
             return out;
         }
 
@@ -341,6 +347,7 @@ module Pages {
                 if (row[:unread] && !row[:met]) { hatch(dc, 34 + (192 * frac).toNumber(), y + 9, 226, 10); }
             }
             if (p[:note] != null) { Draw.centre(dc, rows.size() == 0 ? 130 : 207, p[:note], rows.size() == 0 ? 22 : 20, Draw.ink); }
+            if (p[:foot] != null) { Draw.centre(dc, 160, p[:foot], 20, Draw.ink); }
             Draw.centre(dc, 234, "Set this week ›", 22, Draw.link);
         }
 
