@@ -181,7 +181,7 @@ function biggerEmptyWatchShowsNoZero(logger as Test.Logger) as Boolean {
     Test.assert(overview.indexOf("Bigger picture") >= 0 && overview.indexOf("--") >= 0);
     Test.assert(biggerPage(topic, c, :vo2).indexOf("No running reading") >= 0);
     Test.assert(biggerPage(topic, c, :vo2trend).indexOf("No running reading") >= 0);
-    Test.assert(biggerPage(topic, c, :rhr).indexOf("Not enough to compare") >= 0);
+    Test.assert(biggerPage(topic, c, :rhr).indexOf("Too few weeks") >= 0);
     Test.assert(biggerPage(topic, c, :age).indexOf("No Fitness Age") >= 0);
     Test.assert(biggerPage(topic, c, :fat).indexOf("No body fat readings") >= 0);
     Plan.vo2Profile = null;
@@ -203,14 +203,14 @@ function biggerPagesSayWhatTheReadingsShow(logger as Test.Logger) as Boolean {
     var topic = new Pages.BiggerTopic();
     var overview = biggerPage(topic, c, :longer);
     // VO2 max spans the title's months; resting HR has only two, and says so.
-    Test.assert(overview.indexOf("Aug – Jan") >= 0 && overview.indexOf("+3") >= 0 && overview.indexOf("0 1mo") >= 0 &&
+    Test.assert(overview.indexOf("Aug – Jan") >= 0 && overview.indexOf("+3") >= 0 && overview.indexOf("0") >= 0 && overview.indexOf("1 mo") >= 0 &&
         overview.indexOf("41.5") >= 0);
     var vo = biggerPage(topic, c, :vo2);
     Test.assert(vo.indexOf("Good") >= 0 && vo.indexOf("Excellent from 46.4") >= 0);
     var trend = biggerPage(topic, c, :vo2trend);
     Test.assert(trend.indexOf("+3 since Aug") >= 0 && trend.indexOf("avg 43.5 to 45.7") >= 0);
     var age = biggerPage(topic, c, :age);
-    Test.assert(age.indexOf("5.5 years under 47") >= 0 && age.indexOf("3 vigorous days a week") >= 0 && age.indexOf("All factors ›") >= 0);
+    Test.assert(age.indexOf("5.5 years under 47") >= 0 && age.indexOf("3 vigorous days/week") >= 0 && age.indexOf("All factors ›") >= 0);
     Test.assert(!topic.start(null, c, :longer) && !topic.start(null, c, :rhr));
     Plan.vo2Profile = null;
     Nav.clock = null;

@@ -1,0 +1,532 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.System;
+import Toybox.Test;
+import Toybox.WatchUi;
+
+// Every page's text boxes, on the 260 px layout, against the size floor, the
+// round edge and everything else drawn: arcs, lines, fills, dots and text.
+(:debug)
+class LayoutDc {
+    // How close a text box may come to each shape, in layout pixels.
+    static const ARC_GAP = 3;
+    static const GAP = 2;
+
+    var items = [];
+    private var _dc;
+    private var _colour = 0xFFFFFF;
+    private var _pen = 1;
+
+    function initialize() { _dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc(); }
+    function getWidth() { return 260; }
+    function getHeight() { return 260; }
+    function setAntiAlias(on) {}
+    function setClip(x, y, w, h) {}
+    function clearClip() {}
+    function setColor(fg, bg) { _colour = fg; }
+    function setPenWidth(w) { _pen = w; }
+    function clear() { items = []; }
+    function getTextWidthInPixels(t, font) { return _dc.getTextWidthInPixels(t, font); }
+
+    function drawText(x, y, font, t, just) {
+        if (t.length() == 0) { return; }
+        var k = Draw.k;
+        var w = _dc.getTextWidthInPixels(t, font) / k;
+        var ascent = Graphics.getFontAscent(font) / k;
+        var side = just & 3;
+        var x0 = side == Graphics.TEXT_JUSTIFY_CENTER ? x - w / 2.0 : side == Graphics.TEXT_JUSTIFY_RIGHT ? x - w : x;
+        var base = (just & Graphics.TEXT_JUSTIFY_VCENTER) != 0 ? y - Graphics.getFontHeight(font) / k / 2 + ascent : y + ascent;
+        var low = base;
+        var tails = ["g", "j", "p", "q", "y", ",", "Q"];
+        for (var i = 0; i < tails.size(); i++) {
+            if (t.find(tails[i]) != null) { low = base + Graphics.getFontDescent(font) / k; }
+        }
+        items.add([:text, x0, base - 0.77 * ascent, x0 + w, low, t, ascent]);
+    }
+
+    private function add(item) { if (_colour != 0x000000) { items.add(item); } }
+    private function fill(x0, y0, x1, y1) { items.add([:fill, x0, y0, x1, y1]); }
+
+    function drawLine(x, y, tx, ty) { add([:line, x, y, tx, ty, _pen]); }
+
+    function drawRectangle(x, y, w, h) {
+        drawLine(x, y, x + w, y);
+        drawLine(x, y + h, x + w, y + h);
+        drawLine(x, y, x, y + h);
+        drawLine(x + w, y, x + w, y + h);
+    }
+
+    function drawRoundedRectangle(x, y, w, h, r) {
+        drawLine(x + r, y, x + w - r, y);
+        drawLine(x + r, y + h, x + w - r, y + h);
+        drawLine(x, y + r, x, y + h - r);
+        drawLine(x + w, y + r, x + w, y + h - r);
+    }
+
+    function fillRectangle(x, y, w, h) { fill(x, y, x + w, y + h); }
+    function fillRoundedRectangle(x, y, w, h, r) { fill(x, y, x + w, y + h); }
+
+    function fillPolygon(points) {
+        var x0 = points[0][0];
+        var y0 = points[0][1];
+        var x1 = x0;
+        var y1 = y0;
+        for (var i = 1; i < points.size(); i++) {
+            var p = points[i];
+            if (p[0] < x0) { x0 = p[0]; }
+            if (p[0] > x1) { x1 = p[0]; }
+            if (p[1] < y0) { y0 = p[1]; }
+            if (p[1] > y1) { y1 = p[1]; }
+        }
+        fill(x0, y0, x1, y1);
+    }
+
+    function fillCircle(x, y, r) { add([:dot, x, y, r]); }
+    function drawCircle(x, y, r) { add([:ring, x, y, r, _pen]); }
+
+    function drawArc(x, y, r, direction, from, to) {
+        var sweep = direction == Graphics.ARC_COUNTER_CLOCKWISE ? to - from : from - to;
+        while (sweep <= 0) { sweep += 360; }
+        add([:arc, x, y, r, direction == Graphics.ARC_COUNTER_CLOCKWISE ? from : to, sweep, _pen]);
+    }
+
+    // How far (x, y) is outside the box; 0 inside it.
+    private function away(t, x, y) {
+        var dx = x < t[1] ? t[1] - x : x > t[3] ? x - t[3] : 0;
+        var dy = y < t[2] ? t[2] - y : y > t[4] ? y - t[4] : 0;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    private function holds(s, t) { return s[1] <= t[1] && s[3] >= t[3] && s[2] <= t[2] && s[4] >= t[4]; }
+
+    private function touches(t, s) {
+        if (s[0] == :fill) {
+            return !holds(s, t) && s[1] < t[3] + GAP && s[3] > t[1] - GAP && s[2] < t[4] + GAP && s[4] > t[2] - GAP;
+        }
+        if (s[0] == :dot) { return away(t, s[1], s[2]) < s[3] + GAP; }
+        if (s[0] == :line) {
+            var dx = s[3] - s[1];
+            var dy = s[4] - s[2];
+            var steps = (Math.sqrt(dx * dx + dy * dy) / 2).toNumber() + 1;
+            for (var i = 0; i <= steps; i++) {
+                if (away(t, s[1] + dx * i.toFloat() / steps, s[2] + dy * i.toFloat() / steps) < s[5] / 2.0 + GAP) { return true; }
+            }
+            return false;
+        }
+        var arc = s[0] == :arc;
+        var from = arc ? s[4] : 0;
+        var sweep = arc ? s[5] : 360;
+        var near = (arc ? s[6] : s[4]) / 2.0 + (arc ? ARC_GAP : GAP);
+        for (var a = 0; a <= sweep; a += 2) {
+            var at = Math.toRadians(from + a);
+            if (away(t, s[1] + s[3] * Math.cos(at), s[2] - s[3] * Math.sin(at)) < near) { return true; }
+        }
+        return false;
+    }
+
+    private function named(s) {
+        return s[0] == :text ? "\"" + s[5] + "\"" : s[0].equals(:arc) ? "an arc of radius " + s[3] :
+            s[0] == :line ? "a line at " + s[1].toNumber() + "," + s[2].toNumber() :
+            s[0] == :fill ? "a fill at " + s[1].toNumber() + "," + s[2].toNumber() :
+            "a dot at " + s[1].toNumber() + "," + s[2].toNumber();
+    }
+
+    // Prints each fault on the frame just drawn and returns how many there are.
+    function faults(page) {
+        var floor = Graphics.getFontAscent(Draw.font(Draw.LEAST)) / Draw.k;
+        var found = 0;
+        var texts = 0;
+        for (var i = 0; i < items.size(); i++) {
+            var t = items[i];
+            if (t[0] == :text) { texts++; }
+        }
+        if (texts == 0) {
+            System.println("layout " + page + ": drew no text");
+            found++;
+        }
+        for (var i = 0; i < items.size(); i++) {
+            var t = items[i];
+            if (t[0] != :text) { continue; }
+            var at = " (" + t[1].toNumber() + "," + t[2].toNumber() + " to " + t[3].toNumber() + "," + t[4].toNumber() + ")";
+            var say = "layout " + page + ": \"" + t[5] + "\"" + at;
+            if (t[6] < floor) {
+                System.println(say + " is under the size floor");
+                found++;
+            }
+            var dx = (t[1] - 130).abs() > (t[3] - 130).abs() ? t[1] - 130 : t[3] - 130;
+            var dy = (t[2] - 130).abs() > (t[4] - 130).abs() ? t[2] - 130 : t[4] - 130;
+            if (Math.sqrt(dx * dx + dy * dy) > Draw.EDGE) {
+                System.println(say + " crosses the round edge");
+                found++;
+            }
+            // A button or label block under the text hides what was drawn before it.
+            var cover = -1;
+            for (var j = 0; j < i; j++) { if (items[j][0] == :fill && holds(items[j], t)) { cover = j; } }
+            for (var j = cover + 1; j < items.size(); j++) {
+                if (j == i) { continue; }
+                var s = items[j];
+                var hit = s[0] == :text ?
+                    j > i && s[1] < t[3] + GAP && s[3] > t[1] - GAP && s[2] < t[4] + 1 && s[4] > t[2] - 1 : touches(t, s);
+                if (hit) {
+                    System.println(say + " touches " + named(s));
+                    found++;
+                }
+            }
+        }
+        return found;
+    }
+}
+
+(:debug)
+module LayoutPages {
+    // The widest values each reading can show.
+    function widen(d) {
+        for (var i = 0; i <= 62; i++) {
+            var dd = Store.day(d - i);
+            if (dd == null) { continue; }
+            if (dd["hv"] != null) { dd["hv"] = 188; }
+            if (dd["rh"] != null) { dd["rh"] = 188; }
+            if (dd["sl"] != null) { dd["sl"] = 659; }
+            if (dd["nd"] != null) { dd["nd"] = 659; }
+            if (dd["nb"] != null) { dd["nb"] = 659; }
+            if (dd["sdb"] != null) { dd["sdb"] = 180.0; }
+            if (dd["rc"] != null) { dd["rc"] = 100; }
+            var rows = dd["as"];
+            if (rows != null) {
+                for (var k = 0; k < rows.size(); k++) {
+                    if (rows[k][2] == Act.CARDIO && rows[k][3] >= 0) {
+                        rows[k][3] = 188;
+                        rows[k][4] = 188;
+                    }
+                    if (rows[k].size() > 7) { rows[k][7] = [Act.K_GENERIC, Act.K_LIFT, Act.K_BIKE][k % 3]; }
+                }
+            }
+            Store.putDay(d - i, dd);
+        }
+    }
+
+    function setup(variant, h, m, fixture, extra) {
+        fresh();
+        // A Wednesday for the widest words.
+        var d = variant == :wide ? Calendar.civil(2026, 12, 30) : Calendar.civil(2026, 10, 22);
+        var now = local(d, h, m);
+        var demo = {"now" => now, "fixture" => variant == :empty ? :empty : fixture};
+        var keys = extra.keys();
+        for (var i = 0; i < keys.size(); i++) { demo[keys[i]] = extra[keys[i]]; }
+        DEMO = demo;
+        Source.scheduleFeed = null;
+        Demo.start();
+        DEMO = null;
+        Store.keep = true;
+        Nav.clock = now;
+        Stress.part = 0;
+        Stress.picked = null;
+        Plan.vo2Profile = null;
+        return d;
+    }
+
+    function recoveryDays(variant, h, m) {
+        var d = setup(variant, h, m, :bedtime, {});
+        if (variant == :empty) { return; }
+        var slept = [430, 405, 465, 440, 390, 455, 470];
+        for (var k = 0; k <= 20; k++) {
+            var dd = Store.dayOrNew(d - k);
+            dd["hv"] = k == 0 ? 52 : 46 + k % 5;
+            dd["rh"] = k == 0 ? 52 : 54 + k % 3;
+            dd["nd"] = 410 + (k % 4) * 10;
+            dd["sl"] = k == 0 ? 440 : slept[k % 7];
+            dd["sdb"] = 20.0 + 9 * (k % 7);
+            dd["nb"] = 465;
+            if (k == 0) { dd["rc"] = 76; }
+            Store.putDay(d - k, dd);
+        }
+        if (variant == :wide) { widen(d); }
+        SleepStory.refresh(Nav.now(), Clock.offset(Nav.now()));
+    }
+
+    // The reading a Stress page draws is made while the fixture is still named.
+    function stressTopic(variant, page) {
+        var v = topic(:stress, page);
+        if (variant != :empty) { DEMO = {"stressFixture" => true}; }
+        v.stress(Nav.context());
+        v.stopStress();
+        DEMO = null;
+        return v;
+    }
+
+    function stressDay(variant) {
+        var d = setup(variant, 17, 10, :trained, {"stressFixture" => true});
+        if (variant == :empty) { return; }
+        var dd = Store.day(d);
+        var now = Nav.now();
+        dd["as"] = [[now - 36000, 42, Act.CARDIO, 30, 4, 90, 20.0, Act.K_RUN], [now - 14400, 24, Act.CARDIO, 0, 0, 40, 4.0, Act.K_WALK],
+            [now - 9000, 45, Act.STRENGTH, -1, -1, 80, 20.0, Act.K_LIFT], [now - 4200, 25, Act.CARDIO, -1, -1, 30, 5.0, Act.K_SWIM]];
+        Store.putDay(d, dd);
+        if (variant == :wide) { widen(d); }
+    }
+
+    function act(day, hour, minutes, kind, z2, z45, sport) {
+        var dd = Store.dayOrNew(day);
+        var rows = dd["as"] == null ? [] : dd["as"];
+        rows.add([Clock.start(day, Clock.offset(Nav.now())) + hour * 3600, minutes, kind, z2, z45, 50, 0.0, sport]);
+        dd["as"] = rows;
+        Store.putDay(day, dd);
+    }
+
+    function weekDays(variant) {
+        var d = setup(variant, 17, 40, :empty, {});
+        if (variant == :empty) { return; }
+        var ws = Clock.weekStart(d);
+        var current = [[1, 2], [1, 150], [1, 20]];
+        for (var w = 0; w < 6; w++) {
+            var monday = ws - 7 * (6 - w);
+            for (var i = 0; i < 7; i++) {
+                if (w == 1 && i > 1) { continue; }
+                Store.putDay(monday + i, {"sl" => 400 + 15 * ((w + i) % 7), "nd" => 480});
+            }
+            act(monday, 18, 40, Act.STRENGTH, -1, -1, Act.K_LIFT);
+            act(monday + 1, 7, 90, Act.CARDIO, 100 + 10 * w, 12, Act.K_RUN);
+            if (w == 2) { var dd = Store.day(monday + 2); dd["sk"] = 1; Store.putDay(monday + 2, dd); }
+            Store.put("wg", [[monday, current]]);
+        }
+        Store.put("gl", current);
+        Store.put("rv", {"wk" => ws, "set" => current});
+        act(ws, 6, 32, Act.CARDIO, 25, 0, Act.K_RUN);
+        act(ws, 18, 40, Act.STRENGTH, -1, -1, Act.K_LIFT);
+        act(ws + 1, 7, 30, Act.CARDIO, 19, 0, Act.K_BIKE);
+        act(ws + 2, 12, 40, Act.CARDIO, 0, 0, Act.K_WALK);
+        act(ws + 2, 18, 35, Act.CARDIO, -1, -1, Act.K_SWIM);
+        act(ws + 2, 20, 8, Act.UNSURE, -1, -1, Act.K_LIFT);
+        act(ws + 3, 8, 22, Act.CARDIO, 0, 0, Act.K_WALK);
+        act(ws + 3, 15, 26, Act.STRENGTH, -1, -1, Act.K_LIFT);
+        act(ws + 3, 16, 28, Act.CARDIO, variant == :wide ? 188 : 18, variant == :wide ? 188 : 8, Act.K_BIKE);
+        act(ws + 2, 22, 26, Act.STRENGTH, -1, -1, Act.K_LIFT);
+        if (variant == :wide) {
+            for (var i = 0; i < 3; i++) { act(ws + i, 9, 600, Act.CARDIO, 188, 188, Act.K_BIKE); }
+        }
+    }
+
+    function biggerDays(variant) {
+        var d = setup(variant, 17, 40, :empty, {});
+        if (variant == :empty) { return; }
+        var now = Nav.now();
+        var m = Clock.month(d);
+        var wide = variant == :wide;
+        Plan.vo2Profile = [1982, 1];
+        for (var i = 59; i >= 0; i--) {
+            if (i >= 36 && i < 43) { continue; }
+            Store.putDay(d - i, {"rh" => (wide ? 180 : 52) + i / 14 + i % 2, "hv" => (wide ? 188 : 47) - i / 12 - i % 3});
+        }
+        Store.put("monthMeans", {"m" => m, "rh" => [[m - 5, 1865, 30], [m - 4, 1852, 28], [m - 3, 1841, 31]],
+            "hv" => [[m - 5, 420, 30], [m - 4, 431, 28], [m - 3, 430, 31]]});
+        var vo = wide ? 80 : 43;
+        Store.put("vo", [[m - 5, vo], [m - 4, vo + 1], [m - 3, vo + 1], [m - 2, vo + 2], [m - 1, vo + 3], [m, vo + 3]]);
+        Store.put("fa", {"days" => [[d - 30, wide ? 888 : 400], [d, wide ? 788 : 395]]});
+        var parts = [["vigorousDaysAvg", 2.0, 3.0, 386, 1, false], ["vigorousMinutesAvg", 188.0, 200.0, 380, 1, false],
+            ["rhr", 188.0, 52.0, 388, 3, false], ["bodyFat", 58.8, 21.0, 390, 2, false], ["bmi", 38.8, 24.0, 388, 4, true]];
+        Store.put("fitnessDetail", {"d" => d, "actual" => wide ? 88 : 44, "best" => wide ? 688 : 375, "parts" => parts});
+        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
+        Weight.setUnit(wide ? "lb" : "kg");
+        var rows = new [100];
+        for (var i = 0; i < rows.size(); i++) {
+            var ago = rows.size() - 1 - i;
+            if (i % 7 == 1 || i % 7 == 4 || (ago > 40 && ago < 52)) { rows[i] = []; }
+            else { rows[i] = [(wide ? 134000 : 77000) - (100 - ago) * 26 + (i * 17 % 11) * 90, (wide ? 588 : 246) - (100 - ago) / 7 + i % 5]; }
+        }
+        Weight.save(1, d, d - rows.size() + 1, rows, now);
+    }
+
+    function topic(id, page) {
+        var v = new PageView(id);
+        v.show(id, page);
+        return v;
+    }
+
+    function build(name, variant) {
+        if (name == :today) { setup(variant, 7, 20, :dashboard, {}); return topic(:dashboard, :raring); }
+        if (name == :todayWeigh) {
+            setup(variant, 7, 20, :dashboard, {"weightFixture" => :nudge});
+            return topic(:dashboard, :raring);
+        }
+        if (name == :checkIn) {
+            setup(variant, 7, 20, :empty, {"weightFixture" => :nudge});
+            var v = new Weight.CheckIn();
+            v.onShow();
+            return v;
+        }
+        var account = [:account, :accountStopped, :accountOff, :accountPhone, :accountBusy];
+        if (account.indexOf(name) >= 0) {
+            setup(variant, 7, 20, :empty, {});
+            var state = name == :accountPhone ? :phone : name == :accountBusy ? :busy : :idle;
+            var connection = name == :accountStopped ? :stopped : name == :accountOff ? :off : :connected;
+            return new KeyView(new LayoutFlow(state), new LayoutAccount(connection));
+        }
+        if (name == :todayNight) { recoveryDays(variant, 21, 25); return topic(:dashboard, :raring); }
+        if (name == :effort) {
+            setup(variant, 19, 40, :made, {});
+            return topic(:dashboard, :effort);
+        }
+        if (name == :fit || name == :fitSel) {
+            setup(variant, 17, 20, :trends, variant == :wide ? {"edges" => true} : {});
+            var v = topic(:dashboard, :fit);
+            if (name == :fitSel) { v.topic().day = 12; }
+            return v;
+        }
+        if (name == :fitLeftOut) {
+            var last = setup(variant, 17, 20, :trends, {"edges" => true}) - 1;
+            for (var i = 1; i < 14; i++) { Store.putDay(last - i, {}); }
+            return topic(:dashboard, :fit);
+        }
+        if (name == :readiness) { recoveryDays(variant, 7, 30); return topic(:sleep, :recovery); }
+        if (name == :readinessPart) {
+            setup(variant, 6, 10, :waitingForHrv, {"connected" => true});
+            return topic(:sleep, :recovery);
+        }
+        if (name == :longerShort) {
+            biggerDays(variant);
+            var m = Clock.month(Nav.context()[:d]);
+            Store.put("monthMeans", {"m" => m, "rh" => [[m - 1, variant == :wide ? 1880 : 541, 30]],
+                "hv" => [[m - 1, variant == :wide ? 180 : 430, 30]]});
+            var v = new PageView(:bigger);
+            v.side = 0;
+            return v;
+        }
+        if (name == :readinessWait) {
+            setup(variant, 8, 20, :trained, {"connected" => true});
+            return topic(:sleep, :recovery);
+        }
+        if (name == :night) { recoveryDays(variant, 7, 30); return topic(:sleep, :night); }
+        if (name == :sleepNeed) { recoveryDays(variant, 7, 30); return topic(:sleep, :sleep); }
+        if (name == :debt) { recoveryDays(variant, 7, 30); return topic(:sleep, :debt); }
+        if (name == :tonight) { recoveryDays(variant, 20, 0); return topic(:sleep, :tonight); }
+        if (name == :rhythm) { recoveryDays(variant, 21, 25); return topic(:sleep, :rhythm); }
+        if (name == :need) { recoveryDays(variant, 21, 25); return new Pages.RecoveryPushedView(:need); }
+        if (name == :cue) { recoveryDays(variant, 21, 25); return new Pages.RecoveryPushedView(:cue); }
+        if (name == :wind) {
+            recoveryDays(variant, 22, 30);
+            var v = topic(:sleep, :tonight);
+            v.openWind(Nav.context());
+            return v;
+        }
+        if (name == :lasthour) { stressDay(variant); return stressTopic(variant, :stress); }
+        if (name == :stressday) { stressDay(variant); return stressTopic(variant, :stressday); }
+        if (name == :window || name == :windowLate || name == :acts || name == :act) {
+            stressDay(variant);
+            var v = stressTopic(variant, :stressday);
+            Stress.part = name == :window ? 0 : 2;
+            return new Pages.StressDetailView(v, name == :window || name == :windowLate ? :stressWindow : name == :acts ? :stressActs : :stressAct);
+        }
+        var week = [:week, :days, :scores, :lastWeek];
+        if (week.indexOf(name) >= 0) {
+            weekDays(variant);
+            var v = new PageView(:week);
+            v.side = week.indexOf(name);
+            return v;
+        }
+        if (name == :day) { weekDays(variant); return new Pages.WeekDayView(Nav.context()[:d]); }
+        if (name == :counted) { weekDays(variant); return new Pages.WeekCountedView(1); }
+        if (name == :sumSleep) { weekDays(variant); return new Pages.WeekSumsView(5, false); }
+        if (name == :sumGoals) { weekDays(variant); return new Pages.WeekSumsView(5, true); }
+        if (name == :edit) { weekDays(variant); return new Pages.WeekGoalsView(); }
+        var bigger = [:longer, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat];
+        if (bigger.indexOf(name) >= 0) {
+            biggerDays(variant);
+            var v = new PageView(:bigger);
+            v.side = bigger.indexOf(name);
+            return v;
+        }
+        if (name == :factors) {
+            biggerDays(variant);
+            var detail = Plan.ageNow()[:detail];
+            return detail == null ? null : new Pages.Factors(detail["parts"]);
+        }
+        var chart = [:weightTrend, :weightChanges, :weightReading];
+        if (chart.indexOf(name) >= 0) {
+            biggerDays(variant);
+            var v = new Weight.Chart();
+            v.reload();
+            v.screen = [:trend, :changes, :reading][chart.indexOf(name)];
+            return v;
+        }
+        if (name == :made) { setup(variant, 19, 40, :made, {}); return new PageView(:made); }
+        if (name == :morning) { setup(variant, 9, 20, :empty, {"mornings" => true}); return new MorningPage.MorningView(); }
+        if (name == :review) { setup(variant, 7, 20, :review, {}); return new Pages.ReviewView(); }
+        if (name == :reviewEdit) { setup(variant, 7, 20, :review, {}); var v = new Pages.ReviewView(); return v; }
+        setup(variant, 7, 20, :empty, {});
+        return new Menu.AboutView();
+    }
+
+    // Draws each page with ordinary, widest and no readings.
+    function check(names) {
+        var dc = new LayoutDc();
+        var found = 0;
+        var variants = [:usual, :wide, :empty];
+        for (var v = 0; v < variants.size(); v++) {
+            for (var i = 0; i < names.size(); i++) {
+                var view = build(names[i], variants[v]);
+                if (view == null) { continue; }
+                // An owed weekly review stands in front of every other page.
+                var today = Nav.context()[:d];
+                if (names[i] != :review && Snap.reviewOwed(today) != null) {
+                    Store.put("rv", {"wk" => Clock.weekStart(today), "set" => Goals.settings()});
+                }
+                dc.items = [];
+                view.onUpdate(dc);
+                view.onHide();
+                found += dc.faults(names[i].toString() + "/" + variants[v].toString());
+            }
+        }
+        DEMO = null;
+        fresh();
+        return found;
+    }
+}
+
+(:debug)
+class LayoutFlow {
+    var state;
+    var busyReason = null;
+    var retryAt = 0;
+    function initialize(state) { me.state = state; }
+    function keyEnd() { return "WmW8"; }
+}
+
+(:debug)
+class LayoutAccount {
+    private var _connection;
+    function initialize(connection) { _connection = connection; }
+    function connection() { return _connection; }
+}
+
+(:test)
+function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitLeftOut, :made, :morning, :review, :about,
+        :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy]));
+    return true;
+}
+
+(:test)
+function sleepTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessWait, :readinessPart, :night, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
+    return true;
+}
+
+(:test)
+function stressTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, LayoutPages.check([:lasthour, :stressday, :window, :windowLate, :acts, :act]));
+    return true;
+}
+
+(:test)
+function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :edit]));
+    return true;
+}
+
+(:test)
+function biggerTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0, LayoutPages.check([:longer, :longerShort, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat, :factors,
+        :weightTrend, :weightChanges, :weightReading]));
+    return true;
+}

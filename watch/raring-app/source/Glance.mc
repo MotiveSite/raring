@@ -35,8 +35,8 @@ class RaringGlance extends WatchUi.GlanceView {
         var big = fit(dc, lines[0], 24, 18, w);
         dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h / 2 - Graphics.getFontHeight(big) + 4, big, lines[0], Graphics.TEXT_JUSTIFY_LEFT);
-        var small = fit(dc, lines[1], 19, 15, w);
-        dc.setColor(0xAAAAAA, Graphics.COLOR_TRANSPARENT);
+        var small = fit(dc, lines[1], 20, 18, w);
+        dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h / 2 + 4, small, lines[1], Graphics.TEXT_JUSTIFY_LEFT);
     }
 
@@ -47,14 +47,14 @@ class RaringGlance extends WatchUi.GlanceView {
         var k = w / 199.0;
         var top = (h - 81 * k) / 2;
         var rec = g[:rec];
-        put(dc, 0, top + 46 * k, rec == null ? "--" : rec.toString(), 40 * k, rec == null ? 0xAAAAAA : Edge.recColour(rec, false), Graphics.TEXT_JUSTIFY_LEFT, w);
-        if (g[:word] != null) { put(dc, 0, top + 70 * k, g[:word], 14 * k, 0xAAAAAA, Graphics.TEXT_JUSTIFY_LEFT, w); }
+        put(dc, 0, top + 46 * k, rec == null ? "--" : rec.toString(), 40 * k, rec == null ? 0xFFFFFF : Edge.recColour(rec, false), Graphics.TEXT_JUSTIFY_LEFT, w);
+        if (g[:word] != null) { put(dc, 0, top + 70 * k, g[:word], 18 * k, 0xFFFFFF, Graphics.TEXT_JUSTIFY_LEFT, w); }
         put(dc, 68 * k, top + 26 * k, g[:e].toString(), 22 * k, Edge.BLUE, Graphics.TEXT_JUSTIFY_LEFT, w);
         // The round rim cuts into the top right of the glance. Keep Sick
         // inside it, with room on the left for three digits of Exertion.
         var left = g[:left];
         var right = left.equals("Sick") ? 137 : 194;
-        put(dc, right * k, top + 26 * k, left, 16 * k, 0xAAAAAA, Graphics.TEXT_JUSTIFY_RIGHT, w);
+        put(dc, right * k, top + 26 * k, left, 18 * k, 0xFFFFFF, Graphics.TEXT_JUSTIFY_RIGHT, w);
         var x = 68 * k;
         var bar = 126 * k;
         dc.setColor(0x555555, Graphics.COLOR_TRANSPARENT);
@@ -62,8 +62,9 @@ class RaringGlance extends WatchUi.GlanceView {
         dc.setColor(Edge.BLUE, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(x, top + 36 * k, bar * g[:e] / 100, 12 * k);
         if (g[:lo] != null) {
-            dc.setColor(g[:prov] ? 0xAAAAAA : 0xFFFFFF, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(2);
+            // A thin box is an aim still being learned.
+            dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(g[:prov] ? 1 : 3);
             dc.drawRectangle(x + bar * g[:lo] / 100, top + 31 * k, bar * (g[:hi] - g[:lo]) / 100, 22 * k);
             dc.setPenWidth(1);
         }

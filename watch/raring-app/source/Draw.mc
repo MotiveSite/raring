@@ -14,8 +14,11 @@ module Draw {
     // The app is black by day and night on every screen.
     const ink = 0xFFFFFF;
     const paper = 0x000000;
-    const grey = 0xAAAAAA;
     const track = 0x555555;
+    // The reflective screen washes pale colours out: meaning takes strong,
+    // saturated ones, and neutral text is white.
+    const link = 0x00AAFF;
+    const sleep = 0xFFAA00;
     const ex = Edge.BLUE;
     const stress = Edge.STRESS;
     // Status colour: green good, amber a bit out (the face's palette).
@@ -24,8 +27,8 @@ module Draw {
     var _fonts = {};
     // Text past this radius would be cut by the bezel (the study's limit).
     const EDGE = 124;
-    // The smallest type anywhere in the app: lines step down to it, never below.
-    const LEAST = 14;
+    // FONT_XTINY, Garmin's smallest on the Solar: lines step down to it, never below.
+    const LEAST = 18;
 
     // Exertion's number: green reached or a bit extra, amber well past, ink
     // below the aim and while the aim is still being learned.
@@ -77,7 +80,7 @@ module Draw {
     // `least(px)`, never to an ellipsis.
     function text(dc, x, y, t, px, colour, just) {
         if (t == null) { return; }
-        var size = px;
+        var size = px < LEAST ? LEAST : px;
         var floor = least(px);
         while (size > floor && just == Graphics.TEXT_JUSTIFY_CENTER && width(dc, t, size) > room(y, size)) { size -= 1; }
         var f = font(size);
@@ -110,8 +113,8 @@ module Draw {
         return dc;
     }
 
-    // A page's heading: small grey capitals at the top, the same on every page.
-    function crumb(dc, t) { centre(dc, 46, t.toUpper(), 18, grey); }
+    // A page's heading: small capitals at the top, the same on every page.
+    function crumb(dc, t) { centre(dc, 46, t.toUpper(), 18, ink); }
 
     // The left end of a line at baseline y, inset from the bezel and clear
     // of the page dots; the right end mirrors it. A block of lines shares
@@ -124,8 +127,8 @@ module Draw {
     // A label on the left from x and its value ending as far from the right,
     // both stepping down together until a gap stays between them.
     function pair(dc, x, y, label, value, px, colour) {
-        while (px > 16 && width(dc, label, px) + 10 + width(dc, value, px) > 260 - 2 * x) { px -= 1; }
-        text(dc, x, y, label, px, grey, Graphics.TEXT_JUSTIFY_LEFT);
+        while (px > LEAST && width(dc, label, px) + 10 + width(dc, value, px) > 260 - 2 * x) { px -= 1; }
+        text(dc, x, y, label, px, ink, Graphics.TEXT_JUSTIFY_LEFT);
         text(dc, 260 - x, y, value, px, colour, Graphics.TEXT_JUSTIFY_RIGHT);
     }
 
@@ -237,6 +240,12 @@ module Draw {
         if (t.find("…") != null || t.find("...") != null) { System.println("Raring ellipsis: " + t); }
         if (px < LEAST) { System.println("Raring clip under " + LEAST + " px: " + t); }
         System.println("Raring text " + px + ": " + t);
+    }
+
+    // The blue mark beside a plain line about a saved activity: blue words are taps.
+    function savedMark(dc, x, y) {
+        dc.setColor(ex, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y - 12, 9, 9);
     }
 
     // Several coloured pieces on one baseline, centred as a group:

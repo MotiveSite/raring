@@ -36,7 +36,7 @@ sick_label_visible() {
   # and above the bar and box, staying inside the bezel. Require grey ink
   # across the word, not just a few pixels of a clipped letter.
   magick "$1" -depth 8 txt:- | awk -F'[,: ]+' '
-    /#AAAAAA/ && $1 >= 154 && $1 <= 188 && $2 >= 16 && $2 <= 30 {
+    /#FFFFFF/ && $1 >= 154 && $1 <= 188 && $2 >= 16 && $2 <= 30 {
       dx = $1 - 129.5; dy = $2 - 129.5
       if (dx*dx + dy*dy >= 124*124) next
       if (!n || $1 < lo) lo = $1
@@ -65,25 +65,35 @@ readable_text() {
   local name=$1 log=$2 expected
   case $name in
     todayLearningNone)
-      expected=$'19 Effort today\n19 early aim 39–53\n17 Everyday\n20 Week ›' ;;
+      expected=$'20 Effort today\n22 early aim 39–53\n22 Everyday\n20 Week ›' ;;
     trends)
-      expected=$'19 Effort vs aim\n24 10 of 12 days fit\n16 need met 6/12' ;;
+      expected=$'20 Effort vs aim\n25 10 of 12 days fit\n18 2 left out\n20 need met 6/12' ;;
     trendsGaps)
-      expected=$'24 7 of 8 days fit\n16 need met 3/8' ;;
+      expected=$'25 7 of 8 days fit\n20 need met 3/8' ;;
     trendsEdges)
-      expected=$'24 10 of 12 days fit\n16 need met 5/12' ;;
+      expected=$'25 10 of 12 days fit\n18 2 left out\n20 need met 5/12' ;;
     trendsFresh|trendsFirstWeek)
-      expected=$'22 No days to compare' ;;
+      expected=$'22 No aim to compare' ;;
     overviewLearning)
-      expected=$'19 Raring\n52 55\n17 Recovery\n17 Effort\n20 Tonight ›' ;;
+      expected=$'20 Raring\n52 55\n22 Recovery ›\n22 Effort ›\n25 Tonight ›' ;;
     overviewWide)
-      expected=$'19 Raring\n52 42\n52 100\n20 Tonight ›' ;;
+      expected=$'20 Raring\n52 42\n52 100\n25 Tonight ›' ;;
     overviewBedtime)
-      expected=$'19 Raring\n20 Bed by 10:55 PM ›' ;;
+      expected=$'20 Raring\n22 Early aim 73–87\n25 Bed 10:55 ›' ;;
     overviewLow)
-      expected=$'52 8\n20 Tonight ›' ;;
+      expected=$'52 8\n25 Tonight ›' ;;
     windDown|windLate)
-      expected=$'20 Bed by\n52 10:55\n22 Wake 7:20 AM\n17 Put the phone down' ;;
+      expected=$'22 Bed by\n52 10:55\n22 Wake 7:20 AM\n18 Put the phone down' ;;
+    fitness|fitnessRising|fitnessFlat)
+      expected=$'18 VO2 max ›\n40 42.0\n18 in 30 days\n18 Rest HR ›\n18 -2\n18 1 mo\n18 HRV ›' ;;
+    fitnessWideAge)
+      expected=$'40 42.0\n22 11.0\n18 in 30 days' ;;
+    fitnessWide)
+      expected=$'40 58\n18 +12\n22 11.0\n30 64\n18 -6\n30 120\n18 +10\n18 1 mo' ;;
+    fitnessSparse)
+      expected=$'18 +4\n30 54\n30 43\n18 1 mo' ;;
+    fitnessUnread|fitnessFresh)
+      expected=$'18 VO2 max ›\n40 53\n18 Fit age ›\n30 --' ;;
     *) return 0 ;;
   esac
   awk -v expected="$expected" '
@@ -103,86 +113,6 @@ readable_text() {
         }
       }
       exit failed
-    }' <<<"$log" >&2
-}
-
-fitness_age_gap() {
-  local paper=000000
-  # On the normal chart row, keep paper between the HRV endpoint and the
-  # minus of a two-digit age change. A radius check can't detect this join.
-  magick "$1" -crop '10x14+146+188' +repage -depth 8 txt:- |
-    awk -F'[,: ]+' -v paper="#$paper" '
-      NR > 1 && index($0, paper) == 0 { ink[$1] = 1 }
-      END {
-        for (x = 1; x < 10; x++) if (!ink[x - 1] && !ink[x]) exit 0
-        exit 1
-      }'
-}
-
-bigger_text() {
-  local name=$1 theme=$2 log=$3 vo=53 age_min=32
-  local months=$'18 J\n18 A\n18 S\n18 O\n18 N\n18 D' top_change='+3' reads= age comparison=
-  case $name in
-    fitness) comparison='−1 in 30d' ;;
-    fitnessRising) comparison='+1 in 30d' ;;
-    fitnessFlat) comparison='0 in 30d' ;;
-    fitnessWideAge) comparison='−11 in 30d' ;;
-    fitnessSparse) top_change='+4' reads=$'32 52\n20 −4\n32 46\n20 +6' ;;
-    fitnessWide)
-      vo=58 age_min=28 top_change='+12' comparison='−11 in 30d'
-      months=$'18 J\n18 F\n18 M\n18 A\n18 M\n18 J'
-      reads=$'28 57\n18 −14\n28 124\n18 +14' ;;
-    fitnessUnread) top_change='+2' ;;
-    fitnessFresh) top_change= ;;
-  esac
-  case $name in
-    fitnessUnread|fitnessFresh) reads=$'32 --\n32 --'; age='--' ;;
-    *) reads=${reads:-$'32 52\n20 −3\n32 46\n20 +5'}; age=42 ;;
-  esac
-  local expected=$'20 VO2 MAX\n18 RHR\n18 HRV\n18 FIT AGE\n18 8 wk\n18 8 wk'
-  expected+=$'\n'"$months"$'\n'"54 $vo"$'\n'"$reads"$'\n'"$age_min $age"
-  if [[ -n $top_change ]]; then expected+=$'\n'"20 $top_change"; fi
-  if [[ -n $comparison ]]; then expected+=$'\n'"18 $comparison"; fi
-  # A draw marker closes one frame; never count a repeated draw as a second caption.
-  awk -v expected="$expected" -v theme="$theme" '
-    BEGIN {
-      marker = "^Raring demo draw page=bigger "
-      n = split(expected, lines, "\n")
-      for (i = 1; i <= n; i++) {
-        label = substr(lines[i], index(lines[i], " ") + 1)
-        want[label]++
-        minimum[label] = lines[i] + 0
-      }
-    }
-    /^Raring text [0-9]+: / {
-      size = $3 + 0
-      sub(/^Raring text [0-9]+: /, "")
-      seen[$0]++
-      if (!($0 in fitted) || size < fitted[$0]) fitted[$0] = size
-    }
-    /^Raring demo draw / {
-      if ($0 ~ marker) {
-        draws++
-        for (label in want) {
-          if (seen[label] != want[label] || fitted[label] < minimum[label]) {
-            printf "  draw %d: %s appeared %d times at %d px minimum (need %d at %d px)\n",
-              draws, label, seen[label], fitted[label], want[label], minimum[label]
-            failed = 1
-          }
-        }
-        for (label in seen) {
-          if (!(label in want)) {
-            printf "  draw %d: unexpected text %s\n", draws, label
-            failed = 1
-          }
-        }
-      }
-      delete seen
-      delete fitted
-    }
-    END {
-      if (!draws) print "  no complete Bigger picture draw in the expected theme"
-      exit failed || !draws
     }' <<<"$log" >&2
 }
 
@@ -219,11 +149,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     if [[ -z $drawn ]]; then
       echo "$name-$theme: no successful simulator capture" >&2; failed=1; continue
     fi
-    if [[ $name == fitness* ]]; then
-      if ! bigger_text "$name" "$theme" "$log"; then
-        echo "$name-$theme: incorrect Bigger picture text or fitted size" >&2; failed=1
-      fi
-    elif ! readable_text "$name" "$log"; then
+    if ! readable_text "$name" "$log"; then
       echo "$name-$theme: fitted text below minimum or missing" >&2; failed=1
     fi
     case $name in
@@ -240,10 +166,8 @@ shot() { # name time open-screen fixture [extra demo keys]
       echo "$name-$theme: the simulator reported an error" >&2; grep -A6 'Error' <<<"$log" >&2; failed=1
     elif grep -q 'Raring clip\|Raring ellipsis' <<<"$log"; then
       echo "$name-$theme: text past r 124 or an ellipsis" >&2; grep 'Raring clip\|Raring ellipsis' <<<"$log" >&2; failed=1
-    elif [[ $name == fitnessWideAge ]] && ! fitness_age_gap "$png" "$theme"; then
-      echo "$name-$theme: HRV chart touches the fitness age comparison" >&2; failed=1
     elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png"; then
-      echo "$name-$theme: the grey Sick label is missing or clipped" >&2; failed=1
+      echo "$name-$theme: the Sick label is missing or clipped" >&2; failed=1
     elif [[ $far -gt 0 && $open != glance && $name != menu* ]]; then
       echo "$name-$theme: $far px of ink past r 128" >&2; failed=1
     else

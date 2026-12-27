@@ -12,7 +12,7 @@ module Weight {
         Nav.open(view, new Weight.ChartDelegate(view));
     }
 
-    function dashboardLabel(action) { return action == :checkIn ? "Weight check-in" : "Check weight"; }
+    function dashboardLabel(action) { return action == :checkIn ? "Weigh in" : "Check scale"; }
 
     function openCheck() {
         if (Weight.dashboard(Nav.now()) == null) { return false; }
@@ -221,26 +221,29 @@ module Weight {
                 var empty = metric == Weight.WEIGHT ? (_older ? "No recent weight" : "No Garmin weight yet") :
                     _older ? "No recent body fat" : "No body fat readings";
                 Draw.centre(dc, 127, verified ? empty : staleText(), 24, Draw.ink);
-                Draw.centre(dc, 159, verified && _older ? historyText() : "Read from Garmin Connect", 17, Draw.grey);
+                Draw.centre(dc, 159, verified && _older ? historyText() : "Read from Garmin Connect", 18, Draw.ink);
             } else {
                 var p = _points[_points.size() - 1];
-                Draw.runs(dc, 94, [[p[2] == null ? "--" : value(p[2], false), 49, Draw.ink], 5, [unit(false), 20, Draw.grey]], 130);
-                Draw.centre(dc, 116, "Scale " + value(p[1], false) + " " + unit(false) + " · " + Weight.date(p[0]), 16, Draw.grey);
+                Draw.runs(dc, 92, [[p[2] == null ? "--" : value(p[2], false), 49, Draw.ink], 5, [unit(false), 20, Draw.ink]], 130);
+                Draw.centre(dc, 113, "Scale " + value(p[1], false) + " " + unit(false) + " · " + Weight.date(p[0]), 18, Draw.ink);
                 graph(dc);
                 var status = !fresh() ? staleText() :
                     _older ? historyText() :
                     p[2] == null ? "Not enough readings" : _today - p[0] > 3 ? "Last trend · " + Weight.date(p[0]) :
                     !p[3] ? "Limited data" : null;
                 if (status == null) { legend(dc); }
-                else { Draw.centre(dc, 209, status, 16, Draw.grey); }
+                else { Draw.centre(dc, 207, status, 18, Draw.ink); }
             }
             for (var i = 0; i < SPANS.size(); i++) {
                 var x = 78 + i * 52;
                 if (i == _range) {
+                    dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
+                    dc.fillRoundedRectangle(x - 23, 212, 46, 24, 12);
+                } else {
                     dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                    dc.fillRoundedRectangle(x - 23, 216, 46, 24, 12);
+                    dc.drawRoundedRectangle(x - 23, 212, 46, 24, 12);
                 }
-                Draw.text(dc, x, 233, SPANS[i] + "d", 16, i == _range ? Draw.paper : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+                Draw.text(dc, x, 230, SPANS[i] + "d", 18, i == _range ? Draw.paper : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
             }
             Draw.startHint(dc);
         }
@@ -250,20 +253,20 @@ module Weight {
 
         function legend(dc) {
             dc.setColor(scaleColour(), Graphics.COLOR_TRANSPARENT);
-            dc.drawCircle(67, 202, 3);
-            Draw.text(dc, 78, 208, "Scale", 15, scaleColour(), Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawCircle(67, 200, 3);
+            Draw.text(dc, 78, 207, "Scale", 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
             dc.setColor(trendColour(), Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(2);
-            dc.drawLine(137, 202, 152, 202);
+            dc.drawLine(137, 200, 152, 200);
             dc.setPenWidth(1);
-            Draw.text(dc, 160, 208, "Trend", 15, trendColour(), Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 160, 207, "Trend", 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         }
 
         function graph(dc) {
             var span = SPANS[_range];
             var first = _today - span;
-            var bottom = 173;
-            var top = 126;
+            var bottom = 169;
+            var top = 127;
             var left = 58;
             var right = 219;
             var lo = null;
@@ -287,8 +290,8 @@ module Weight {
                 dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
                 dc.drawLine(left, top, right, top);
                 dc.drawLine(left, bottom, right, bottom);
-                Draw.text(dc, left - 6, top + 5, Math.round(Weight.display(hi, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
-                Draw.text(dc, left - 6, bottom + 5, Math.round(Weight.display(lo, metric, _pounds)).toNumber().toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+                Draw.text(dc, left - 8, top + 7, Math.round(Weight.display(hi, metric, _pounds)).toNumber().toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+                Draw.text(dc, left - 8, bottom + 6, Math.round(Weight.display(lo, metric, _pounds)).toNumber().toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
                 var prevDay = null;
                 var prevX = 0.0;
                 var prevY = 0.0;
@@ -316,8 +319,8 @@ module Weight {
                 }
                 dc.setPenWidth(1);
             }
-            Draw.text(dc, left, 191, Weight.date(first), 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, right, 191, Weight.date(_today), 14, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, left, 188, Weight.date(first), 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, right, 188, Weight.date(_today), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
 
         function changes(dc) {
@@ -326,7 +329,7 @@ module Weight {
             var last = _points.size() == 0 ? null : _points[_points.size() - 1][0];
             var weekly = verified ? Weight.change(_saved, _points, _today, 7) : null;
             var monthly = verified ? Weight.change(_saved, _points, _today, 30) : null;
-            Draw.centre(dc, 75, !verified ? staleText() : last == null ? "No Garmin reading yet" : "Trend through " + Weight.date(last), 16, Draw.grey);
+            Draw.centre(dc, 75, !verified ? staleText() : last == null ? "No Garmin reading yet" : "Trend through " + Weight.date(last), 18, Draw.ink);
             Draw.pair(dc, 39, 116, "Per week", weekly == null ? "--" : value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + "/wk", 21, Draw.ink);
             Draw.pair(dc, 39, 151, "In " + (monthly == null ? 30 : monthly[1]) + " days", monthly == null ? "--" : value(monthly[0], true) + " " + unit(true), 21, Draw.ink);
             var checked = _saved["checked"];
@@ -334,20 +337,20 @@ module Weight {
                 last != null && _today - last > 3 ? "No recent readings" :
                 weekly == null || monthly == null ? (Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded") :
                 weekly[1] > 7 ? "Weekly rate from " + weekly[1] + " days" : "Based on the trend";
-            Draw.centre(dc, 180, detail, 16, Draw.grey);
+            Draw.centre(dc, 180, detail, 18, Draw.ink);
             Draw.pill(dc, 194, 120, "Options");
             Draw.startHint(dc);
         }
 
         function reading(dc) {
-            Draw.crumb(dc, "Garmin scale entry");
+            Draw.crumb(dc, "Scale entry");
             var d = Weight.latest(_saved, _today);
             if (d == null) { Draw.centre(dc, 127, "No Garmin reading yet", 22, Draw.ink); }
             else {
                 var row = Weight.row(_saved, d);
-                Draw.centre(dc, 74, Weight.date(d), 18, Draw.grey);
+                Draw.centre(dc, 74, Weight.date(d), 18, Draw.ink);
                 Draw.runs(dc, 127, [[Weight.fmt(row[0], Weight.WEIGHT, _pounds, false), 45, Draw.ink], 5,
-                    [Weight.units(Weight.WEIGHT, _pounds, false), 20, Draw.grey]], 130);
+                    [Weight.units(Weight.WEIGHT, _pounds, false), 20, Draw.ink]], 130);
                 Draw.pair(dc, 46, 169, "Body fat", row[1] == null ? "--" : Weight.fmt(row[1], Weight.FAT, false, false) + "%", 21, Draw.ink);
             }
             Draw.pill(dc, 194, 120, "Options");

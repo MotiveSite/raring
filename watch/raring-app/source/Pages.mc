@@ -67,24 +67,24 @@ module Pages {
     // Three rows show; returns how many didn't fit below `top`.
     function made(dc, c, top) {
         var m = plan(:made, c);
-        Draw.centre(dc, 44, "WHAT MADE " + (m[:total] == null ? "--" : m[:total].toString()), 14, Draw.grey);
+        RecoveryPages.title(dc, "What made " + (m[:total] == null ? "--" : m[:total].toString()));
         var rows = m[:rows];
         var shown = rows.size() - top < 3 ? rows.size() - top : 3;
         for (var i = 0; i < shown; i++) {
             var r = rows[top + i];
-            var y = 82 + 50 * i;
+            var y = 76 + 52 * i;
             var pts = r[:pts];
-            Draw.text(dc, 72, y, pts == null ? "–" : "+" + pts.toString(), 18, pts == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 72, y, pts == null ? "–" : "+" + pts.toString(), 22, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
             if (!r[:every]) { Draw.sport(dc, r[:kind], 88, y - 6, Draw.ink); }
-            Draw.text(dc, 102, y, r[:name], 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, 102, y + 20, r[:when], 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 102, y, r[:name], 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 102, y + 22, r[:when], 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         }
-        if (rows.size() > 3) { Draw.centre(dc, 236, (top + 1).toString() + "–" + (top + shown).toString() + " of " + rows.size().toString(), 14, Draw.grey); }
+        if (rows.size() > 3) { Draw.centre(dc, 236, (top + 1).toString() + "–" + (top + shown).toString() + " of " + rows.size().toString(), 18, Draw.ink); }
         return rows.size() - top - shown;
     }
 
     // The colour of a change: green better, amber worse, grey none.
-    function mood(m) { return m > 0 ? Draw.good : m < 0 ? Draw.caution : Draw.grey; }
+    function mood(m) { return m > 0 ? Draw.good : m < 0 ? Draw.caution : Draw.ink; }
 
     // Running VO2 max over six months as bars, resting heart rate and HRV
     // as lines, and Garmin's fitness age beside its 30-day direction.
@@ -92,7 +92,7 @@ module Pages {
         var b = plan(:bigger, c);
         var vo = b[:vo];
         Draw.centre(dc, 36, "VO2 MAX", 24, Draw.ink);
-        Draw.text(dc, 95, 100, vo[:v] == null ? "--" : vo[:v].toString(), 58, vo[:v] == null ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+        Draw.text(dc, 95, 100, vo[:v] == null ? "--" : vo[:v].toString(), 58, vo[:v] == null ? Draw.ink : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         var ch = vo[:change];
         if (ch != null) {
             var size = 22;
@@ -142,7 +142,7 @@ module Pages {
             var r = rows[i];
             var cx = stacked && i == 1 ? 127 : centres[i];
             var value = values[i];
-            var colour = r[:v] == null ? Draw.grey : Draw.ink;
+            var colour = r[:v] == null ? Draw.ink : Draw.ink;
             var size = 36;
             while (size > 28 && Draw.width(dc, value, size) > widths[i]) { size--; }
             ch = r[:change];
@@ -184,7 +184,7 @@ module Pages {
             width = Draw.width(dc, value, size);
         }
         if (ch == null) {
-            Draw.text(dc, cx, baseline, value, size, v == null ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, cx, baseline, value, size, v == null ? Draw.ink : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
             return;
         }
         var x = cx - (width + arrow) / 2;
@@ -219,7 +219,7 @@ module Pages {
         }
         var px = null;
         var py = null;
-        dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         for (var i = 0; i < points.size(); i++) {
             if (points[i] == null) { continue; }
@@ -237,7 +237,7 @@ module Pages {
 }
 
 class PageView extends WatchUi.View {
-    const CHECK_IN_Y = 223;
+    const CHECK_IN_Y = 222;
     var id;
     // Whether the page was pushed over another, so Back pops it. The first
     // page isn't: Back goes to Raring Today, and from there leaves the app.
@@ -587,8 +587,7 @@ class PageView extends WatchUi.View {
         // The first dashboard frame and the collector do not load Weight's cache.
         _weightAction = home && Nav.boot == null ? Weight.dashboard(c[:now]) : null;
         if (_weightAction != null) {
-            Draw.ring(dc, 73, CHECK_IN_Y, 114, 22);
-            Draw.centre(dc, CHECK_IN_Y + 16, Weight.dashboardLabel(_weightAction), 15, Draw.ink);
+            Draw.centre(dc, CHECK_IN_Y + 17, Weight.dashboardLabel(_weightAction) + " ›", 18, Draw.link);
             if (DEMO != null) { System.println("Raring demo dashboard weight " + Weight.dashboardLabel(_weightAction)); }
         }
         if (DEMO != null) {
@@ -815,8 +814,8 @@ class ReviewView extends WatchUi.View {
         // Goals the watch couldn't fully read, or that a sick day paused, are
         // listed in grey, uncounted.
         var unscored = r[:unscored].size();
-        if (paused > 0) { Draw.centre(dc, 108, paused + " paused · sick", 18, Draw.grey); }
-        else if (unscored > 0) { Draw.centre(dc, 108, unscored + " not fully read", 18, Draw.grey); }
+        if (paused > 0) { Draw.centre(dc, 108, paused + " paused · sick", 18, Draw.ink); }
+        else if (unscored > 0) { Draw.centre(dc, 108, unscored + " not fully read", 18, Draw.ink); }
         var rows = r[:rows];
         var y = 128;
         var x = Draw.inset(180, 22);
@@ -831,7 +830,7 @@ class ReviewView extends WatchUi.View {
         var greyed = r[:unscored].slice(0, null);
         greyed.addAll(r[:paused]);
         for (var i = 0; i < greyed.size(); i++) {
-            line(dc, x, y, 18, greyed[i][:name], greyed[i][:text], Draw.grey, Draw.grey);
+            line(dc, x, y, 18, greyed[i][:name], greyed[i][:text], Draw.ink, Draw.ink);
             y += 25;
         }
         pill(dc, "Next", true);
@@ -858,18 +857,18 @@ class ReviewView extends WatchUi.View {
             var editing = focus && _editing;
             if (editing) {
                 dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x - 10, y - 27, 260 - 2 * x + 20, 36, 12);
+                dc.fillRoundedRectangle(x - 10, y - 27, 260 - 2 * x + 20, 37, 12);
             } else if (focus) {
-                Draw.ring(dc, x - 10, y - 27, 260 - 2 * x + 20, 36);
+                Draw.ring(dc, x - 10, y - 27, 260 - 2 * x + 20, 37);
             }
-            var fg = editing ? Draw.paper : focus ? Draw.ink : Draw.grey;
+            var fg = editing ? Draw.paper : focus ? Draw.ink : Draw.ink;
             Draw.text(dc, x, y, Goals.name(g), 24, fg, Graphics.TEXT_JUSTIFY_LEFT);
             var v = on ? _set[g][1].toString() + (g == Goals.STRENGTH ? "" : " min") : "Off";
-            Draw.text(dc, 260 - x, y, v, 24, editing ? Draw.paper : on ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 260 - x, y, v, 24, editing ? Draw.paper : on ? Draw.ink : Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
         if (_editing) {
             _pill = 0;
-            Draw.centre(dc, 214, "Up or Down to change", 18, Draw.grey);
+            Draw.centre(dc, 214, "Up or Down to change", 18, Draw.ink);
             return;
         }
         pill(dc, changed() ? "Save this week" : "Keep this week", at == Goals.COUNT);
@@ -879,7 +878,7 @@ class ReviewView extends WatchUi.View {
     private function pill(dc, label, focus) {
         var w = Draw.width(dc, label, 22) + 36;
         _pill = w;
-        dc.setColor(focus ? Draw.ink : Draw.grey, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(focus ? Draw.ink : Draw.ink, Graphics.COLOR_TRANSPARENT);
         if (focus) {
             dc.fillRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
         } else {
@@ -887,7 +886,7 @@ class ReviewView extends WatchUi.View {
             dc.drawRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
             dc.setPenWidth(1);
         }
-        Draw.centre(dc, PILL_Y + 25, label, 22, focus ? Draw.paper : Draw.grey);
+        Draw.centre(dc, PILL_Y + 25, label, 22, focus ? Draw.paper : Draw.ink);
     }
 }
 

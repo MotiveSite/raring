@@ -278,7 +278,7 @@ class AboutView extends WatchUi.View {
         var dc = Draw.begin(screen);
         Draw.crumb(dc, "About");
         Draw.centre(dc, 110, "Raring", 30, Draw.ink);
-        Draw.centre(dc, 146, WatchUi.loadResource(Rez.Strings.StoreVersion), 20, Draw.grey);
+        Draw.centre(dc, 146, WatchUi.loadResource(Rez.Strings.StoreVersion), 20, Draw.ink);
     }
 }
 

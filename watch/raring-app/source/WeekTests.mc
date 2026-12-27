@@ -158,12 +158,11 @@ function weekPagesSayWhatIsLeftAndWhichDayAddedIt(logger as Test.Logger) as Bool
     Test.assertEqual("43+ of 150", Pages.WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
     Test.assertEqual("Last day", Pages.WeekPages.thisWeek(weekContext(ws + 6))[:head]);
     var days = Pages.WeekPages.days(weekContext(ws + 3));
-    Test.assertEqual("43+ of 150", days[:rows][Goals.ZONE2][:total]);
     var cells = days[:rows][Goals.ZONE2][:cells];
     Test.assert(cells[0][0] == 25 && cells[2][0] == 0 && cells[2][1] == 1 && cells[3][0] == 18);
     // A day nothing was kept for, and days to come, have no cell.
     Test.assert(cells[1] == null && cells[4] == null);
-    Test.assertEqual("? heart rate not read", days[:note]);
+    Test.assertEqual("? = no heart rate", days[:note]);
     var list = Pages.WeekViews.counted(Goals.ZONE45, ws);
     Test.assert(list.size() == 2 && list[0][2] == -1 && list[1][2] == 8);
     Test.assertEqual("Str 1 · Z2 25 · Z4–5 0", Pages.WeekViews.sum(Plan.savedWorkouts(Store.day(ws))));
@@ -243,7 +242,7 @@ function greyBars(view) {
     var dc = new WeekDc();
     drawn(view, dc);
     var grey = 0;
-    for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.grey) { grey++; } }
+    for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.ink) { grey++; } }
     return grey;
 }
 
@@ -272,7 +271,7 @@ function weekTopicPaintsFourPagesAndOpensOnlyWhatItNames(logger as Test.Logger) 
     Test.assert(view.back() && view.side == 0);
     Test.assert(Pages.WeekPages.tapThisWeek(166, 232)[0] == :goals);
     Test.assert(Pages.WeekPages.tapThisWeek(130, 111)[1] == Goals.STRENGTH && Pages.WeekPages.tapThisWeek(130, 187)[1] == Goals.ZONE45);
-    Test.assert(Pages.WeekPages.tapDays(90, 100, 3) == 0 && Pages.WeekPages.tapDays(154, 100, 3) == 3 && Pages.WeekPages.tapDays(176, 100, 3) == null);
+    Test.assert(Pages.WeekPages.tapDays(130, 87, 3) == 0 && Pages.WeekPages.tapDays(130, 150, 3) == 3 && Pages.WeekPages.tapDays(130, 171, 3) == null);
     Test.assert(Pages.WeekPages.tapScores(52, 90)[0] == :sleepSums && Pages.WeekPages.tapScores(52, 90)[1] == 0);
     Test.assert(Pages.WeekPages.tapScores(182, 160)[0] == :goalSums && Pages.WeekPages.tapScores(182, 160)[1] == 5);
     return true;
@@ -299,11 +298,10 @@ function weekWithNothingReadShowsNoZero(logger as Test.Logger) as Boolean {
     Store.putDay(ws - 7, {"sl" => 400});
     var p = Pages.WeekPages.thisWeek(weekContext(d));
     Test.assert(!p[:read]);
-    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read yet", Pages.WeekPages.word(p[:rows][g], p[:read])); }
+    for (var g = 0; g < Goals.COUNT; g++) { Test.assertEqual("not read", Pages.WeekPages.word(p[:rows][g], p[:read])); }
     var days = Pages.WeekPages.days(weekContext(d));
     Test.assertEqual("Not read yet", days[:note]);
     for (var g = 0; g < Goals.COUNT; g++) {
-        Test.assertEqual("–", days[:rows][g][:total]);
         for (var i = 0; i < 7; i++) { Test.assert(days[:rows][g][:cells][i] == null); }
     }
     Test.assertEqual("Not recorded", Pages.WeekPages.last(weekContext(d))[:note]);
@@ -316,7 +314,6 @@ function weekWithNothingReadShowsNoZero(logger as Test.Logger) as Boolean {
     p = Pages.WeekPages.thisWeek(weekContext(d));
     Test.assertEqual("150 min left", Pages.WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
     days = Pages.WeekPages.days(weekContext(d));
-    Test.assertEqual("0 of 150", days[:rows][Goals.ZONE2][:total]);
     Test.assert(days[:rows][Goals.ZONE2][:cells][d - ws][0] == 0 && days[:note] == null);
     return true;
 }

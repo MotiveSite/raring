@@ -35,6 +35,7 @@ class RecoveryTopic extends Topic {
         var to = RecoveryPages.target(c, key, x, y);
         if (to == :need || to == :cue) { RecoveryPushedView.open(to); }
         else if (to == :windDown) { RecoveryPushedView.windDown(c); }
+        else if (to == key) { WatchUi.requestUpdate(); }
         else if (to != null) { view.go(:sleep, to); }
         return true;
     }

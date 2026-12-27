@@ -26,17 +26,17 @@ module Pages {
 
         // What one saved activity added to the goals, as [words, colour].
         static function added(r) {
-            if (r[2] == Act.STRENGTH) { return ["+1 session", Draw.ex]; }
+            if (r[2] == Act.STRENGTH) { return ["+1 session", Draw.ink]; }
             if (r[2] == Act.UNSURE) { return ["? not confirmed", Draw.caution]; }
-            if (r[2] != Act.CARDIO) { return ["no goal credit", Draw.grey]; }
+            if (r[2] != Act.CARDIO) { return ["no goal credit", Draw.ink]; }
             if (r[3] < 0 || r[4] < 0) { return ["? not read", Draw.caution]; }
-            if (r[3] == 0 && r[4] == 0) { return ["no zone min", Draw.grey]; }
+            if (r[3] == 0 && r[4] == 0) { return ["no zone min", Draw.ink]; }
             var t = r[3] > 0 ? "Z2 " + r[3] : "";
             if (r[4] > 0) { t += (t.length() > 0 ? " · " : "") + "Z4–5 " + r[4]; }
-            return [t, Draw.ex];
+            return [t, Draw.ink];
         }
 
-        // The footer of One day: what the whole day added to each goal.
+        // What the whole day added to each goal.
         static function sum(rows) {
             var t = "";
             var names = ["Str ", " · Z2 ", " · Z4–5 "];
@@ -63,8 +63,8 @@ module Pages {
 
         // ‹ and › at the foot of a page that steps through days or weeks.
         static function arrows(dc, before, after, word) {
-            if (before) { WeekPages.middle(dc, 100, 239, "‹ " + word, 16, WeekPages.pink()); }
-            if (after) { WeekPages.middle(dc, 160, 239, word + " ›", 16, WeekPages.pink()); }
+            if (before) { WeekPages.middle(dc, 100, 237, "‹ " + word, 18, Draw.link); }
+            if (after) { WeekPages.middle(dc, 160, 237, word + " ›", 18, Draw.link); }
         }
 
         // -1 or 1 for a tap on an arrow, else 0.
@@ -73,7 +73,7 @@ module Pages {
 
     // One day of this week: each saved activity and what it added.
     class WeekDayView extends WatchUi.View {
-        static const SHOWN = 5;
+        static const SHOWN = 3;
         var day;
         var top = 0;
 
@@ -119,20 +119,19 @@ module Pages {
             WeekPages.title(dc, WeekPages.dated(day));
             var list = rows();
             if (list.size() == 0) {
-                Draw.centre(dc, 130, Plan.Week.recorded(Store.day(day)) ? "No saved activity" : day == today ? "Not read yet" : "Not recorded", 21, Draw.grey);
+                Draw.centre(dc, 130, Plan.Week.recorded(Store.day(day)) ? "No saved activity" : day == today ? "Not read yet" : "Not recorded", 22, Draw.ink);
             }
             for (var i = 0; i < SHOWN && top + i < list.size(); i++) {
                 var r = list[top + i];
-                var y = 66 + 30 * i;
+                var y = 68 + 52 * i;
                 var what = WeekViews.added(r);
-                WeekPages.left(dc, 34, y, WeekViews.kindName(r), 18, Draw.ink);
-                WeekPages.left(dc, 106, y, Plan.brief(r[1]), 14, Draw.grey);
-                WeekPages.right(dc, 228, y, what[0], 16, what[1]);
+                WeekPages.left(dc, 40, y, WeekViews.kindName(r), 22, Draw.ink);
+                WeekPages.right(dc, 214, y, Plan.brief(r[1]), 20, Draw.ink);
+                WeekPages.left(dc, 40, y + 22, what[0], 20, what[1]);
                 dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-                dc.drawLine(34, y + 9, 228, y + 9);
+                dc.drawLine(40, y + 31, 220, y + 31);
             }
             if (list.size() > SHOWN) { Draw.scroll(dc, top, list.size() - SHOWN + 1); }
-            if (list.size() > 0) { Draw.centre(dc, 219, WeekViews.sum(list), 16, Draw.ink); }
             WeekViews.arrows(dc, day > Clock.weekStart(today), day < today, "day");
         }
     }
@@ -171,9 +170,9 @@ module Pages {
         function back() { return false; }
 
         function tap(x, y) {
-            var i = y - 113;
+            var i = y - 114;
             var list = rows();
-            if (i >= 0 && i / 28 < SHOWN && top + i / 28 < list.size()) { WeekViews.openDay(list[top + i / 28][0]); }
+            if (i >= 0 && i / 26 < SHOWN && top + i / 26 < list.size()) { WeekViews.openDay(list[top + i / 26][0]); }
             return true;
         }
 
@@ -185,19 +184,19 @@ module Pages {
             WeekPages.title(dc, Goals.name(goal));
             var read = Plan.Week.anyRecorded(ws);
             var total = !read ? "–" : goal == Goals.STRENGTH ? WeekPages.amount(goal, p[0]) : p[0] + (p[2] > 0 ? "+" : "") + " min";
-            Draw.centre(dc, 85, total, 40, read ? Draw.ex : Draw.grey);
-            Draw.centre(dc, 107, set[goal][0] != 1 ? "goal off" : "of " + set[goal][1] + (goal == Goals.STRENGTH ? "" : " min"), 18, Draw.grey);
+            Draw.centre(dc, 83, total, 40, Draw.ink);
+            Draw.centre(dc, 107, set[goal][0] != 1 ? "goal off" : "of " + set[goal][1] + (goal == Goals.STRENGTH ? "" : " min"), 20, Draw.ink);
             var list = rows();
-            if (list.size() == 0) { Draw.centre(dc, 160, read ? "Nothing yet this week" : "Not read yet", 20, Draw.grey); }
+            if (list.size() == 0) { Draw.centre(dc, 160, read ? "Nothing yet this week" : "Not read yet", 20, Draw.ink); }
             for (var i = 0; i < SHOWN && top + i < list.size(); i++) {
                 var at = top + i;
                 var d = list[at][0];
                 var v = list[at][2];
-                var y = 132 + 28 * i;
-                WeekPages.left(dc, 42, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 17, Draw.ink);
-                var t = v < 0 ? "? not read ›" : (goal == Goals.STRENGTH ? "+" + v : v + " min") + " ›";
-                WeekPages.right(dc, 218, y, t, 17, v < 0 ? Draw.caution : Draw.ex);
-                if (at == focus) { Draw.ring(dc, 34, y - 20, 192, 27); }
+                var y = 132 + 26 * i;
+                WeekPages.left(dc, 42, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 20, Draw.ink);
+                var t = v < 0 ? "? ›" : (goal == Goals.STRENGTH ? "+" + v : v + " min") + " ›";
+                WeekPages.right(dc, 218, y, t, 20, v < 0 ? Draw.caution : Draw.link);
+                if (at == focus) { Draw.ring(dc, 38, y - 19, 184, 27); }
             }
             if (list.size() > SHOWN) { Draw.scroll(dc, top, list.size() - SHOWN + 1); }
         }
@@ -257,43 +256,44 @@ module Pages {
             var sub = s[0] == null ? (s[1] == 0 ? "none counted" : s[1] + " of 7 nights counted") :
                 running ? "so far, " + s[1] + (s[1] == 1 ? " night" : " nights") :
                 WeekViews.duration(s[2]) + " of " + WeekViews.duration(s[3]);
-            Draw.centre(dc, 100, sub, 17, Draw.grey);
+            Draw.centre(dc, 103, sub, 20, Draw.ink);
             for (var i = 0; i < 7; i++) {
-                var x = 49 + 27 * i;
+                var x = 55 + 25 * i;
                 var n = Plan.Week.night(Store.day(ws + i));
                 var slept = n == null ? null : n[0];
                 var need = n == null ? null : n[1];
+                // Every other night's hours drop a line, so each stays readable.
+                var at = i % 2 == 0 ? 203 : 220;
                 if (slept == null) {
-                    WeekPages.middle(dc, x, 188, "–", 14, Draw.grey);
+                    WeekPages.middle(dc, x, at, "–", 18, Draw.ink);
                 } else {
                     var top = barTop(slept);
                     if (need == null) {
-                        dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
-                        dc.drawRoundedRectangle(x - 8, top, 16, 173 - top, 2);
+                        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+                        dc.drawRoundedRectangle(x - 8, top, 16, 170 - top, 2);
                     } else {
                         var full = barTop(slept < need ? slept : need);
-                        dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
-                        dc.fillRoundedRectangle(x - 8, full, 16, 173 - full, 2);
+                        dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                        dc.fillRoundedRectangle(x - 8, full, 16, 170 - full, 2);
                         if (slept > need && top < full) {
-                            dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+                            dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                             dc.drawRoundedRectangle(x - 7, top, 14, full - top, 1);
                         }
                     }
-                    WeekPages.middle(dc, x, 188, WeekViews.hours(slept), 14, Draw.ink);
+                    WeekPages.middle(dc, x, at, WeekViews.hours(slept), 18, Draw.ink);
                 }
                 if (need != null) {
                     dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                     dc.fillRectangle(x - 10, barTop(need) - 1, 20, 3);
                 }
-                WeekPages.middle(dc, x, 203, ["M", "T", "W", "T", "F", "S", "S"][i], 14, Draw.grey);
+                WeekPages.middle(dc, x, 186, ["M", "T", "W", "T", "F", "S", "S"][i], 18, Draw.ink);
             }
-            Draw.centre(dc, 219, "line: need · outline: not used", 14, Draw.grey);
         }
 
         // A night's bar top, four to ten hours over the plot's height.
         private function barTop(min) {
             var m = min < 240 ? 240 : min > 600 ? 600 : min;
-            return 172 - (m - 240) * 18 / 100;
+            return 169 - (m - 240) * 16 / 100;
         }
 
         private function drawGoals(dc, ws, thisWeek) {
@@ -305,25 +305,25 @@ module Pages {
                 why == :sick ? "sick week, not scored" : why == :now ? "scored after Sunday" :
                 why == :off ? "no goal was on" : why == :unsaved ? "goals not saved then" : "not recorded";
             Draw.centre(dc, 84, head, why == null ? 44 : 32, Draw.ink);
-            Draw.centre(dc, 106, sub, 16, Draw.grey);
+            Draw.centre(dc, 106, sub, 18, Draw.ink);
             var set = ws == thisWeek ? Goals.settings() : Plan.Week.targets(ws, thisWeek);
             var kept = Plan.Week.anyRecorded(ws);
             for (var g = 0; g < Goals.COUNT; g++) {
                 var y = 134 + 31 * g;
                 var on = set != null && set[g][0] == 1;
-                WeekPages.left(dc, 34, y, Goals.name(g), 17, set == null || on ? Draw.ink : Draw.grey);
+                WeekPages.left(dc, 34, y, Goals.name(g), 20, Draw.ink);
                 var p = Goals.progress(g, ws);
                 if (!on) {
                     var t = set != null ? "off" : !kept ? "–" : WeekPages.amount(g, p[0]) + (p[2] > 0 ? "+" : "");
-                    WeekPages.right(dc, 228, y, t, 17, Draw.grey);
+                    WeekPages.right(dc, 228, y, t, 20, Draw.ink);
                     continue;
                 }
                 var target = set[g][1];
-                WeekPages.right(dc, 180, y, kept ? WeekPages.of(p[0], target, p[2]) : "–", 17, Draw.ink);
+                WeekPages.right(dc, 180, y, kept ? p[0] + (p[2] > 0 && p[0] < target ? "+" : "") + "/" + target : "–", 20, Draw.ink);
                 var share = p[0] >= target ? 100 : p[0] * 100 / target;
-                if (why == null) { WeekPages.right(dc, 228, y, share + "%", 17, Draw.ex); }
-                Draw.bar(dc, 34, y + 6, 194, 6, kept ? share / 100.0 : 0.0, Draw.ex);
-                if (!kept) { WeekPages.hatch(dc, 34, y + 6, 228, 6); }
+                if (why == null) { WeekPages.right(dc, 228, y, share + "%", 20, Draw.ink); }
+                Draw.bar(dc, 34, y + 8, 194, 6, kept ? share / 100.0 : 0.0, Draw.ex);
+                if (!kept) { WeekPages.hatch(dc, 34, y + 8, 228, 6); }
             }
         }
     }
@@ -410,19 +410,18 @@ module Pages {
 
         function onUpdate(screen) {
             var dc = Draw.begin(screen);
-            var pink = WeekPages.pink();
             WeekPages.title(dc, "Set your week");
             for (var g = 0; g < Goals.COUNT; g++) {
                 var y = ROW_Y + ROW_STEP * g;
                 var on = _set[g][0] == 1;
                 var focus = _keys && g == at;
-                Draw.centre(dc, y, Goals.name(g), 18, Draw.grey);
+                Draw.centre(dc, y, Goals.name(g), 20, Draw.ink);
                 var v = !on ? "Off" : _set[g][1].toString() + (g == Goals.STRENGTH ? "" : " min");
-                Draw.centre(dc, y + 26, v, 27, focus && _editing ? pink : on ? Draw.ink : Draw.grey);
+                Draw.centre(dc, y + 26, v, 27, focus && _editing ? Draw.link : Draw.ink);
                 if (focus && !_editing) { Draw.ring(dc, 86, y - 17, 88, 49); }
                 for (var side = -1; side <= 1; side += 2) {
                     var x = 130 + 72 * side;
-                    dc.setColor(pink, Graphics.COLOR_TRANSPARENT);
+                    dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
                     dc.setPenWidth(3);
                     dc.drawCircle(x, y + 12, 18);
                     dc.drawLine(x - 7, y + 12, x + 7, y + 12);
@@ -430,7 +429,7 @@ module Pages {
                     dc.setPenWidth(1);
                 }
             }
-            dc.setColor(pink, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(67, 210, 126, 34, 17);
             Draw.centre(dc, 235, changed() ? "Save" : "Keep", 22, Draw.paper);
             if (_keys && at == Goals.COUNT) { Draw.ring(dc, 63, 206, 134, 42); }

@@ -28,35 +28,36 @@ module RaringPages {
         arc(dc, 35, 145, Draw.track);
         if (e != null && e > 0) { arc(dc, exDeg(e), 145, Draw.ex); }
         if (t[:lo] != null) {
-            var colour = t[:prov] == true ? Draw.grey : Draw.ink;
+            var colour = Draw.ink;
             Draw.drawArc(dc, Draw.arc(R + 5, exDeg(t[:hi]), exDeg(t[:lo]), colour, 3));
             tick(dc, exDeg(t[:lo]), colour);
             tick(dc, exDeg(t[:hi]), colour);
         }
 
-        Draw.centre(dc, 36, "Raring", 19, Pages.WeekPages.pink());
+        Draw.centre(dc, 36, "Raring", 20, Draw.ink);
         var state = t[:state];
-        Draw.centre(dc, 68, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
-        if (t[:note] != null) { Draw.centre(dc, 87, t[:note], 15, Draw.grey); }
-        Draw.text(dc, 79, 136, rec == null ? "--" : rec.toString(), 52, rec == null ? Draw.grey : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_CENTER);
-        Draw.text(dc, 181, 136, e == null ? "--" : e.toString(), 52, e == null ? Draw.grey : Draw.ex, Graphics.TEXT_JUSTIFY_CENTER);
-        Draw.text(dc, 79, 156, "Recovery", 17, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-        Draw.text(dc, 181, 156, "Effort", 17, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(129, 98, 2, 58);
-        if (t[:aim] != null) { Draw.centre(dc, 184, t[:aim], 22, t[:prov] == true ? Draw.grey : Draw.ink); }
-        var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed by " + SleepStory.time(t[:bed]);
-        Draw.centre(dc, 213, foot + " ›", 20, Pages.WeekPages.pink());
+        // Low enough to clear the aim's marks on the right arc.
+        Draw.centre(dc, t[:note] == null ? 76 : 68, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
+        if (t[:note] != null) { Draw.centre(dc, 90, t[:note], 18, Draw.ink); }
+        Draw.text(dc, 90, 137, rec == null ? "--" : rec.toString(), 52, rec == null ? Draw.ink : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, 180, 137, e == null ? "--" : e.toString(), 52, e == null ? Draw.ink : Draw.ex, Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, 90, 161, "Recovery ›", 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, 180, 161, "Effort ›", 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+        if (t[:aim] != null) { Draw.centre(dc, 188, t[:aim], 22, Draw.ink); }
+        var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed " + SleepStory.shortTime(t[:bed]);
+        Draw.centre(dc, 214, foot + " ›", 25, Draw.link);
     }
 
     // The headline steps down until it sits between the two arcs, not just on the screen.
     function headSize(dc, head) {
-        var size = 24;
-        while (size > 19 && Draw.width(dc, head, size) > 156) { size--; }
+        var size = 25;
+        while (size > 20 && Draw.width(dc, head, size) > 154) { size--; }
         return size;
     }
 
-    function arc(dc, from, to, colour) { Draw.drawArc(dc, Draw.arc(R, from, to, colour, W)); }
+    // The score's arc is thick and the rest of its track thin: they differ by
+    // shape where the screen washes colour out.
+    function arc(dc, from, to, colour) { Draw.drawArc(dc, Draw.arc(R, from, to, colour, colour == Draw.track ? 3 : W)); }
 
     function tick(dc, deg, colour) {
         var a = Draw.pol(deg, R - 8);

@@ -36,8 +36,8 @@ module MorningPage {
     // Why the day's Exertion has no number, null when it has one.
     function blank(dd) {
         if (Score.exertion(dd) != null) { return null; }
-        if ((dd != null && dd["nw"] == 1) || Source.usualRestingHr() == null || Source.maxHr() == null) { return "no resting or max HR"; }
-        return "no heart rate counted";
+        if ((dd != null && dd["nw"] == 1) || Source.usualRestingHr() == null || Source.maxHr() == null) { return "no max HR set"; }
+        return "no heart rate";
     }
 
     function lines(r, today) {
@@ -69,22 +69,23 @@ class MorningView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        Pages.RecoveryPages.title(dc, "This morning");
         var rows = MorningPage.rows();
         if (DEMO != null) { System.println("Raring demo draw page=this-morning"); }
         if (rows.size() == 0) {
-            Draw.centre(dc, 130, "Nothing yet", 22, Draw.grey);
+            Pages.RecoveryPages.title(dc, "This morning");
+            Draw.centre(dc, 130, "Nothing yet", 22, Draw.ink);
             return;
         }
         if (page >= rows.size()) { page = rows.size() - 1; }
         var lines = MorningPage.lines(rows[rows.size() - 1 - page], PersonalReads.today(Nav.now()));
-        // The day, then the asks, the closed-app passes and what the night came to.
-        Draw.centre(dc, 57, lines[0], 17, Draw.grey);
-        var y = 79;
+        // The day heads the page; the asks, the closed-app passes and what the
+        // night came to follow.
+        Pages.RecoveryPages.title(dc, lines[0].equals("Today") ? "This morning" : lines[0]);
+        var y = 64;
         for (var i = 1; i < lines.size(); i++) {
-            if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 7; }
-            Draw.centre(dc, y, lines[i], 16, Draw.ink);
-            y += 17;
+            if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 4; }
+            Draw.centre(dc, y, lines[i], 18, Draw.ink);
+            y += 19;
         }
     }
 

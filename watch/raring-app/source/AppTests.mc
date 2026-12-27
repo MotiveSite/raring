@@ -1288,7 +1288,7 @@ function appFitnessAgeArrowsUseTheHalfYearThresholdAndStatusColours(logger as Te
     var diffs = [-6, 6, -5, 5, 0];
     var labels = ["−1 in 30d", "+1 in 30d", "0 in 30d", "0 in 30d", "0 in 30d"];
     var directions = [1, -1, 0, 0, 0];
-    var colours = [Draw.good, Draw.caution, Draw.grey, Draw.grey, Draw.grey];
+    var colours = [Draw.good, Draw.caution, Draw.ink, Draw.ink, Draw.ink];
     for (var i = 0; i < diffs.size(); i++) {
         Store.put("fa", {"days" => [[d - 30, 420], [d, 420 + diffs[i]]]});
         var dc = new ChartsDc();
@@ -1996,7 +1996,7 @@ function appWhatMadeListScrollsThreeRowsAtATimeWithinBounds(logger as Test.Logge
     var dc = new PageDc();
     drawn(v, dc);
     var total = Plan.made(Nav.context())[:total];
-    Test.assert(wrote(v, "WHAT MADE " + total.toString()));
+    Test.assert(wrote(v, "What made " + total.toString()));
     for (var i = 0; i < dc.text.size(); i++) {
         if (dc.text[i][1].find("+") == 0) { Test.assert(dc.text[i][0] == 72); }
     }
@@ -4588,7 +4588,7 @@ function sickPagesPaintSickPausedGoalsAndGreyBars(logger as Test.Logger) as Bool
     drawn(week, dc);
     Test.assert(wrote(week, "Goals paused"));
     var grey = 0;
-    for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.grey) { grey++; } }
+    for (var i = 0; i < dc.bars.size(); i++) { if (dc.bars[i][3] == Draw.ink) { grey++; } }
     // Strength's one box, Zone 2's and Zone 4-5's fills are grey, not Exertion's blue.
     Test.assert(grey == 3);
     Store.drop("sk");

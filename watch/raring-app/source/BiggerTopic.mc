@@ -49,8 +49,8 @@ module Pages {
 
         function tap(view, c, x, y, key) {
             if (key == :longer) {
-                if (y >= 37 && y < 139) { view.go(:bigger, x < 130 ? :vo2 : :age); }
-                else if (y >= 139) { view.go(:bigger, x < 98 ? :rhr : x < 162 ? :hrv : :weight); }
+                if (y >= 37 && y < 144) { view.go(:bigger, x < 130 ? :vo2 : :age); }
+                else if (y >= 144) { view.go(:bigger, x < 98 ? :rhr : x < 162 ? :hrv : :weight); }
             } else if (key == :vo2) {
                 if (y >= 215) { view.go(:bigger, :vo2trend); }
             } else if (key == :age) {

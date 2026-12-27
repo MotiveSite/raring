@@ -30,11 +30,11 @@ if [[ ${1:-} == --walk ]]; then
   }
   case $WATCH_WEIGHT_SHOT in
     dashboard|dashboard-stale)
-      label='Weight check-in'
-      [[ $WATCH_WEIGHT_SHOT != dashboard-stale ]] || label='Check weight'
+      label='Weigh in'
+      [[ $WATCH_WEIGHT_SHOT != dashboard-stale ]] || label='Check scale'
       rg -q "^Raring demo dashboard weight $label$" "$log" ;;
     nudge|nudge-buttons|snooze|off)
-      rg -q '^Raring demo dashboard weight Weight check-in$' "$log"
+      rg -q '^Raring demo dashboard weight Weigh in$' "$log"
       if [[ $WATCH_WEIGHT_SHOT == nudge-buttons ]]; then
         show '^Raring demo weight menu$' press enter
         press down

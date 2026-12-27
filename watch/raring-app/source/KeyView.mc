@@ -24,19 +24,19 @@ class KeyView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        Draw.centre(dc, 40, "Garmin account", 14, Draw.grey);
+        Draw.centre(dc, 44, "Garmin account", 18, Draw.ink);
         var state = _flow.state;
         var importing = showFirstImport();
         if (importing || (state == :idle && reading())) {
             var status = _actions.historyStatus();
             heading(dc, status[0], 21, Draw.ink);
-            lines(dc, 114, status.slice(1, null), Draw.grey);
+            lines(dc, 114, status.slice(1, null), Draw.ink);
             if (_actions has :historyRetry && _actions.historyRetry()) {
-                Draw.centre(dc, 203, "Start to try again", 14, Draw.grey);
+                Draw.centre(dc, 203, "Start to try again", 18, Draw.ink);
             } else if (importing) {
-                Draw.centre(dc, 203, "Key " + keyName() + " saved", 14, Draw.grey);
+                Draw.centre(dc, 203, "Key " + keyName() + " saved", 18, Draw.ink);
             } else if (_actions has :historyDone && _actions.historyDone()) {
-                Draw.centre(dc, 203, "Back to account", 14, Draw.grey);
+                Draw.centre(dc, 214, "Back to account", 18, Draw.ink);
             }
         } else if (state == :idle) {
             account(dc);
@@ -50,15 +50,12 @@ class KeyView extends WatchUi.View {
     private function heading(dc, title, size, colour) { Draw.centre(dc, 78, title, size, colour); }
 
     private function lines(dc, y, copy, colour) {
-        for (var i = 0; i < copy.size(); i++) { Draw.centre(dc, y + 18 * i, copy[i], 16, colour); }
+        for (var i = 0; i < copy.size(); i++) { Draw.centre(dc, y + 20 * i, copy[i], 18, colour); }
     }
 
     private function row(dc, y, label, selected) {
-        if (selected) {
-            dc.setColor(0xC2E18E, Graphics.COLOR_TRANSPARENT);
-            dc.drawRoundedRectangle(55, y, 150, 26, 4);
-        }
-        Draw.centre(dc, y + 18, label, 16, Draw.ink);
+        if (selected) { Draw.ring(dc, 55, y, 150, 28); }
+        Draw.centre(dc, y + 19, label, 20, Draw.link);
     }
 
     // "…x7Q2": which key is in use, by no more than its last four characters.
@@ -66,29 +63,29 @@ class KeyView extends WatchUi.View {
 
     private function account(dc) {
         var state = _actions.connection();
-        var warning = 0xFFCE82;
+        var warning = Draw.sleep;
         if (state == :stopped) {
             heading(dc, "Sync stopped", 24, warning);
-            lines(dc, 108, ["Garmin rejected key " + keyName() + ".", "Your saved data is safe.", "Sync needs a working key."], Draw.grey);
-            row(dc, 161, "Renew key", true);
-            Draw.centre(dc, 203, "Sync may stay off", 14, Draw.grey);
+            lines(dc, 108, ["Garmin rejected key " + keyName() + ".", "Your saved data is safe.", "Sync needs a working key."], Draw.ink);
+            row(dc, 160, "Renew key ›", true);
+            Draw.centre(dc, 214, "Sync may stay off", 18, Draw.ink);
         } else if (state == :connected) {
             heading(dc, "Connected", 24, Draw.ink);
-            lines(dc, 108, ["Key " + keyName() + " saved"], Draw.grey);
-            lines(dc, 126, ["A new key may stop sync", "until it works."], warning);
-            row(dc, 161, "Read again", _pick == 0);
-            row(dc, 188, "Renew key", _pick == 1);
+            lines(dc, 106, ["Key " + keyName() + " saved"], Draw.ink);
+            lines(dc, 129, ["A new key may stop sync", "until it works."], warning);
+            row(dc, 160, "Read again ›", _pick == 0);
+            row(dc, 190, "Renew key ›", _pick == 1);
         } else {
             heading(dc, "Not connected", 24, Draw.ink);
             lines(dc, 108, ["Creating a key may stop", "Garmin sync until a", "new key works."], warning);
-            row(dc, 161, "Connect", true);
+            row(dc, 160, "Connect ›", true);
         }
     }
 
     private function phone(dc) {
         heading(dc, "Look at your phone", 21, Draw.ink);
-        lines(dc, 108, ["Open the Garmin notice", "or find the key page in", "Raring’s phone settings.", "Paste and save the key", "in those settings."], Draw.grey);
-        Draw.centre(dc, 203, "Back to account", 14, Draw.grey);
+        lines(dc, 108, ["Open the Garmin notice", "or find the key page in", "Raring’s phone settings.", "Paste and save the key", "in those settings."], Draw.ink);
+        Draw.centre(dc, 214, "Back to account", 18, Draw.ink);
     }
 
     private function retry() {
@@ -129,8 +126,8 @@ class KeyView extends WatchUi.View {
             }
         }
         heading(dc, title, state == :busy || state == :unfinished ? 21 : 24, Draw.ink);
-        lines(dc, 108, copy, Draw.grey);
-        Draw.centre(dc, hintY, hint, 14, Draw.grey);
+        lines(dc, 108, copy, Draw.ink);
+        Draw.centre(dc, hintY, hint, 14, Draw.ink);
     }
 
     function followFirstImport() { _firstImport = true; }
@@ -187,10 +184,10 @@ class KeyView extends WatchUi.View {
     function tap(x, y) {
         x = Draw.tap(x);
         y = Draw.tap(y);
-        if (_flow.state != :idle || reading() || x < 55 || x >= 205 || y < 161 || y >= 214) { return false; }
+        if (_flow.state != :idle || reading() || x < 55 || x >= 205 || y < 160 || y >= 219) { return false; }
         if (_actions.connection() == :connected) {
-            _pick = y >= 188 ? 1 : 0;
-        } else if (y >= 187) {
+            _pick = y >= 189 ? 1 : 0;
+        } else if (y >= 189) {
             return false;
         }
         return start();

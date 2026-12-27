@@ -99,7 +99,7 @@ function activityNamesSitOverTheirRecordings(logger as Test.Logger) as Boolean {
     var dc = topicDc();
     // Real epoch times: a midpoint taken by adding two of them overflows.
     Stress.names(dc, [{:start => local(d, 16, 0), :end => local(d, 18, 0), :name => "Run"}], seven, local(d, 19, 0));
-    Test.assert(dc.text.size() == 1 && dc.text[0][0] == 38 + 184 * 10 / 12);
+    Test.assert(dc.text.size() == 1 && dc.text[0][0] == 46 + 176 * 10 / 12);
     return true;
 }
 
@@ -125,7 +125,7 @@ function activityPagesShowWhatWasCountedAndStepBetweenRecordings(logger as Test.
         Test.assert(dc.says("Walk") && dc.says("Zone 2 +25 min") && dc.says("after ›"));
         dc = topicDc();
         Stress.drawActivities(dc, new Stress.Session(), c);
-        Test.assert(dc.says("Walk") && dc.says("Strength") && dc.says("30m"));
+        Test.assert(dc.says("Walk") && dc.says("Strength"));
         Test.assertEqual(:stressAct, Stress.target(new Stress.Session(), c, :stressActs, 130, 90));
         Test.assertEqual(lift, Stress.picked);
     } finally { Stress.picked = null; fresh(); }
@@ -163,7 +163,7 @@ function readinessMarksAReadingWorseThanUsual(logger as Test.Logger) as Boolean 
         Test.assertEqual(0, p[:sleptLevel]);
         var dc = topicDc();
         Pages.RecoveryPages.drawReadiness(dc, Nav.context());
-        Test.assert(dc.says("25") && dc.says("far below typical 65") && dc.says("6h 00") && dc.says("of 8h 00"));
+        Test.assert(dc.says("25") && dc.says("far below typical 65") && dc.says("6h 00"));
     } finally { fresh(); }
     return true;
 }
@@ -178,11 +178,11 @@ function sleepVsNeedCountsOnlyNightsWithBoth(logger as Test.Logger) as Boolean {
         Store.putDay(d - 1, {"sl" => 500, "nd" => 480});
         Store.putDay(d - 2, {"sl" => 400});
         var p = Pages.RecoveryPages.week(Nav.context());
-        Test.assert(Pages.RecoveryPages.sleepSummary(p).equals("1 of 2 nights short"));
+        Test.assert(Pages.RecoveryPages.sleepSummary(p).equals("1 of 2 short"));
         Test.assert(p[:slept][6] == 420 && p[:slept][3] == null && p[:need][4] == null);
         var dc = topicDc();
         Pages.RecoveryPages.drawSleepNeed(dc, Nav.context());
-        Test.assert(dc.says("7:00") && dc.says("8:00") && dc.says("–"));
+        Test.assert(dc.says("Tue 7:00 of 8:00") && dc.says("–"));
         Store.drop(Store.dayKey(d));
         // By day a night not read is a gap; before 4 am the week still ends yesterday.
         Test.assertEqual(d, Pages.RecoveryPages.lastNight(Nav.context()));

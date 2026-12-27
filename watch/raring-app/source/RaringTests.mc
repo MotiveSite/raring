@@ -61,21 +61,27 @@ function raringStartAndTapOnWhatAddedUpOpenItsPartsOrWeek(logger as Test.Logger)
 }
 
 (:test)
-function raringTwoWeeksCountsOnlyReadDaysWithASettledAim(logger as Test.Logger) as Boolean {
+function raringTwoWeeksCountsReadDaysWithTheAimSavedThen(logger as Test.Logger) as Boolean {
     fresh();
     var d = Clock.day(T0, TZ);
-    // In the aim, a bit extra, well past, under; then early, unread and estimated.
+    // In the aim, a bit extra, well past, under; then an early aim, unread and estimated.
     var efforts = [[60, [55, 69, false]], [75, [55, 69, false]], [95, [55, 69, false]], [20, [55, 69, false]]];
     for (var i = 0; i < efforts.size(); i++) {
         var weighted = Math.pow(Math.E, efforts[i][0] * Math.ln(1.0 + Score.TMAX) / 100.0) - 1.0;
         Store.putDay(d - 1 - i, {"c" => 80000, "t" => weighted + 0.05, "tg" => efforts[i][1], "sl" => 480, "nd" => i < 2 ? 480 : 490});
     }
-    Store.putDay(d - 5, {"c" => 80000, "t" => 100.0, "tg" => [55, 69, true]});
+    var sixty = Math.pow(Math.E, 60 * Math.ln(1.0 + Score.TMAX) / 100.0) - 1.0;
+    Store.putDay(d - 5, {"c" => 80000, "t" => sixty + 0.05, "tg" => [55, 69, true]});
     Store.putDay(d - 6, {"c" => 100, "t" => 1.0, "tg" => [55, 69, false], "sl" => 400});
     Store.putDay(d - 7, {"est" => 24.0});
     var days = Pages.RaringPages.fit(Plan.ctx(T0, TZ));
     var n = Pages.RaringPages.counts(days);
-    Test.assert(n[0] == 2 && n[1] == 4 && n[2] == 2 && n[3] == 4);
+    Test.assert(n[0] == 3 && n[1] == 5 && n[2] == 2 && n[3] == 4);
+    // Today's aim is never lent to a day that saved none.
+    Store.putDay(d, {"tg" => [40, 50, false]});
+    Store.putDay(d - 8, {"c" => 80000, "t" => sixty + 0.05});
+    days = Pages.RaringPages.fit(Plan.ctx(T0, TZ));
+    Test.assert(days[6][:e] == 60 && days[6][:lo] == null && Pages.RaringPages.counts(days)[1] == 5);
     Test.assert(days[8][:e] == null && days[7][:est] && days[7][:lo] == null);
     return true;
 }

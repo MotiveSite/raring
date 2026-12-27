@@ -12,10 +12,9 @@ module RecoveryPages {
     // Sleep this far under need (1.5 of Recovery's sleep spreads) is well short.
     const WELL_SHORT = 0.85;
 
-    function pink() { return 0xFFAAFF; }
-
-    function title(dc, t) { Draw.centre(dc, 35, t, t.length() > 14 ? 17 : 19, pink()); }
-    function action(dc, y, label, px) { Draw.centre(dc, y, label + " ›", px, pink()); }
+    // White and not arrowed, so it doesn't look like something to tap.
+    function title(dc, t) { Draw.centre(dc, 36, t, 20, Draw.ink); }
+    function action(dc, y, label, px) { Draw.centre(dc, y, label + " ›", px, Draw.link); }
 
     function hm(min) { return (min / 60).toString() + "h " + (min % 60).format("%02d"); }
     function short(min) { return min < 60 ? min.toString() + " min" : hm(min); }
@@ -94,39 +93,44 @@ module RecoveryPages {
         title(dc, "Recovery");
         var note = nightNote(c, p);
         var waiting = p[:checked] != null;
+        var values = p[:slept] != null || p[:hrv] != null || p[:rhr] != null;
         if (rec != null) {
-            Draw.centre(dc, 90, rec.toString(), 60, Draw.recColour(rec));
-            Draw.centre(dc, 111, note == null ? standing(rec) : note, 17, note == null ? Draw.grey : Draw.caution);
-        } else if (waiting) {
-            Draw.centre(dc, 66, "No score", 28, Draw.ink);
-            Draw.centre(dc, 87, p[:why], 18, Draw.grey);
-            Draw.centre(dc, 104, note, 15, Draw.grey);
-            Draw.centre(dc, 120, "Sync in Garmin Connect", 14, Draw.grey);
+            Draw.centre(dc, 92, rec.toString(), 60, Draw.recColour(rec));
+            Draw.centre(dc, 117, note == null ? standing(rec) : note, 20, note == null ? Draw.ink : Draw.caution);
         } else {
-            Draw.centre(dc, 80, "No score", 32, Draw.ink);
-            Draw.centre(dc, 106, p[:why], 19, Draw.grey);
-            Draw.centre(dc, 119, note, 14, Draw.caution);
+            Draw.centre(dc, 70, "No score", 32, Draw.ink);
+            Draw.centre(dc, 96, p[:why], 20, Draw.ink);
+            Draw.centre(dc, 118, note, 18, waiting ? Draw.ink : Draw.caution);
         }
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(44, 124, 226, 124);
-        readingRow(dc, 144, "Slept", p[:slept] == null ? "–" : hm(p[:slept]), p[:need] == null ? "need –" : "of " + hm(p[:need]), p[:sleptLevel], p[:slept] == p[:need]);
-        readingRow(dc, 173, "HRV", p[:hrv] == null ? "–" : p[:hrv] + " ms", p[:uhrv] == null ? "usual –" : "usual " + p[:uhrv], p[:hrvLevel], p[:hrv] == p[:uhrv]);
-        readingRow(dc, 202, "Rest HR", p[:rhr] == null ? "–" : p[:rhr] + " bpm", p[:urhr] == null ? "usual –" : "usual " + p[:urhr], p[:rhrLevel], p[:rhr] == p[:urhr]);
-        action(dc, 234, "Tonight", 20);
+        if (values) {
+            dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(58, 125, 210, 125);
+            readingRow(dc, 148, "Slept", p[:slept] == null ? "–" : hm(p[:slept]), p[:sleptLevel], p[:slept] == p[:need]);
+            readingRow(dc, 175, "HRV", p[:hrv] == null ? "–" : p[:hrv].toString(), p[:hrvLevel], p[:hrv] == p[:uhrv]);
+            readingRow(dc, 202, "Rest HR", p[:rhr] == null ? "–" : p[:rhr].toString(), p[:rhrLevel], p[:rhr] == p[:urhr]);
+            // One mark for all three rows: any of them opens Last night.
+            dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(3);
+            dc.drawLine(219, 138, 227, 171);
+            dc.drawLine(227, 171, 219, 204);
+            dc.setPenWidth(1);
+        }
+        if (waiting) { Draw.centre(dc, values ? 232 : 170, "Sync in Connect", values ? 20 : 22, Draw.ink); }
+        if (!waiting || !values) { action(dc, 238, "Tonight", 22); }
     }
 
-    // The arrow says whether the reading is on the good side of its reference.
-    function readingRow(dc, y, name, value, ref, level, same) {
+    // What each reading is compared with is on Last night; the arrow says
+    // which side of it this one is on.
+    function readingRow(dc, y, name, value, level, same) {
         var colour = same ? Draw.ink : rowColour(level);
-        Draw.text(dc, 49, y, name, 15, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, 169, y + 1, value, 22, colour, Graphics.TEXT_JUSTIFY_RIGHT);
-        Draw.text(dc, 173, y, ref, 14, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 62, y, name, 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 193, y + 1, value, 27, colour, Graphics.TEXT_JUSTIFY_RIGHT);
         if (level == null || same) { return; }
         var up = level == 2;
-        var base = up ? y - 2 : y - 11;
-        var tip = up ? y - 11 : y - 2;
+        var base = up ? y - 2 : y - 14;
+        var tip = up ? y - 14 : y - 2;
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon([[223, base], [228, tip], [233, base]]);
+        dc.fillPolygon([[198, base], [205, tip], [212, base]]);
     }
 
     // ------------------------------------------------------------ last night
@@ -135,17 +139,17 @@ module RecoveryPages {
         var p = readiness(c);
         title(dc, "Last night");
         scale(dc, 64, "HRV", p[:hrv] == null ? null : p[:hrv] + " ms", p[:hrv], p[:uhrv], 14, 14,
-            p[:uhrv] == null ? "no usual yet" : "usual " + p[:uhrv]);
+            p[:uhrv] == null ? "no usual" : "usual " + p[:uhrv]);
         scale(dc, 116, "Resting HR", p[:rhr] == null ? null : p[:rhr] + " bpm", p[:rhr], p[:urhr], 10, 10,
-            p[:urhr] == null ? "no usual yet" : "usual " + p[:urhr]);
+            p[:urhr] == null ? "no usual" : "usual " + p[:urhr]);
         scale(dc, 168, "Slept", p[:slept] == null ? null : hm(p[:slept]), p[:slept], p[:need], 180, 60,
             p[:need] == null ? "no need" : "need " + hm(p[:need]));
         var note = nightNote(c, p);
         if (note == null) {
-            action(dc, 232, "7 nights", 20);
+            action(dc, 234, "7 nights", 22);
         } else {
-            Draw.centre(dc, 221, note, 15, p[:checked] == null ? Draw.caution : Draw.grey);
-            action(dc, 240, "7 nights", 19);
+            Draw.centre(dc, 220, note, 18, p[:checked] == null ? Draw.caution : Draw.ink);
+            action(dc, 240, "7 nights", 20);
         }
     }
 
@@ -161,23 +165,23 @@ module RecoveryPages {
     // A reading against its reference: the tick is the reference, the dot the
     // night, on a line from `below` under it to `above` over it.
     function scale(dc, y, name, text, v, ref, below, above, refText) {
-        Draw.text(dc, 36, y, name, 18, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, 36, y + 28, text == null ? "not in" : text, 29, text == null ? Draw.grey : Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 40, y, name, 20, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 40, y + 28, text == null ? "not in" : text, 29, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(5);
-        dc.drawLine(140, y + 9, 218, y + 9);
+        dc.drawLine(148, y + 9, 220, y + 9);
         dc.setPenWidth(1);
         if (ref != null) {
             var from = ref - below;
             var span = (below + above).toFloat();
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(140 + (78 * below / span).toNumber() - 1, y - 2, 3, 22);
+            dc.fillRectangle(148 + (72 * below / span).toNumber() - 1, y - 2, 3, 22);
             if (v != null) {
-                dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(140 + (78 * Stats.clamp((v - from) / span, 0.0, 1.0)).toNumber(), y + 9, 8);
+                dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(148 + (72 * Stats.clamp((v - from) / span, 0.0, 1.0)).toNumber(), y + 9, 8);
             }
         }
-        Draw.text(dc, 224, y + 37, refText, 16, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+        Draw.text(dc, 224, y + 38, refText, 20, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
     }
 
     // ------------------------------------------------------------ seven nights
@@ -212,14 +216,27 @@ module RecoveryPages {
             known++;
             if (p[:slept][i] < p[:need][i]) { under++; }
         }
-        return read == 0 ? "No nights read" : known == 0 ? "No need to compare" : under + " of " + known + " nights short";
+        return read == 0 ? "No nights read" : known == 0 ? "No need to compare" : under + " of " + known + " short";
     }
+
+    // The column whose night is written out, last night until a tap.
+    var night = 6;
+
+    function nightText(p) {
+        var s = p[:slept][night];
+        var n = p[:need][night];
+        var day = weekdayShort(p[:last] - 6 + night);
+        if (s == null) { return day + ": not read"; }
+        return day + " " + colon(s) + (n == null ? ", no need" : " of " + colon(n));
+    }
+
+    function weekdayShort(d) { return Calendar.weekdayName(d).substring(0, 3); }
 
     function drawSleepNeed(dc, c) {
         var p = week(c);
         title(dc, "Sleep vs need");
-        Draw.centre(dc, 56, sleepSummary(p), 21, Draw.ink);
-        Draw.runs(dc, 72, [["slept", 14, pink()], 4, ["and", 14, Draw.grey], 4, ["need", 14, Draw.ink], 4, ["in hours", 14, Draw.grey]], 130);
+        Draw.centre(dc, 62, sleepSummary(p), 22, Draw.ink);
+        Draw.centre(dc, 86, nightText(p), 22, Draw.sleep);
         var lo = 300;
         var hi = 540;
         for (var i = 0; i < 7; i++) {
@@ -235,23 +252,26 @@ module RecoveryPages {
             var x = 49 + i * 27;
             var s = p[:slept][i];
             var n = p[:need][i];
-            var top = s == null ? null : 162 - (s - lo) * 88 / (hi - lo);
-            var mark = n == null ? null : 162 - (n - lo) * 88 / (hi - lo);
+            var top = s == null ? null : 184 - (s - lo) * 84 / (hi - lo);
+            var mark = n == null ? null : 184 - (n - lo) * 84 / (hi - lo);
             if (top != null) {
                 if (mark != null && mark < top) { Stress.hatch(dc, x - 8, x + 8, mark, top); }
-                dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x - 8, top, 16, 162 - top, 3);
+                dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(x - 8, top, 16, 184 - top, 3);
             }
             if (mark != null) {
                 dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                 dc.fillRectangle(x - 9, mark - 1, 18, 3);
             }
-            Draw.text(dc, x, 178, weekdayLetter(p[:last] - 6 + i), 15, i == 6 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-            Draw.text(dc, x, 194, s == null ? "–" : colon(s), 14, pink(), Graphics.TEXT_JUSTIFY_CENTER);
-            Draw.text(dc, x, 209, n == null ? "–" : colon(n), 14, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            if (s == null) { Draw.text(dc, x, 182, "–", 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER); }
+            Draw.text(dc, x, 204, weekdayLetter(p[:last] - 6 + i), 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            if (i == night) {
+                dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(x - 8, 208, 16, 3);
+            }
         }
-        Draw.text(dc, 100, 238, "Need ›", 18, pink(), Graphics.TEXT_JUSTIFY_CENTER);
-        Draw.text(dc, 164, 238, "Debt ›", 18, pink(), Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, 94, 232, "Need ›", 20, Draw.link, Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, 168, 232, "Debt ›", 20, Draw.link, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // ------------------------------------------------------------ sleep debt
@@ -313,37 +333,42 @@ module RecoveryPages {
         var now = p[:now];
         if (now == null) {
             Draw.centre(dc, 120, "Not estimated", 28, Draw.ink);
-            Draw.centre(dc, 148, p[:why], 17, Draw.grey);
-            action(dc, 235, "Tonight", 20);
+            Draw.centre(dc, 148, p[:why], 20, Draw.ink);
+            action(dc, 236, "Tonight", 22);
             return;
         }
-        Draw.centre(dc, 80, short(now), 46, pink());
+        Draw.centre(dc, 82, short(now), 46, Draw.ink);
         var tone = p[:tone];
         var colour = tone > 0 ? Draw.caution : tone < 0 ? Draw.good : Draw.ink;
-        if (tone == 0) { Draw.centre(dc, 103, p[:change], 19, colour); }
-        else { arrowed(dc, 103, p[:change], 19, colour, tone < 0); }
+        if (tone == 0) { Draw.centre(dc, 108, p[:change], 22, colour); }
+        else { arrowed(dc, 108, p[:change], 22, colour, tone < 0); }
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(36, 181, 188, 2);
+        dc.fillRectangle(36, 192, 188, 2);
         var debt = p[:debt];
+        var first = null;
         for (var i = 0; i < 7; i++) {
-            var x = 44 + i * 25;
+            var x = 44 + i * 22;
             if (debt[i] == null) {
-                Stress.hatch(dc, x - 8, x + 8, 122, 181);
-            } else if (i > 0 && debt[i - 1] != null) {
-                dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(4);
-                dc.drawLine(x - 25, debtY(debt[i - 1]), x, debtY(debt[i]));
-                dc.setPenWidth(1);
+                Stress.hatch(dc, x - 8, x + 8, 134, 192);
+            } else {
+                if (first == null) { first = i; }
+                if (i > 0 && debt[i - 1] != null) {
+                    dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                    dc.setPenWidth(4);
+                    dc.drawLine(x - 22, debtY(debt[i - 1]), x, debtY(debt[i]));
+                    dc.setPenWidth(1);
+                }
             }
         }
         for (var i = 0; i < 7; i++) {
-            var x = 44 + i * 25;
+            var x = 44 + i * 22;
             if (debt[i] != null) {
-                dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
+                dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(x, debtY(debt[i]), i == 6 ? 6 : 4);
-                Draw.text(dc, x, debtY(debt[i]) - 9, debt[i].toString(), 14, i == 6 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+                // Only where the line starts: last night's is the big number.
+                if (i == first && i < 5) { Draw.text(dc, x, debtY(debt[i]) - 9, debt[i].toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER); }
             }
-            Draw.text(dc, x, 199, weekdayLetter(p[:last] - 6 + i), 14, i == 6 ? Draw.ink : Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 213, weekdayLetter(p[:last] - 6 + i), 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         var next = p[:next];
         if (next != null) {
@@ -351,18 +376,17 @@ module RecoveryPages {
             var y1 = debtY(next);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(3);
-            for (var k = 1; k < 5; k += 2) { dc.drawLine(194 + 5 * k, y0 + (y1 - y0) * k / 5, 199 + 5 * k, y0 + (y1 - y0) * (k + 1) / 5); }
+            for (var k = 1; k < 5; k += 2) { dc.drawLine(178 + 5 * k, y0 + (y1 - y0) * k / 5, 183 + 5 * k, y0 + (y1 - y0) * (k + 1) / 5); }
             dc.setPenWidth(2);
-            dc.drawCircle(219, y1, 5);
+            dc.drawCircle(203, y1, 5);
             dc.setPenWidth(1);
-            Draw.text(dc, 219, y1 - 9, next.toString(), 14, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
-            Draw.text(dc, 219, 199, "next", 14, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, 206, y1 - 9, next.toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, 205, 213, "next", 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        Draw.centre(dc, 217, p[:base] == null ? null : "vs baseline " + hm(p[:base]), 16, Draw.grey);
-        action(dc, 240, "Tonight", 19);
+        action(dc, 238, "Tonight", 20);
     }
 
-    function debtY(v) { return 182 - v * 3 / 5; }
+    function debtY(v) { return 190 - v * 3 / 5; }
 
     // ------------------------------------------------------------ tonight
 
@@ -415,19 +439,19 @@ module RecoveryPages {
         var lead = Remind.settings()[0];
         if (lead == 0 && Pages.SleepCueMenu.offersSchedule()) { return "Cue off"; }
         var why = Pages.SleepCueMenu.missing();
-        return why == null ? "Cue " + lead + " min before" : why;
+        return why == null ? "Cue " + lead + " min" : why.equals("No sleep schedule") ? "No schedule" : why;
     }
 
     function moon(dc, x, y, r) {
         dc.setAntiAlias(true);
-        dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x, y, r);
         dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x + r * 9 / 20, y - r * 7 / 20, r * 17 / 20);
         dc.setAntiAlias(false);
     }
 
-    function bigTime(dc, y, at, px) { Draw.centre(dc, y, SleepStory.shortTime(at), px, pink()); }
+    function bigTime(dc, y, at, px) { Draw.centre(dc, y, SleepStory.shortTime(at), px, Draw.sleep); }
 
     function drawTonight(dc, c) {
         var p = tonight(c);
@@ -435,24 +459,23 @@ module RecoveryPages {
         if (p[:sick]) {
             moon(dc, 130, 92, 26);
             Draw.centre(dc, 150, "Rest when ready", 27, Draw.ink);
-            if (p[:wake] != null) { Draw.centre(dc, 180, "Wake " + SleepStory.time(p[:wake]), 21, Draw.grey); }
-            Draw.centre(dc, 214, "No cue while sick", 18, Draw.grey);
+            if (p[:wake] != null) { Draw.centre(dc, 182, "Wake " + SleepStory.time(p[:wake]), 25, Draw.ink); }
+            Draw.centre(dc, 218, "No cue while sick", 20, Draw.ink);
             return;
         }
         var n = p[:need];
         if (p[:bed] == null) {
             Draw.centre(dc, 110, "No bed-by", 34, Draw.ink);
-            Draw.centre(dc, 140, p[:why], 17, Draw.grey);
-            action(dc, 210, "Sleep need", 20);
+            Draw.centre(dc, 142, p[:why], 20, Draw.ink);
+            action(dc, 212, "Sleep need", 22);
             return;
         }
-        Draw.centre(dc, 59, "Bed by", 20, Draw.grey);
-        bigTime(dc, 111, p[:bed], 60);
+        Draw.centre(dc, 62, "Bed by", 22, Draw.ink);
+        bigTime(dc, 113, p[:bed], 60);
         timeline(dc, c, p);
-        Draw.centre(dc, 187, "for " + hm(n[:min]) + (n[:from] == :estimate ? " estimate ›" : " need ›"), 20, Draw.ink);
-        Draw.centre(dc, 202, n[:from] == :garmin ? "Garmin, " + n[:asOf] : null, 14, Draw.grey);
-        if (WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { action(dc, 221, "Wind down", 19); }
-        Draw.centre(dc, 239, cueText() + " ›", 16, Draw.grey);
+        action(dc, 192, (n[:from] == :estimate ? "Estimate " : "Need ") + hm(n[:min]), 22);
+        if (WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { action(dc, 217, "Wind down", 22); }
+        action(dc, 239, cueText(), 18);
     }
 
     // From 5 pm to the wake, or to 8 am when the wake is earlier.
@@ -465,16 +488,16 @@ module RecoveryPages {
         dc.fillRoundedRectangle(34, 130, 192, 10, 5);
         var a = 34 + 192 * Stats.clamp(p[:bed] - start, 0, span) / span;
         var b = p[:wake] == null ? 226 : 34 + 192 * Stats.clamp(p[:wake] - start, 0, span) / span;
-        dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(a, 126, b - a, 18, 6);
         if (c[:now] >= start) {
             var x = 34 + 192 * Stats.clamp(c[:now] - start, 0, span) / span;
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(x - 1, 120, 3, 30);
-            Draw.text(dc, x, 167, "now", 17, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 168, "now", 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         if (p[:wake] != null) {
-            Draw.text(dc, b, 167, (p[:usual] ? "usual " : "wake ") + SleepStory.shortTime(p[:wake]), 17, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, b, 168, (p[:usual] ? "usual " : "wake ") + SleepStory.shortTime(p[:wake]), 20, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
     }
 
@@ -483,30 +506,30 @@ module RecoveryPages {
     function needRows(n) {
         if (n[:from] == :garmin) {
             var diff = n[:base] == null ? null : n[:min] - n[:base];
-            return [["Garmin usual", n[:base] == null ? "–" : hm(n[:base])],
-                ["Tonight’s change", diff == null ? "–" : (diff < 0 ? "−" : "+") + diff.abs() + " min"], ["Total", hm(n[:min])]];
+            return [["Usual", n[:base] == null ? "–" : hm(n[:base])],
+                ["Tonight", diff == null ? "–" : (diff < 0 ? "−" : "+") + diff.abs() + " min"], ["Total", hm(n[:min])]];
         }
         if (n[:from] == :estimate) {
-            return [["Garmin usual", hm(n[:base])], ["Recent debt", "+" + n[:debt] + " min"], ["Garmin tonight", "not sent"]];
+            return [["Usual", hm(n[:base])], ["Debt", "+" + n[:debt] + " min"], ["Garmin", "not sent"]];
         }
-        return [["Garmin tonight", "not sent"], ["Recent need", n[:base] == null ? "none" : hm(n[:base])], ["Bed-by time", "none"]];
+        return [["Garmin", "not sent"], ["Recent", n[:base] == null ? "none" : hm(n[:base])], ["Bed by", "none"]];
     }
 
     function drawNeed(dc, c) {
         var n = need(c);
-        title(dc, "Tonight’s need");
+        title(dc, "Sleep need");
         if (n[:min] == null) {
-            Draw.centre(dc, 96, "None", 36, Draw.grey);
+            Draw.centre(dc, 96, "None", 36, Draw.ink);
         } else {
-            Draw.centre(dc, 96, hm(n[:min]), 52, pink());
+            Draw.centre(dc, 96, hm(n[:min]), 52, Draw.sleep);
         }
-        Draw.centre(dc, 120, n[:from] == :garmin ? "total, Garmin Sleep Coach" : n[:from] == :estimate ? "total, Raring estimate" : "no Garmin need", 18, Draw.ink);
-        if (n[:from] == :garmin) { Draw.centre(dc, 137, n[:asOf], 15, Draw.grey); }
+        Draw.centre(dc, 121, n[:from] == :garmin ? "Garmin Sleep Coach" : n[:from] == :estimate ? "Raring estimate" : "no Garmin need", 20, Draw.ink);
+        if (n[:from] == :garmin) { Draw.centre(dc, 143, n[:asOf], 18, Draw.ink); }
         var rows = needRows(n);
         for (var i = 0; i < rows.size(); i++) {
-            var y = 161 + i * 25;
-            Draw.text(dc, 42, y, rows[i][0], 16, Draw.grey, Graphics.TEXT_JUSTIFY_LEFT);
-            Draw.text(dc, 218, y, rows[i][1], 17, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            var y = 167 + i * 26;
+            Draw.text(dc, 50, y, rows[i][0], 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 210, y, rows[i][1], 22, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
     }
 
@@ -550,13 +573,19 @@ module RecoveryPages {
             if (max == null || s[i] > max) { max = s[i]; }
         }
         if (min == null) {
-            Draw.centre(dc, 120, "No recorded starts", 24, Draw.ink);
-            Draw.centre(dc, 148, "in these seven nights", 17, Draw.grey);
-            action(dc, 235, "Tonight", 20);
+            Draw.centre(dc, 120, "No recorded starts", 25, Draw.ink);
+            Draw.centre(dc, 150, "in these seven nights", 20, Draw.ink);
+            action(dc, 236, "Tonight", 22);
             return;
         }
-        Draw.centre(dc, 61, min == max ? wall(min, true) : wall(min, false) + " to " + wall(max, false), 24, Draw.ink);
-        Draw.centre(dc, 81, p[:bed] == null ? "detected sleep starts" : "line: tonight’s bed-by " + SleepStory.shortTime(p[:bed]), 17, pink());
+        Draw.centre(dc, 64, min == max ? wall(min, true) : wall(min, false) + " to " + wall(max, false), 25, Draw.ink);
+        if (p[:bed] == null) { Draw.centre(dc, 88, "fell asleep", 20, Draw.ink); }
+        else {
+            // The key is the dashed line itself.
+            dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+            for (var x = 62; x < 88; x += 10) { dc.fillRectangle(x, 81, 6, 3); }
+            Draw.text(dc, 96, 88, "bed by " + SleepStory.shortTime(p[:bed]), 20, Draw.sleep, Graphics.TEXT_JUSTIFY_LEFT);
+        }
         var lo = p[:line] != null && p[:line] < min ? p[:line] : min;
         var hi = p[:line] != null && p[:line] > max ? p[:line] : max;
         lo = (lo + Clock.DAY) / 3600 * 3600 - Clock.DAY;
@@ -565,30 +594,27 @@ module RecoveryPages {
         var span = hi - lo;
         var step = span > 4 * 3600 ? 7200 : 3600;
         for (var t = lo; t <= hi; t += step) {
-            var y = 100 + 88 * (t - lo) / span;
+            var y = 110 + 80 * (t - lo) / span;
             dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(72, y, 226, y);
-            Draw.text(dc, 66, y + 6, hourLabel(t), 17, Draw.grey, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.drawLine(78, y, 226, y);
+            Draw.text(dc, 72, y + 7, hourLabel(t), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
         if (p[:line] != null) {
-            var y = 100 + 88 * (p[:line] - lo) / span;
-            dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
-            for (var x = 72; x < 222; x += 11) { dc.fillRectangle(x, y - 1, 7, 3); }
+            var y = 110 + 80 * (p[:line] - lo) / span;
+            dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+            for (var x = 78; x < 222; x += 11) { dc.fillRectangle(x, y - 1, 7, 3); }
         }
         for (var i = 0; i < 7; i++) {
-            var x = 82 + i * 22;
+            var x = 88 + i * 21;
             if (s[i] != null) {
-                var y = 100 + 88 * (s[i] - lo) / span;
+                var y = 110 + 80 * (s[i] - lo) / span;
                 dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(x, y, 6);
-                if (i == 6 || s[i] == min || s[i] == max) {
-                    Draw.text(dc, x, i == 6 || s[i] == max ? y + 20 : y - 9, wall(s[i], false), 14, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
-                }
+                dc.fillCircle(x, y, i == 6 ? 7 : 5);
             }
             // The evening the night began.
-            Draw.text(dc, x, 213, weekdayLetter(p[:last] - 7 + i), 16, Draw.grey, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x, 213, weekdayLetter(p[:last] - 7 + i), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        action(dc, 237, "Tonight", 19);
+        action(dc, 238, "Tonight", 20);
     }
 
     // ------------------------------------------------------------ bedtime cue
@@ -611,15 +637,15 @@ module RecoveryPages {
             var y = i < 2 ? 56 : 116;
             var on = lead == i * 30;
             if (on) {
-                dc.setColor(pink(), Graphics.COLOR_TRANSPARENT);
+                dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
                 dc.fillRoundedRectangle(x, y, 84, 52, 16);
             } else {
-                dc.setColor(Draw.grey, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
                 dc.setPenWidth(2);
                 dc.drawRoundedRectangle(x, y, 84, 52, 16);
                 dc.setPenWidth(1);
             }
-            Draw.text(dc, x + 42, y + 34, i == 0 ? "Off" : i * 30 + " min", 23, on ? Draw.paper : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, x + 42, y + 34, i == 0 ? "Off" : i * 30 + " min", 25, on ? Draw.paper : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         Draw.centre(dc, 204, cueStatus(c), 22, Draw.ink);
     }
@@ -643,17 +669,26 @@ module RecoveryPages {
     // The page a tap on `key` at (x, y) opens, or null.
     function target(c, key, x, y) {
         if (key == :recovery) {
-            return y >= 212 ? :tonight : y >= 126 ? :night : null;
+            if (y < 218) { return y >= 126 ? :night : null; }
+            // While the readings wait on a sync, the foot says so and isn't a way to Tonight.
+            var p = readiness(c);
+            return p[:checked] != null && (p[:slept] != null || p[:hrv] != null || p[:rhr] != null) ? :night : :tonight;
         }
         if (key == :night) { return y >= 210 ? :sleep : null; }
-        if (key == :sleep) { return y < 220 ? null : x < 132 ? :need : :debt; }
+        if (key == :sleep) {
+            if (y >= 214) { return x < 132 ? :need : :debt; }
+            var i = (x - 36) / 27;
+            if (y < 96 || i < 0 || i > 6) { return null; }
+            night = i;
+            return :sleep;
+        }
         if (key == :debt || key == :rhythm) { return y >= 216 ? :tonight : null; }
         if (key != :tonight) { return null; }
         var p = tonight(c);
         if (p[:sick]) { return null; }
         if (p[:bed] == null) { return y >= 185 && y <= 225 ? :need : null; }
-        if (y >= 225) { return :cue; }
-        if (y >= 206) { return WindDown.plan(Bed.evening(c[:now], c[:tz]), c) == null ? null : :windDown; }
+        if (y >= 222) { return :cue; }
+        if (y >= 198) { return WindDown.plan(Bed.evening(c[:now], c[:tz]), c) == null ? null : :windDown; }
         return y >= 118 ? :need : null;
     }
 

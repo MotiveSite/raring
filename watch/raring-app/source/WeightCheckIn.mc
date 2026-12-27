@@ -79,7 +79,7 @@ module Weight {
         function tap(x, y) {
             if (x < 49 || x > 211) { return false; }
             if (_status != :confirmed) { return y >= 170 && y <= 220 && start(); }
-            var at = (y - 116).toNumber();
+            var at = (y - 119).toNumber();
             return at >= 0 && at / 35 < actions().size() && answer(at / 35);
         }
 
@@ -107,15 +107,15 @@ module Weight {
                 if (_reminder[0] == null) {
                     Draw.centre(dc, 68, "No Garmin weight", 23, Draw.ink);
                     Draw.centre(dc, 90, window(_reminder[3], _reminder[4]), 18, Draw.ink);
-                    Draw.centre(dc, 111, checkedAt(_reminder[2]), 16, Draw.grey);
+                    Draw.centre(dc, 111, checkedAt(_reminder[2]), 18, Draw.ink);
                 } else {
                     Draw.centre(dc, 68, "Last saved " + Weight.date(_reminder[0]), 23, Draw.ink);
-                    Draw.centre(dc, 90, checkedAt(_reminder[2]), 17, Draw.grey);
-                    Draw.centre(dc, 111, "Record weight in Garmin Connect", 16, Draw.grey);
+                    Draw.centre(dc, 90, checkedAt(_reminder[2]), 18, Draw.ink);
+                    Draw.centre(dc, 111, "Record it in Garmin", 18, Draw.ink);
                 }
                 var rows = actions();
                 for (var i = 0; i < rows.size(); i++) {
-                    var y = 116 + i * 35;
+                    var y = 119 + i * 35;
                     if (i == _focus) { Draw.ring(dc, 55, y + 1, 150, 32); }
                     var act = rows[i];
                     Draw.centre(dc, y + 24, act == :snooze ? "Snooze 7 days" : act == :dismiss ? "Dismiss" : "Turn off", 20, Draw.ink);
@@ -125,7 +125,7 @@ module Weight {
                 if (complete) {
                     Draw.centre(dc, 100, _status == :empty ? "No Garmin weight" : "Garmin checked", 24, Draw.ink);
                     Draw.centre(dc, 126, _status == :empty ? window(_checked[0], _checked[1]) : "No reminder due", 18, Draw.ink);
-                    Draw.centre(dc, 153, checkedAt(_checked[2]), 17, Draw.grey);
+                    Draw.centre(dc, 153, checkedAt(_checked[2]), 18, Draw.ink);
                 } else {
                     Draw.centre(dc, 121, _status == :loading ? "Checking Garmin" : "Waiting for Garmin", 24, Draw.ink);
                 }
