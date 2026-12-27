@@ -457,10 +457,44 @@ function weekScreensMarkAPartReadWeekAsAtLeast(logger as Test.Logger) as Boolean
     Test.assert(words.indexOf("Paused") >= 0 && words.indexOf("0+/150") >= 0);
 
     // The running week's days to come are not missing.
-    var ws = from + 7;
-    Store.putDay(ws, {"c" => 600});
+    for (var d = from + 7; d <= c[:d]; d++) { Store.putDay(d, {"c" => 600}); }
     words = weekWords(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true));
     Test.assert(words.indexOf("In progress") >= 0 && words.indexOf("0/150") >= 0);
+    Nav.clock = null;
+    return true;
+}
+
+// Earlier days of the running week that were not read are said, and counts
+// short of a goal are floors.
+(:test)
+function weekRunningSaysWhichCountsAreMissingDays(logger as Test.Logger) as Boolean {
+    fresh();
+    Nav.clock = T0;
+    var ws = Clock.weekStart(Nav.context()[:d]);
+    Nav.clock = Clock.start(ws + 3, Clock.offset(T0)) + 43200;
+    Goals.confirm(ws, weekGoals(2, 150, 20));
+    Store.putDay(ws + 3, {"c" => 600});
+    var c = Nav.context();
+
+    var p = Pages.WeekPages.thisWeek(c);
+    Test.assertEqual("3 days not recorded", p[:sub]);
+    Test.assertEqual("150 min left", Pages.WeekPages.word(p[:rows][Goals.ZONE2], p[:read]));
+    var words = weekWords(new Pages.WeekCountedView(Goals.ZONE2));
+    Test.assert(words.indexOf("0+ min") >= 0 && words.indexOf("3 days not recorded") >= 0 && words.indexOf("Nothing yet this week") < 0);
+    Test.assert(weekWords(new Pages.WeekCountedView(Goals.STRENGTH)).indexOf("0+ sessions") >= 0);
+    words = weekWords(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true));
+    Test.assert(words.indexOf("3 days not recorded") >= 0 && words.indexOf("0+/150") >= 0 && words.indexOf("0/150") < 0);
+
+    // With the earlier days read, a zero and what is left are known. Today
+    // still to be read is not a missing day.
+    for (var d = ws; d < ws + 3; d++) { Store.putDay(d, {"c" => 600}); }
+    Store.putDay(ws + 3, {"c" => 0});
+    p = Pages.WeekPages.thisWeek(c);
+    Test.assert(p[:sub].find("not recorded") == null);
+    words = weekWords(new Pages.WeekCountedView(Goals.ZONE2));
+    Test.assert(words.indexOf("0 min") >= 0 && words.indexOf("Nothing yet this week") >= 0);
+    words = weekWords(new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true));
+    Test.assert(words.indexOf("scored after Sunday") >= 0 && words.indexOf("0/150") >= 0);
     Nav.clock = null;
     return true;
 }

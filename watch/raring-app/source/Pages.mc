@@ -776,9 +776,10 @@ class ReviewView extends WatchUi.View {
             var colour = met ? Draw.good : Draw.ink;
             var more = !met && (row[:status] == Goals.UNSCORED || missing > 0);
             var value = WeekPages.of(row[:done], row[:target], more);
-            WeekPages.left(dc, 34, y, row[:name], 20, Draw.ink);
-            WeekPages.right(dc, 226, y, value, 20, colour);
-            var mark = 226 - Draw.width(dc, value, 20) - 18;
+            // The mark between "Zone 4–5" and "119+ of 120" needs more than the bar's width.
+            WeekPages.left(dc, 28, y, row[:name], 20, Draw.ink);
+            WeekPages.right(dc, 232, y, value, 20, colour);
+            var mark = 232 - Draw.width(dc, value, 20) - 18;
             if (met) { Draw.tick(dc, mark, y - 7, 13, colour); }
             if (row[:status] == Goals.PAUSED) { pauseMark(dc, mark + 1, y); }
             var frac = row[:done].toFloat() / row[:target];

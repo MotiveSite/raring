@@ -183,11 +183,16 @@ module Pages {
             var p = Goals.progress(goal, ws);
             WeekPages.title(dc, Goals.name(goal));
             var read = Plan.Week.anyRecorded(ws);
-            var total = !read ? "–" : goal == Goals.STRENGTH ? WeekPages.amount(goal, p[0]) : p[0] + (p[2] > 0 ? "+" : "") + " min";
+            var missing = Plan.Week.missingDays(ws, Nav.context()[:d]);
+            var more = missing > 0 && (set[goal][0] != 1 || p[0] < set[goal][1]);
+            var total = !read ? "–" : goal == Goals.STRENGTH ? (more ? p[0] + "+ sessions" : WeekPages.amount(goal, p[0])) :
+                p[0] + (more || p[2] > 0 ? "+" : "") + " min";
             Draw.centre(dc, 83, total, 40, Draw.ink);
             Draw.centre(dc, 107, set[goal][0] != 1 ? "goal off" : "of " + set[goal][1] + (goal == Goals.STRENGTH ? "" : " min"), 20, Draw.ink);
             var list = rows();
-            if (list.size() == 0) { Draw.centre(dc, 160, read ? "Nothing yet this week" : "Not read yet", 20, Draw.ink); }
+            if (list.size() == 0) {
+                Draw.centre(dc, 160, !read ? "Not read yet" : missing > 0 ? WeekPages.missing(missing) : "Nothing yet this week", 20, Draw.ink);
+            }
             for (var i = 0; i < SHOWN && top + i < list.size(); i++) {
                 var at = top + i;
                 var d = list[at][0];
@@ -304,21 +309,23 @@ module Pages {
             var set = ws == thisWeek ? Goals.settings() : Plan.Week.targets(ws, thisWeek);
             var days = Plan.Week.recordedDays(ws);
             var kept = days > 0;
-            // The running week's days to come are not missing.
-            var gaps = ws < thisWeek && days < 7;
-            var sub = why == :sick ? "sick week, not scored" : why == :now ? "scored after Sunday" :
+            var missing = Plan.Week.missingDays(ws, Nav.context()[:d]);
+            var gaps = missing > 0;
+            var sub = why == :sick ? "sick week, not scored" :
+                why == :now ? (gaps ? WeekPages.missing(missing) : "scored after Sunday") :
                 why == :off ? "no goal was on" : why == :unsaved ? "goals not saved then" : "not recorded";
             if (why == null) {
                 var unread = Plan.Week.unread(ws, set);
                 sub = !score[2] ? "average of " + score[3].size() : !gaps ? "at least; one not read" :
-                    unread == 0 ? "at least; " + WeekPages.missing(7 - days) : WeekPages.missing(7 - days) + ", " + unread + " unread";
+                    unread == 0 ? "at least; " + WeekPages.missing(missing) : WeekPages.missing(missing) + ", " + unread + " unread";
             }
             Draw.centre(dc, 84, head, why == null ? 44 : 32, Draw.ink);
-            Draw.centre(dc, 106, sub, 18, Draw.ink);
+            Draw.centre(dc, why == :now ? 109 : 106, sub, 18, Draw.ink);
             for (var g = 0; g < Goals.COUNT; g++) {
                 var y = 134 + 31 * g;
                 var on = set != null && set[g][0] == 1;
-                WeekPages.left(dc, 34, y, Goals.name(g), 20, Draw.ink);
+                // Day by day's short names: "Zone 4–5" runs into "119+/120".
+                WeekPages.left(dc, 34, y, ["Strength", "Z2", "Z4–5"][g], 20, Draw.ink);
                 var p = Goals.progress(g, ws);
                 if (!on) {
                     var t = set != null ? "off" : !kept ? "–" : WeekPages.amount(g, p[0]) + (p[2] > 0 || gaps ? "+" : "");

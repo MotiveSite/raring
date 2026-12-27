@@ -51,6 +51,15 @@ module Plan {
 
         static function anyRecorded(ws) { return recordedDays(ws) > 0; }
 
+        // Days of the week starting on `ws`, before `today`, that were not read.
+        static function missingDays(ws, today) {
+            var days = 0;
+            for (var d = ws; d < ws + 7 && d < today; d++) {
+                if (!recorded(Store.day(d))) { days++; }
+            }
+            return days;
+        }
+
         static function history() {
             var h = Store.get(KEY);
             return h instanceof Array ? h : [];

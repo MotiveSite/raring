@@ -74,8 +74,11 @@ module Pages {
             var sick = Snap.sick();
             var head = sick ? "Goals paused" : after == 0 ? "Last day" : after == 1 ? "1 day left" : after + " days left";
             var sub = "Nothing to make up";
+            var gap = Plan.Week.missingDays(ws, c[:d]);
             if (!sick) {
-                if (after < 2) {
+                if (gap > 0) {
+                    sub = missing(gap);
+                } else if (after < 2) {
                     sub = dated(last);
                 } else {
                     var from = c[:d] + 1;
@@ -110,9 +113,10 @@ module Pages {
                 var met = row[:on] && row[:done] >= row[:target];
                 var value = word(row, p[:read]);
                 var colour = met ? Draw.good : Draw.ink;
-                left(dc, 34, y, row[:name] + " ›", 22, Draw.ink);
-                right(dc, 226, y, value, 22, colour);
-                if (met) { Draw.tick(dc, 226 - Draw.width(dc, value, 22) - 19, y - 7, 13, colour); }
+                // "Zone 4–5 ›" beside "120 min left" needs more than the bar's width.
+                left(dc, 26, y, row[:name] + " ›", 22, Draw.ink);
+                right(dc, 234, y, value, 22, colour);
+                if (met) { Draw.tick(dc, 234 - Draw.width(dc, value, 22) - 19, y - 7, 13, colour); }
                 if (p[:read] || !row[:on]) {
                     goalBar(dc, y + 8, row, met ? Draw.good : row[:paused] ? Draw.ink : Draw.ex);
                 } else {

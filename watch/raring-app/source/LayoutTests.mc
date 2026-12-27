@@ -286,6 +286,45 @@ module LayoutPages {
         Store.putDay(day, dd);
     }
 
+    // The longest goal rows: the default goals with nothing done, the highest
+    // goals, and those goals one short with days missing or all met.
+    function goalRows(name, variant) {
+        var d = setup(variant, 17, 40, :empty, {});
+        var ws = Clock.weekStart(d);
+        var goals = name == :rowsZero ? [[1, 2], [1, 150], [1, 20]] : [[1, 7], [1, 600], [1, 120]];
+        var closed = [:rowsSums, :rowsLast, :rowsReview, :rowsSick, :rowsMet].indexOf(name) >= 0;
+        var review = name == :rowsReview || name == :rowsSick || name == :rowsMet;
+        Store.put("gl", goals);
+        Store.put("wg", [[ws - 7, goals]]);
+        Store.put("rv", {"wk" => review ? ws - 7 : ws, "set" => goals});
+        var from = closed ? ws - 7 : ws;
+        if (name == :rowsZero || name == :rowsWide) {
+            for (var k = ws; k <= d; k++) { Store.putDay(k, {"c" => 600}); }
+        } else {
+            var rows = [];
+            var met = name == :rowsMet;
+            var sessions = met ? 7 : 6;
+            for (var i = 0; i < sessions; i++) { rows.add([i, 45, Act.STRENGTH, -1, -1, 80]); }
+            var short = met ? 0 : 1;
+            rows.add([10, 700, Act.CARDIO, 600 - short, 120 - short, 90]);
+            Store.putDay(from, {"as" => rows});
+            if (met) {
+                for (var k = from + 1; k < from + 7; k++) { Store.putDay(k, {"c" => 600}); }
+            }
+            if (name == :rowsSick) {
+                var dd = Store.dayOrNew(from);
+                dd["sk"] = 1;
+                Store.putDay(from, dd);
+            }
+        }
+        if (name == :rowsSums) { return new Pages.WeekSumsView(5, true); }
+        if (name == :rowsRunning) { return new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true); }
+        if (review) { return new Pages.ReviewView(); }
+        var v = new PageView(:week);
+        v.side = name == :rowsLast ? 3 : 0;
+        return v;
+    }
+
     function weekDays(variant) {
         var d = setup(variant, 17, 40, :empty, {});
         if (variant == :empty) { return d; }
@@ -475,6 +514,8 @@ module LayoutPages {
         if (name == :counted) { weekDays(variant); return new Pages.WeekCountedView(1); }
         if (name == :sumSleep) { weekDays(variant); return new Pages.WeekSumsView(5, false); }
         if (name == :sumGoals) { weekDays(variant); return new Pages.WeekSumsView(5, true); }
+        var rowsCases = [:rowsZero, :rowsWide, :rowsGaps, :rowsSums, :rowsRunning, :rowsLast, :rowsReview, :rowsSick, :rowsMet];
+        if (rowsCases.indexOf(name) >= 0) { return goalRows(name, variant); }
         if (name == :sumGaps) {
             // Missing days and an unread workout in one week.
             var d = weekDays(variant);
@@ -720,6 +761,7 @@ function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
 (:test)
 function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :sumGaps, :lastSick, :lastNone, :edit]));
+    Test.assertEqual(0, LayoutPages.check([:rowsZero, :rowsWide, :rowsGaps, :rowsSums, :rowsRunning, :rowsLast, :rowsReview, :rowsSick, :rowsMet]));
     return true;
 }
 
