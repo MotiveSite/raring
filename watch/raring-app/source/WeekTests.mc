@@ -272,7 +272,7 @@ function weekTopicPaintsFourPagesAndOpensOnlyWhatItNames(logger as Test.Logger) 
     Test.assert(Pages.WeekPages.tapThisWeek(166, 232)[0] == :goals);
     Test.assert(Pages.WeekPages.tapThisWeek(130, 111)[1] == Goals.STRENGTH && Pages.WeekPages.tapThisWeek(130, 187)[1] == Goals.ZONE45);
     Test.assert(Pages.WeekPages.tapDays(130, 87, 3) == 0 && Pages.WeekPages.tapDays(130, 150, 3) == 3 && Pages.WeekPages.tapDays(130, 171, 3) == null);
-    Test.assert(Pages.WeekPages.tapScores(52, 90)[0] == :sleepSums && Pages.WeekPages.tapScores(52, 90)[1] == 0);
+    Test.assert(Pages.WeekPages.tapScores(37, 90)[0] == :sleepSums && Pages.WeekPages.tapScores(37, 90)[1] == 0);
     Test.assert(Pages.WeekPages.tapScores(182, 160)[0] == :goalSums && Pages.WeekPages.tapScores(182, 160)[1] == 5);
     return true;
 }

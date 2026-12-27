@@ -21,10 +21,10 @@ module Pages {
         static const GOAL_X = 102;
         static const GOAL_STEP = 44;
         // Weekly scores' columns, oldest first.
-        static const SCORE_X = 49;
-        static const SCORE_STEP = 27;
+        static const SCORE_X = 34;
+        static const SCORE_STEP = 32;
         // The baselines of the two charts, and where one's taps end.
-        static const SLEEP_BASE = 118;
+        static const SLEEP_BASE = 120;
         static const GOAL_BASE = 196;
         static const CHART_SPLIT = 124;
 
@@ -264,7 +264,7 @@ module Pages {
         static function chart(dc, base, at, label) {
             Draw.centre(dc, at, label + " ›", 18, Draw.ink);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(40, base, 222, base);
+            dc.drawLine(SCORE_X - 9, base, SCORE_X + SCORE_STEP * SHOWN + 9, base);
         }
 
         // One week's column: its bar, hollow while the week runs, and its words.

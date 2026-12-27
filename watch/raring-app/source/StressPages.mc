@@ -201,7 +201,8 @@ module Stress {
             Draw.savedMark(dc, 122 - Draw.width(dc, line, 20) / 2, 230);
             Draw.text(dc, 138, 230, line, 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         } else if (gap != null) {
-            Draw.centre(dc, 234, "No reading " + clock(gap[0]) + "–" + (gap[1] >= plot.until ? "now" : clock(gap[1])), 20, Draw.ink);
+            // Low on the circle there is only room for the short word.
+            Draw.centre(dc, 231, "Gap " + clock(gap[0]) + "–" + (gap[1] >= plot.until ? "now" : clock(gap[1])), 20, Draw.ink);
         }
     }
 
@@ -482,7 +483,10 @@ module Stress {
         var name = partName(i);
         // Lower than other titles: the longest one is too wide for the top of the circle.
         Draw.centre(dc, 41, "Stress " + name, 20, Draw.ink);
-        Draw.runs(dc, 65, [[duration(r.partElevated[i]), 22, Draw.stress], 5, ["above 50", 20, Draw.ink]], 130);
+        var seen = r.partElevated[i] > 0;
+        for (var k = partStart(i) / SLOT; !seen && k < (to - r.dayFrom) / SLOT; k++) { seen = r.slots[k] != null; }
+        if (seen) { Draw.runs(dc, 65, [[duration(r.partElevated[i]), 22, Draw.stress], 5, ["above 50", 20, Draw.ink]], 130); }
+        else { Draw.centre(dc, 63, "No readings", 22, Draw.ink); }
         var list = activities(c, r.dayFrom);
         dayPlot(dc, r, list, from, to, 56, 211, 72, 124);
         for (var v = 50; v <= 100; v += 50) { Draw.text(dc, 51, 131 - v * 52 / 100, v.toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT); }

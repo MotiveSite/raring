@@ -12,6 +12,8 @@ class LayoutDc {
     // How close a text box may come to each shape, in layout pixels.
     static const ARC_GAP = 3;
     static const GAP = 2;
+    // Bare numbers side by side closer than this read as one.
+    static const NUMBER_GAP = 5;
 
     var items = [];
     private var _dc;
@@ -132,6 +134,15 @@ class LayoutDc {
             "a dot at " + s[1].toNumber() + "," + s[2].toNumber();
     }
 
+    private function number(t) { return t.substring(0, 1).toNumber() != null && t.find(" ") == null; }
+
+    function wrote(t) {
+        for (var i = 0; i < items.size(); i++) {
+            if (items[i][0] == :text && items[i][5].equals(t)) { return true; }
+        }
+        return false;
+    }
+
     // Prints each fault on the frame just drawn and returns how many there are.
     function faults(page) {
         var floor = Graphics.getFontAscent(Draw.font(Draw.LEAST)) / Draw.k;
@@ -166,8 +177,9 @@ class LayoutDc {
             for (var j = cover + 1; j < items.size(); j++) {
                 if (j == i) { continue; }
                 var s = items[j];
+                var side = s[0] == :text && number(t[5]) && number(s[5]) ? NUMBER_GAP : GAP;
                 var hit = s[0] == :text ?
-                    j > i && s[1] < t[3] + GAP && s[3] > t[1] - GAP && s[2] < t[4] + 1 && s[4] > t[2] - 1 : touches(t, s);
+                    j > i && s[1] < t[3] + side && s[3] > t[1] - side && s[2] < t[4] + 1 && s[4] > t[2] - 1 : touches(t, s);
                 if (hit) {
                     System.println(say + " touches " + named(s));
                     found++;
@@ -279,17 +291,22 @@ module LayoutPages {
         if (variant == :empty) { return; }
         var ws = Clock.weekStart(d);
         var current = [[1, 2], [1, 150], [1, 20]];
+        var wide = variant == :wide;
+        if (wide) { current = [[1, 1], [1, 150], [1, 20]]; }
+        var saved = [];
         for (var w = 0; w < 6; w++) {
             var monday = ws - 7 * (6 - w);
             for (var i = 0; i < 7; i++) {
-                if (w == 1 && i > 1) { continue; }
-                Store.putDay(monday + i, {"sl" => 400 + 15 * ((w + i) % 7), "nd" => 480});
+                if (w == 1 && i > 1 && !wide) { continue; }
+                Store.putDay(monday + i, {"sl" => wide ? 480 : 400 + 15 * ((w + i) % 7), "nd" => 480});
             }
             act(monday, 18, 40, Act.STRENGTH, -1, -1, Act.K_LIFT);
-            act(monday + 1, 7, 90, Act.CARDIO, 100 + 10 * w, 12, Act.K_RUN);
+            act(monday + 1, 7, 90, Act.CARDIO, !wide ? 100 + 10 * w : w == 4 ? 149 : 150, wide ? 20 : 12, Act.K_RUN);
+            if (wide && w == 4) { act(monday + 3, 7, 30, Act.CARDIO, -1, -1, Act.K_RUN); }
             if (w == 2) { var dd = Store.day(monday + 2); dd["sk"] = 1; Store.putDay(monday + 2, dd); }
-            Store.put("wg", [[monday, current]]);
+            saved.add([monday, current]);
         }
+        Store.put("wg", saved);
         Store.put("gl", current);
         Store.put("rv", {"wk" => ws, "set" => current});
         act(ws, 6, 32, Act.CARDIO, 25, 0, Act.K_RUN);
@@ -397,6 +414,22 @@ module LayoutPages {
             return topic(:sleep, :recovery);
         }
         if (name == :night) { recoveryDays(variant, 7, 30); return topic(:sleep, :night); }
+        if (name == :nightOut) {
+            var d = setup(variant, 7, 30, :bedtime, {});
+            recoveryDays(variant, 7, 30);
+            var dd = Store.dayOrNew(d);
+            dd["hv"] = 20;
+            dd["rh"] = 75;
+            Store.putDay(d, dd);
+            return topic(:sleep, :night);
+        }
+        if (name == :nightWaiting) {
+            var d = setup(variant, 7, 30, :bedtime, {});
+            recoveryDays(variant, 7, 30);
+            Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
+            Store.putDay(d, {});
+            return topic(:sleep, :night);
+        }
         if (name == :sleepNeed) { recoveryDays(variant, 7, 30); return topic(:sleep, :sleep); }
         if (name == :debt) { recoveryDays(variant, 7, 30); return topic(:sleep, :debt); }
         if (name == :tonight) { recoveryDays(variant, 20, 0); return topic(:sleep, :tonight); }
@@ -508,13 +541,53 @@ function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 
 (:test)
 function sleepTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessWait, :readinessPart, :night, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
+    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessWait, :readinessPart, :night, :nightOut, :nightWaiting, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
     return true;
 }
 
 (:test)
 function stressTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:lasthour, :stressday, :window, :windowLate, :acts, :act]));
+    return true;
+}
+
+(:test)
+function lastHourGapStaysInsideTheRound(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2027, 1, 19);
+    var at = local(d, 12, 8);
+    Nav.clock = at;
+    var read = new Stress.Read(at, Clock.offset(at), true);
+    feedStress(read, at - 3600, local(d, 11, 28), 40);
+    feedStress(read, local(d, 11, 49), at, 40);
+    var dc = new LayoutDc();
+    Stress.drawLastHour(dc, daySession(read), Nav.context());
+    Test.assertEqual(0, dc.faults("lasthour/gap"));
+    fresh();
+    return true;
+}
+
+// Readings from noon on leave 7-11 unread; calm ones at 7 are a measured zero.
+(:test)
+function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2027, 1, 19);
+    var at = local(d, 17, 0);
+    Nav.clock = at;
+    Stress.part = 0;
+    var seven = local(d, 7, 0);
+    var froms = [local(d, 12, 0), seven];
+    var dc = new LayoutDc();
+    for (var i = 0; i < froms.size(); i++) {
+        var read = new Stress.Read(at, Clock.offset(at), true);
+        feedStress(read, froms[i], froms[i] + 3600, 20);
+        dc.items = [];
+        Stress.drawPart(dc, daySession(read), Nav.context());
+        Test.assertEqual(i == 1, dc.wrote("0 min"));
+        Test.assertEqual(i == 0, dc.wrote("No readings"));
+        Test.assertEqual(0, dc.faults("window/" + (i == 0 ? "unread" : "calm")));
+    }
+    fresh();
     return true;
 }
 

@@ -138,11 +138,11 @@ module RecoveryPages {
     function drawNight(dc, c) {
         var p = readiness(c);
         title(dc, "Last night");
-        scale(dc, 64, "HRV", p[:hrv] == null ? null : p[:hrv] + " ms", p[:hrv], p[:uhrv], 14, 14,
+        scale(dc, 62, "HRV", p[:hrv] == null ? null : p[:hrv] + " ms", p[:hrv], p[:uhrv], 14, 14,
             p[:uhrv] == null ? "no usual" : "usual " + p[:uhrv]);
-        scale(dc, 116, "Resting HR", p[:rhr] == null ? null : p[:rhr] + " bpm", p[:rhr], p[:urhr], 10, 10,
+        scale(dc, 113, "Resting HR", p[:rhr] == null ? null : p[:rhr] + " bpm", p[:rhr], p[:urhr], 10, 10,
             p[:urhr] == null ? "no usual" : "usual " + p[:urhr]);
-        scale(dc, 168, "Slept", p[:slept] == null ? null : hm(p[:slept]), p[:slept], p[:need], 180, 60,
+        scale(dc, 164, "Slept", p[:slept] == null ? null : hm(p[:slept]), p[:slept], p[:need], 180, 60,
             p[:need] == null ? "no need" : "need " + hm(p[:need]));
         var note = nightNote(c, p);
         if (note == null) {
