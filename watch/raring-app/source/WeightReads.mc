@@ -199,6 +199,20 @@ module Weight {
             else { Weight.failed(_revision); }
         }
 
+        // Leaving cancels a visit's request: hand back its slot and let the next look ask again.
+        function leave() {
+            if (!_visiting || !current()) { return; }
+            Weight.asked(_revision, null);
+            Connect.free();
+            Store.drop("gr");
+            // A reply that still arrives finds nothing to finish.
+            _active = false;
+            _pending = null;
+            _done = null;
+            Weight.job = null;
+            Weight.follow = null;
+        }
+
         function abandoned(done) {
             PersonalForegroundReads.unwatchExpiry(self);
             unanswered();

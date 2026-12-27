@@ -997,6 +997,147 @@ function weightVisitThatGivesWayAsksAgain(logger as Test.Logger) as Boolean {
     return true;
 }
 
+// Leaves the app, then drops what a new process wouldn't have.
+(:debug)
+function weightLeaveAt(t) {
+    weightVisitAt(t);
+    PersonalAppHost.exit();
+    Weight.job = null;
+    Weight.follow = null;
+}
+
+(:test)
+function weightVisitLeftUnansweredAsksAgainOnReopening(logger as Test.Logger) as Boolean {
+    for (var i = 0; i < 2; i++) {
+        var net = weightVisitor();
+        biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+        // Left with the token or the dates out.
+        if (i == 1) { net.deliver(200, "header.payload.signature"); }
+        weightLeaveAt(T0 + 2);
+        Test.assert(Store.get("gh") == null && Store.get("gr") == null);
+        net = new WeightTestTransport();
+        Connect.transport = net;
+        weightVisitAt(T0 + 4);
+        var page = biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+        Test.assert(net.count == 1 && page.indexOf("Checking Garmin") >= 0);
+    }
+    fresh();
+    return true;
+}
+
+(:test)
+function weightReplyAfterLeavingTouchesNoLaterRead(logger as Test.Logger) as Boolean {
+    var codes = [200, 500, 429];
+    for (var i = 0; i < codes.size(); i++) {
+        var net = weightVisitor();
+        var day = PersonalReads.today(T0);
+        biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+        var late = net.reply;
+        weightVisitAt(T0 + 2);
+        PersonalAppHost.exit();
+        weightVisitAt(T0 + 4);
+        biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+        var next = Weight.job;
+        var held = Store.get("gh");
+        Test.assert(net.count == 2 && next != null && held == T0 + 4);
+        late.invoke(codes[i], codes[i] == 200 ? "late.payload.signature" : null);
+        Test.assert(Weight.job == next && Weight.reading() && Store.get("gh") == held && net.count == 2);
+        Test.assert(Weight.load(1)["failed"] != true && Weight.load(1)["tried"] == T0 + 4);
+        // Garmin asking to wait still counts, however late it says so.
+        Test.assert(Connect.backedOff(T0 + 4) == (codes[i] == 429));
+        if (codes[i] != 429) {
+            weightAnswer(net, [WeightTestData.summary(day, 70500, null, 420)]);
+            late.invoke(500, null);
+            Test.assert(Weight.fresh(Weight.load(1), T0 + 4));
+        }
+    }
+    fresh();
+    return true;
+}
+
+(:test)
+function weightLeavingKeepsAnsweredReadsAndOtherRequests(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+    weightAnswer(net, []);
+    // Another request holds the slot now.
+    Store.put("gh", T0 + 2);
+    weightLeaveAt(T0 + 3);
+    Test.assert(Store.get("gh") == T0 + 2 && Store.get("gr") == T0 && Weight.load(1)["tried"] == T0);
+    Connect.free();
+    weightVisitAt(T0 + Weight.AGAIN - 1);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+    Test.assert(net.count == 2);
+
+    // Older entries don't book the hour, so leaving them keeps the visit's.
+    weightVisitAt(T0 + Connect.GAP);
+    var day = PersonalReads.today(T0);
+    Test.assert(Weight.start(Connect.clock, [day - 30, day - 15], net.method(:done)));
+    weightLeaveAt(T0 + Connect.GAP + 2);
+    Test.assert(Weight.load(1)["tried"] == T0);
+
+    // A visit's read that lost the slot gives nothing back.
+    weightVisitAt(T0 + Weight.AGAIN);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+    var lost = T0 + Weight.AGAIN + Connect.HOLD + 1;
+    weightVisitAt(lost);
+    Test.assert(Connect.admit(lost));
+    weightLeaveAt(lost);
+    Test.assert(Store.get("gh") == lost && Weight.load(1)["tried"] == T0 + Weight.AGAIN);
+    fresh();
+    return true;
+}
+
+// Last night is pending at 07:00, asked a minute before a visit that the wearer leaves.
+(:debug)
+function weightReopenOnPendingNight(answered) {
+    var tz = Clock.offset(T0);
+    var base = Clock.start(Clock.day(T0, tz), tz) + 7 * 3600;
+    fresh();
+    WeightTestData.seed(base, 1);
+    Store.put(PersonalReads.BEARER, [1, base, "Bearer header.payload.signature"]);
+    Store.put("ga", base);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Nav.clock = base + 60;
+    Connect.clock = base + 60;
+    Weight.visit(base + 60);
+    Test.assert(net.count == 1);
+    if (answered) { net.deliver(200, WeightTestData.reply([])); }
+    Nav.clock = base + 63;
+    Connect.clock = base + 63;
+    PersonalAppHost.exit();
+    Weight.job = null;
+    net = new WeightTestTransport();
+    Connect.transport = net;
+    Nav.clock = base + 90;
+    Connect.clock = base + 90;
+    PersonalAppHost.enter();
+    PersonalAppHost.opening(base + 90);
+    return net;
+}
+
+(:test)
+function morningAsksOnReopeningAfterAVisitLeftUnanswered(logger as Test.Logger) as Boolean {
+    var net = weightReopenOnPendingNight(false);
+    Test.assert(net.count == 1 && net.request.find("/sleep-service/") != null);
+    fresh();
+    return true;
+}
+
+(:test)
+function morningAsksWhenTheGapOpensAfterReopening(logger as Test.Logger) as Boolean {
+    var net = weightReopenOnPendingNight(true);
+    Test.assert(net.count == 0);
+    // A minute after the answered visit, not five after the last ask.
+    Nav.clock += 30;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 1 && net.request.find("/sleep-service/") != null);
+    fresh();
+    return true;
+}
+
 (:debug)
 class BrokenWeightCatchUp extends Nav.ForegroundCollection {
     function step(now) { throw new ActivityHistoryError(); }

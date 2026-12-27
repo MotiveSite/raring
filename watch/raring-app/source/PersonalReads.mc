@@ -233,7 +233,7 @@ module PersonalForegroundReads {
     function keepAsking(now) {
         if (!PersonalAppHost._opened || historyDue(now) || !PersonalAppHost.WAITING.equals(PersonalAppHost.status(now))) { return; }
         var last = PersonalReads.lastAttempt(now);
-        reserveMorning(now, last == null ? now : last + PersonalReads.OPEN_GAP);
+        reserveMorning(now, last == null || PersonalReads.fresh ? now : last + PersonalReads.OPEN_GAP);
     }
 
     class MorningWake {
