@@ -180,7 +180,8 @@ module Weight {
         }
 
         function tap(x, y) {
-            if (screen == :changes || screen == :reading) { return y >= 194 && y <= 244 && options(); }
+            if (screen == :changes) { return y >= 205 && y <= 252 && options(); }
+            if (screen == :reading) { return y >= 186 && y <= 244 && options(); }
             if (y >= 211 && y <= 247 && x >= 53 && x < 207) { return range(x < 105 ? 0 : x < 155 ? 1 : 2); }
             return y >= 48 && y <= 123 && start();
         }
@@ -333,15 +334,20 @@ module Weight {
             var main = monthly != null ? monthly : weekly;
             if (main != null) {
                 var delta = value(main[0], true);
-                if (delta.equals("0.0")) { Draw.centre(dc, 94, "Level", 44, Draw.ink); }
-                else { Draw.runs(dc, 94, [[delta, 48, Draw.ink], 5, [unit(true), 22, Draw.ink]], 130); }
-                Draw.centre(dc, 119, "in " + main[1] + " days", 22, Draw.ink);
-                Draw.centre(dc, 146, "Trend " + value(last[2] - main[0], false) + " to " + value(last[2], false) + " " + unit(false), 20, Draw.ink);
-                if (monthly != null && weekly != null) {
-                    Draw.centre(dc, 169, value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + " a week" +
-                        (weekly[1] > 7 ? " (" + weekly[1] + " days)" : ""), 20, Draw.ink);
+                if (delta.equals("0.0")) { Draw.centre(dc, 82, "Level", 40, Draw.ink); }
+                else { Draw.runs(dc, 82, [[delta, 44, Draw.ink], 5, [unit(true), 22, Draw.ink]], 130); }
+                Draw.centre(dc, 105, "in " + main[1] + " days", 20, Draw.ink);
+                var first = last[0] - main[1];
+                period(dc, first, last[0]);
+                var ends = [[value(last[2] - main[0], false), Weight.date(first)], [value(last[2], false) + " " + unit(false), Weight.date(last[0])]];
+                for (var i = 0; i < ends.size(); i++) {
+                    var just = i == 0 ? Graphics.TEXT_JUSTIFY_LEFT : Graphics.TEXT_JUSTIFY_RIGHT;
+                    Draw.text(dc, i == 0 ? 42 : 218, 172, ends[i][0], 20, Draw.ink, just);
+                    Draw.text(dc, i == 0 ? 42 : 218, 196, ends[i][1], 18, Draw.ink, just);
                 }
-                Draw.centre(dc, 190, "Trend through " + Weight.date(last[0]), 18, Draw.ink);
+                if (monthly != null && weekly != null) {
+                    Draw.centre(dc, 217, value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + " a week", 18, Draw.ink);
+                }
             } else {
                 Draw.centre(dc, 100, !verified ? staleText() : "No change yet", 28, Draw.ink);
                 var checked = _saved["checked"];
@@ -351,8 +357,39 @@ module Weight {
                 Draw.centre(dc, 130, why, 20, Draw.ink);
                 if (verified && last != null) { Draw.centre(dc, 156, "Trend through " + Weight.date(last[0]), 18, Draw.ink); }
             }
-            Draw.pill(dc, 199, 120, "Options");
+            Draw.centre(dc, 237, "Options ›", 20, Draw.link);
             Draw.startHint(dc);
+        }
+
+        // The trend between the two days the change compares, broken where more
+        // than a week has no point, on at least two whole units.
+        private function period(dc, first, end) {
+            var lo = null;
+            var hi = null;
+            for (var i = 0; i < _points.size(); i++) {
+                var p = _points[i];
+                if (p[0] < first || p[2] == null) { continue; }
+                if (lo == null || p[2] < lo) { lo = p[2]; }
+                if (hi == null || p[2] > hi) { hi = p[2]; }
+            }
+            var step = metric == Weight.FAT ? 10.0 : _pounds ? 453.59237 : 1000.0;
+            var span = hi - lo < 2 * step ? 2 * step : hi - lo;
+            var base = (lo + hi - span) / 2.0;
+            var ratio = 168 / (end - first).toFloat();
+            var before = null as Array?;
+            dc.setColor(trendColour(), Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(3);
+            for (var i = 0; i < _points.size(); i++) {
+                var p = _points[i];
+                if (p[0] < first || p[2] == null) { continue; }
+                var x = 46 + (p[0] - first) * ratio;
+                var y = 148 - 30 * (p[2] - base) / span;
+                if (before != null && p[0] - before[0] <= 7) { dc.drawLine(before[1], before[2], x, y); }
+                if (p[0] == first || p[0] == end) { dc.fillCircle(x, y, 4); }
+                else if (before == null) { dc.fillCircle(x, y, 2); }
+                before = [p[0], x, y];
+            }
+            dc.setPenWidth(1);
         }
 
         function reading(dc) {
