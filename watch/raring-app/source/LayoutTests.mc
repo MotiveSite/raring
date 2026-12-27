@@ -93,6 +93,18 @@ class LayoutDc {
         add([:arc, x, y, r, direction == Graphics.ARC_COUNTER_CLOCKWISE ? from : to, sweep, _pen]);
     }
 
+    // [ticks, pause marks] drawn: two thick lines and two upright blocks each.
+    function marks() {
+        var lines = 0;
+        var blocks = 0;
+        for (var i = 0; i < items.size(); i++) {
+            var s = items[i];
+            if (s[0] == :line && s[5] == 3) { lines++; }
+            if (s[0] == :fill && (s[3] - s[1] - 4).abs() < 0.1 && (s[4] - s[2] - 13).abs() < 0.1) { blocks++; }
+        }
+        return [lines / 2, blocks / 2];
+    }
+
     // How far (x, y) is outside the box; 0 inside it.
     private function away(t, x, y) {
         var dx = x < t[1] ? t[1] - x : x > t[3] ? x - t[3] : 0;
@@ -286,43 +298,59 @@ module LayoutPages {
         Store.putDay(day, dd);
     }
 
-    // The longest goal rows: the default goals with nothing done, the highest
-    // goals, and those goals one short with days missing or all met.
-    function goalRows(name, variant) {
-        var d = setup(variant, 17, 40, :empty, {});
+    // Goal rows on :running, :last or :review against the highest goals, or
+    // the defaults for :zero, with what was done as `state` says.
+    function goalRows(screen, state) {
+        var d = setup(:usual, 17, 40, :empty, {});
         var ws = Clock.weekStart(d);
-        var goals = name == :rowsZero ? [[1, 2], [1, 150], [1, 20]] : [[1, 7], [1, 600], [1, 120]];
-        var closed = [:rowsSums, :rowsLast, :rowsReview, :rowsSick, :rowsMet].indexOf(name) >= 0;
-        var review = name == :rowsReview || name == :rowsSick || name == :rowsMet;
+        var goals = state == :zero ? [[1, 2], [1, 150], [1, 20]] : [[1, 7], [1, 600], [1, 120]];
+        var from = screen == :running ? ws : ws - 7;
         Store.put("gl", goals);
-        Store.put("wg", [[ws - 7, goals]]);
-        Store.put("rv", {"wk" => review ? ws - 7 : ws, "set" => goals});
-        var from = closed ? ws - 7 : ws;
-        if (name == :rowsZero || name == :rowsWide) {
-            for (var k = ws; k <= d; k++) { Store.putDay(k, {"c" => 600}); }
-        } else {
-            var rows = [];
-            var met = name == :rowsMet;
-            var sessions = met ? 7 : 6;
-            for (var i = 0; i < sessions; i++) { rows.add([i, 45, Act.STRENGTH, -1, -1, 80]); }
-            var short = met ? 0 : 1;
-            rows.add([10, 700, Act.CARDIO, 600 - short, 120 - short, 90]);
-            Store.putDay(from, {"as" => rows});
-            if (met) {
-                for (var k = from + 1; k < from + 7; k++) { Store.putDay(k, {"c" => 600}); }
-            }
-            if (name == :rowsSick) {
-                var dd = Store.dayOrNew(from);
-                dd["sk"] = 1;
-                Store.putDay(from, dd);
-            }
+        if (state != :unsaved) { Store.put("wg", [[ws - 7, goals]]); }
+        Store.put("rv", {"wk" => screen == :review ? ws - 7 : ws, "set" => goals});
+        // Strength sessions, and minutes each in Zone 2 and Zone 4-5.
+        var done = state == :zero || state == :none ? null : state == :met ? [7, 600, 120] :
+            state == :over ? [14, 1200, 1200] :
+            state == :unsaved ? [9, 1200, 1200] : [6, 599, 119];
+        var gaps = state == :gaps || state == :sick || state == :unsaved;
+        for (var k = from; k < from + 7 && k <= d; k++) {
+            if (!gaps) { Store.putDay(k, {"c" => 600}); }
         }
-        if (name == :rowsSums) { return new Pages.WeekSumsView(5, true); }
-        if (name == :rowsRunning) { return new Pages.WeekSumsView(Pages.WeekPages.SHOWN, true); }
-        if (review) { return new Pages.ReviewView(); }
+        if (done != null) {
+            var rows = [];
+            for (var i = 0; i < done[0]; i++) { rows.add([i, 45, Act.STRENGTH, -1, -1, 80]); }
+            rows.add([20, 700, Act.CARDIO, done[1], done[2], 90]);
+            if (state == :unread) {
+                rows.add([21, 30, Act.CARDIO, -1, -1, 90]);
+                rows.add([22, 30, Act.UNSURE, -1, -1, 90]);
+            }
+            var dd = Store.dayOrNew(from);
+            dd["as"] = rows;
+            if (state == :sick) { dd["sk"] = 1; }
+            Store.putDay(from, dd);
+        }
+        if (screen == :review) { return new Pages.ReviewView(); }
         var v = new PageView(:week);
-        v.side = name == :rowsLast ? 3 : 0;
+        v.side = screen == :last ? 3 : 0;
         return v;
+    }
+
+    // Faults on goal rows that must draw this many ticks and pause marks.
+    function checkRows(screen, state, ticks, pauses) {
+        var dc = new LayoutDc();
+        var view = goalRows(screen, state);
+        view.onUpdate(dc);
+        view.onHide();
+        var page = screen.toString() + "/" + state.toString();
+        var found = dc.faults(page);
+        var marks = dc.marks();
+        if (marks[0] != ticks || marks[1] != pauses) {
+            System.println("layout " + page + ": drew " + marks[0] + " ticks and " + marks[1] + " pause marks");
+            found++;
+        }
+        DEMO = null;
+        fresh();
+        return found;
     }
 
     function weekDays(variant) {
@@ -514,8 +542,6 @@ module LayoutPages {
         if (name == :counted) { weekDays(variant); return new Pages.WeekCountedView(1); }
         if (name == :sumSleep) { weekDays(variant); return new Pages.WeekSumsView(5, false); }
         if (name == :sumGoals) { weekDays(variant); return new Pages.WeekSumsView(5, true); }
-        var rowsCases = [:rowsZero, :rowsWide, :rowsGaps, :rowsSums, :rowsRunning, :rowsLast, :rowsReview, :rowsSick, :rowsMet];
-        if (rowsCases.indexOf(name) >= 0) { return goalRows(name, variant); }
         if (name == :sumGaps) {
             // Missing days and an unread workout in one week.
             var d = weekDays(variant);
@@ -761,7 +787,19 @@ function unreadPartOfTheDayIsNotZero(logger as Test.Logger) as Boolean {
 (:test)
 function weekTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:week, :days, :scores, :lastWeek, :day, :counted, :sumSleep, :sumGoals, :sumGaps, :lastSick, :lastNone, :edit]));
-    Test.assertEqual(0, LayoutPages.check([:rowsZero, :rowsWide, :rowsGaps, :rowsSums, :rowsRunning, :rowsLast, :rowsReview, :rowsSick, :rowsMet]));
+    // Screen, state, ticks, pause marks.
+    var rows = [
+        [:running, :zero, 0, 0], [:running, :none, 0, 0], [:running, :met, 3, 0], [:running, :over, 3, 0],
+        [:running, :short, 0, 0], [:running, :gaps, 0, 0], [:running, :sick, 0, 0], [:running, :unread, 0, 0],
+        [:last, :met, 3, 0], [:last, :over, 3, 0], [:last, :short, 0, 0], [:last, :gaps, 0, 0],
+        [:last, :sick, 0, 0], [:last, :unsaved, 0, 0], [:last, :unread, 0, 0],
+        [:review, :met, 3, 0], [:review, :over, 3, 0], [:review, :short, 0, 0], [:review, :gaps, 0, 0],
+        [:review, :sick, 0, 4], [:review, :unread, 0, 0]];
+    var found = 0;
+    for (var i = 0; i < rows.size(); i++) {
+        found += LayoutPages.checkRows(rows[i][0], rows[i][1], rows[i][2], rows[i][3]);
+    }
+    Test.assertEqual(0, found);
     return true;
 }
 

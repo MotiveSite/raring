@@ -316,7 +316,7 @@ module Pages {
             for (var g = 0; g < Goals.COUNT; g++) {
                 var p = Goals.progress(g, from);
                 var more = p[2] > 0 || days < 7;
-                var row = {:name => Goals.name(g), :done => p[0], :target => null, :met => false, :unread => more};
+                var row = {:goal => g, :name => Goals.name(g), :done => p[0], :target => null, :met => false, :unread => more};
                 if (set == null) {
                     row[:text] = g == Goals.STRENGTH ? (more ? p[0] + "+ sessions" : amount(g, p[0])) : p[0] + (more ? "+" : "") + " min";
                 } else if (set[g][0] != 1) {
@@ -342,9 +342,13 @@ module Pages {
                 var row = rows[i];
                 var y = 92 + 39 * i;
                 var colour = row[:met] ? Draw.good : Draw.ink;
-                left(dc, 34, y, row[:name], 22, Draw.ink);
+                var end = 226 - Draw.width(dc, row[:text], 22);
+                var mark = end - 20;
+                // Day by day's short name where "Zone 4–5" would run into the tick or value.
+                var short = row[:goal] == Goals.ZONE45 && 34 + Draw.width(dc, row[:name], 22) + 4 > (row[:met] ? mark : end);
+                left(dc, 34, y, short ? "Z4–5" : row[:name], 22, Draw.ink);
                 right(dc, 226, y, row[:text], 22, colour);
-                if (row[:met]) { Draw.tick(dc, 226 - Draw.width(dc, row[:text], 22) - 20, y - 7, 14, colour); }
+                if (row[:met]) { Draw.tick(dc, mark, y - 7, 14, colour); }
                 if (row[:target] == null) { continue; }
                 var frac = row[:done].toFloat() / row[:target];
                 Draw.bar(dc, 34, y + 9, 192, 10, frac, row[:met] ? Draw.good : Draw.ex);
