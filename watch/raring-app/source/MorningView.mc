@@ -36,7 +36,7 @@ module MorningPage {
     // Why the day's Exertion has no number, null when it has one.
     function blank(dd) {
         if (Score.exertion(dd) != null) { return null; }
-        if ((dd != null && dd["nw"] == 1) || Source.usualRestingHr() == null || Source.maxHr() == null) { return "no max HR set"; }
+        if ((dd != null && dd["nw"] == 1) || Source.usualRestingHr() == null || Source.maxHr() == null) { return "no resting or max HR"; }
         return "no heart rate";
     }
 
