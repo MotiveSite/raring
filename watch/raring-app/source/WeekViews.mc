@@ -337,8 +337,8 @@ module Pages {
                 WeekPages.right(dc, 180, y, kept ? p[0] + more + "/" + target : "–", 20, Draw.ink);
                 var share = p[0] >= target ? 100 : p[0] * 100 / target;
                 if (why == null) { WeekPages.right(dc, 228, y, share + more + "%", 20, Draw.ink); }
-                Draw.bar(dc, 34, y + 8, 194, 6, kept ? share / 100.0 : 0.0, Draw.ex);
-                if (!kept) { WeekPages.hatch(dc, 34, y + 8, 228, 6); }
+                Draw.bar(dc, 38, y + 8, 184, 6, kept ? share / 100.0 : 0.0, Draw.ex);
+                if (!kept) { WeekPages.hatch(dc, 38, y + 8, 222, 6); }
             }
         }
     }
@@ -351,7 +351,7 @@ module Pages {
         static const TOP = 52;
         static const SMALL = 34;
         static const BIG = 76;
-        static const PILL_Y = 200;
+        static const PILL_Y = 198;
         static const MINUS_X = 54;
         var at = 0;
         var set;
@@ -444,21 +444,22 @@ module Pages {
                 else { Draw.centre(dc, top + 60, "Off", 40, Draw.ink); }
                 adjust(dc, MINUS_X, top + 46, false);
                 adjust(dc, 260 - MINUS_X, top + 46, true);
-                if (keys && at == g && !editing) { Draw.ring(dc, 28, top, 204, BIG); }
+                if (keys && at == g && !editing) { Draw.ring(dc, 32, top, 196, BIG); }
                 top += BIG;
             }
             var label = editing ? "Done" : changed() ? save : keep;
             var focus = keys && at == Goals.COUNT;
-            var w = Draw.width(dc, label, 22) + 36;
+            // Short and narrow enough for its lower corners to clear the rim.
+            var w = Draw.width(dc, label, 22) + 20;
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
             if (focus) {
-                dc.fillRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
+                dc.fillRoundedRectangle(130 - w / 2, PILL_Y, w, 32, 16);
             } else {
                 dc.setPenWidth(3);
-                dc.drawRoundedRectangle(130 - w / 2, PILL_Y, w, 36, 18);
+                dc.drawRoundedRectangle(130 - w / 2, PILL_Y, w, 32, 16);
                 dc.setPenWidth(1);
             }
-            Draw.centre(dc, PILL_Y + 25, label, 22, focus ? Draw.paper : Draw.ink);
+            Draw.centre(dc, PILL_Y + 23, label, 22, focus ? Draw.paper : Draw.ink);
         }
 
         // The minus or plus: an outline, and filled while the buttons change the value.

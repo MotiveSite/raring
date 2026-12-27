@@ -237,7 +237,7 @@ module Pages {
 }
 
 class PageView extends WatchUi.View {
-    const CHECK_IN_Y = 222;
+    const CHECK_IN_Y = 218;
     var id;
     // Whether the page was pushed over another, so Back pops it. The first
     // page isn't: Back goes to Raring Today, and from there leaves the app.
@@ -579,7 +579,9 @@ class PageView extends WatchUi.View {
         var names = wind == null ? pageNames() : null;
         if (t != null) {
             var order = Pages.Topics.ORDER;
-            Draw.dots(dc, order.size(), order.indexOf(id), home ? Pages.RaringPages.DOTS_R : Draw.EDGE - 4);
+            // Inside the Recovery arc where a page draws one.
+            var arc = home || key() == :recovery;
+            Draw.dots(dc, order.size(), order.indexOf(id), arc ? Pages.RaringPages.DOTS_R : 118);
         }
         if (names != null) { Draw.pageDots(dc, names.size(), side); }
         if (names != null || home) { Draw.startHint(dc); }

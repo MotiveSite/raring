@@ -236,13 +236,13 @@ module Weight {
                 else { Draw.centre(dc, 207, status, 18, Draw.ink); }
             }
             for (var i = 0; i < SPANS.size(); i++) {
-                var x = 78 + i * 52;
+                var x = 83 + i * 47;
                 if (i == _range) {
                     dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
-                    dc.fillRoundedRectangle(x - 23, 212, 46, 24, 12);
+                    dc.fillRoundedRectangle(x - 21, 212, 42, 24, 12);
                 } else {
                     dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                    dc.drawRoundedRectangle(x - 23, 212, 46, 24, 12);
+                    dc.drawRoundedRectangle(x - 21, 212, 42, 24, 12);
                 }
                 Draw.text(dc, x, 230, SPANS[i] + "d", 18, i == _range ? Draw.paper : Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
             }
@@ -349,7 +349,8 @@ module Weight {
                     Draw.centre(dc, 217, value(weekly[0] * 7 / weekly[1], true) + " " + unit(true) + " a week", 18, Draw.ink);
                 }
             } else {
-                Draw.centre(dc, 100, !verified ? staleText() : "Not enough to compare", 24, Draw.ink);
+                // Low enough to pass under the Start mark.
+                Draw.centre(dc, 104, !verified ? staleText() : "Not enough to compare", 24, Draw.ink);
                 var checked = _saved["checked"];
                 var why = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
                     last == null ? "No Garmin reading yet" : _today - last[0] > 3 ? "No recent readings" :

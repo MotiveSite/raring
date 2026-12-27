@@ -7,8 +7,8 @@
 # built in a heavy-work slot) run in the simulator. A shot fails when
 # the app never drew, the simulator reported an error, the app logged text
 # past radius 124 (the glance: past its width) or an ellipsis, or any ink
-# outside the glance lies past radius 128 (the simulator's bezel starts at
-# 129). Run it under scripts/watch-isolated.sh. Writes <name>-<theme>.png and
+# outside the glance lies past radius 123: the watch's case can cover the
+# outermost pixels (the simulator's bezel starts at 129). Run it under scripts/watch-isolated.sh. Writes <name>-<theme>.png and
 # .log. The overview shot (Raring Today) walks the topics and pages
 # with the simulator's buttons, swipes and taps before capturing it again.
 # Wind down captures the foreground menu route using the simulator's Start button.
@@ -51,11 +51,11 @@ start_hint_clear() {
   # Include antialiased edges in the ink mask. Flood from the Start arc:
   # that connected ink must not reach the text farther inside the circle.
   magick "$1" -fill '#FF00FF' -opaque "$paper" -fill black +opaque '#FF00FF' \
-    -fill white -opaque '#FF00FF' -fill '#FF00FF' -draw 'color 219,43 floodfill' -depth 8 txt:- |
+    -fill white -opaque '#FF00FF' -fill '#FF00FF' -draw 'color 234,70 floodfill' -depth 8 txt:- |
     awk -F'[,: ]+' '
       /#FF00FF/ {
         dx = $1 - 129.5; dy = $2 - 129.5
-        if (dx*dx + dy*dy < 120*120) touches++
+        if (dx*dx + dy*dy < 117*117) touches++
         ink++
       }
       END { exit !ink || touches > 0 }'
@@ -161,7 +161,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     local far side
     side=$(magick identify -format '%w' "$png")
     far=$(magick "$png" -depth 8 txt:- | awk -F'[,: ]+' -v side="$side" -v bg=000000 \
-      'BEGIN { centre = (side - 1) / 2; scale = 260 / side } NR > 1 { dx = ($1 - centre) * scale; dy = ($2 - centre) * scale; if (dx*dx + dy*dy >= 128*128 && dx*dx + dy*dy < 129*129 && index($0, "#" bg) == 0) n++ } END { print n + 0 }')
+      'BEGIN { centre = (side - 1) / 2; scale = 260 / side } NR > 1 { dx = ($1 - centre) * scale; dy = ($2 - centre) * scale; if (dx*dx + dy*dy >= 123*123 && dx*dx + dy*dy < 129*129 && index($0, "#" bg) == 0) n++ } END { print n + 0 }')
     if grep -q 'Error\|Unhandled Exception' <<<"$log"; then
       echo "$name-$theme: the simulator reported an error" >&2; grep -A6 'Error' <<<"$log" >&2; failed=1
     elif grep -q 'Raring clip\|Raring ellipsis' <<<"$log"; then
@@ -169,7 +169,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png"; then
       echo "$name-$theme: the Sick label is missing or clipped" >&2; failed=1
     elif [[ $far -gt 0 && $open != glance && $name != menu* ]]; then
-      echo "$name-$theme: $far px of ink past r 128" >&2; failed=1
+      echo "$name-$theme: $far px of ink past r 123" >&2; failed=1
     else
       echo "$name-$theme: drawn ($(grep -o 'memory=[0-9/]*' <<<"$log" | tail -1))"
     fi

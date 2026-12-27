@@ -25,7 +25,7 @@ module Pages {
         static const SCORE_STEP = 32;
         // The baselines of the two charts, and where one's taps end.
         static const SLEEP_BASE = 120;
-        static const GOAL_BASE = 196;
+        static const GOAL_BASE = 192;
         static const CHART_SPLIT = 124;
 
         static function title(dc, t) { Draw.centre(dc, 36, t, 20, Draw.ink); }
@@ -270,7 +270,7 @@ module Pages {
         static function chart(dc, base, at, label) {
             Draw.centre(dc, at, label + " ›", 18, Draw.ink);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(SCORE_X - 9, base, SCORE_X + SCORE_STEP * SHOWN + 9, base);
+            dc.drawLine(SCORE_X - 7, base, SCORE_X + SCORE_STEP * SHOWN + 7, base);
         }
 
         // One week's column: its bar, hollow while the week runs, and its words.

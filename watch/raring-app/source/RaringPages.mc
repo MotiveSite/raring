@@ -81,10 +81,10 @@ module RaringPages {
         if (t[:every] > 0) { lines.add(["Everyday", t[:every], true]); }
         for (var i = 0; i < lines.size(); i++) {
             var y = 189 + 25 * i;
-            if (lines[i][2]) { hatch(dc, 42, y - 14, 14, 14); }
+            if (lines[i][2]) { hatch(dc, 44, y - 14, 14, 14); }
             else {
                 dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(42, y - 14, 14, 14, 2);
+                dc.fillRoundedRectangle(44, y - 14, 14, 14, 2);
             }
             Pages.WeekPages.left(dc, 63, y, lines[i][0], 22, Draw.ink);
             var p = lines[i][1];

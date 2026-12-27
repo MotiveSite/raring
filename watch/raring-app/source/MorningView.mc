@@ -122,8 +122,8 @@ class MorningView extends WatchUi.View {
             Draw.centre(dc, 80, s[:head], 28, Draw.ink);
             Draw.centre(dc, 133, s[:at], 48, Draw.ink);
         } else {
-            Draw.centre(dc, 75, s[:head], 28, Draw.ink);
-            Draw.centre(dc, 104, s[:why], 22, Draw.ink);
+            Draw.centre(dc, 79, s[:head], 28, Draw.ink);
+            Draw.centre(dc, 106, s[:why], 22, Draw.ink);
             Draw.centre(dc, 130, s[:asked], 20, Draw.ink);
         }
         Draw.pair(dc, 46, 164, "Sleep data", s[:sleep], 20, Draw.ink);

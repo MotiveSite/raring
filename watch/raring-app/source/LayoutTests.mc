@@ -7,6 +7,7 @@ import Toybox.WatchUi;
 
 // Every page's text boxes, on the 260 px layout, against the size floor, the
 // round edge and everything else drawn: arcs, lines, fills, dots and text.
+// Shapes keep further in than the edge of the screen, which the case covers.
 (:debug)
 class LayoutDc {
     // How close a text box may come to each shape, in layout pixels.
@@ -14,6 +15,10 @@ class LayoutDc {
     static const GAP = 2;
     // Bare numbers side by side closer than this read as one.
     static const NUMBER_GAP = 5;
+    // Nothing drawn reaches past this radius of the screen's 130.
+    static const RIM = 122;
+    // Black left between a page mark and any other shape.
+    static const MARK_GAP = 1.5;
 
     var items = [];
     private var _dc;
@@ -60,6 +65,8 @@ class LayoutDc {
     }
 
     function drawRoundedRectangle(x, y, w, h, r) {
+        var corners = [[x + w - r, y + r, 0], [x + r, y + r, 90], [x + r, y + h - r, 180], [x + w - r, y + h - r, 270]];
+        for (var i = 0; i < 4; i++) { add([:corner, corners[i][0], corners[i][1], r, corners[i][2], _pen]); }
         drawLine(x + r, y, x + w - r, y);
         drawLine(x + r, y + h, x + w - r, y + h);
         drawLine(x, y + r, x, y + h - r);
@@ -67,7 +74,10 @@ class LayoutDc {
     }
 
     function fillRectangle(x, y, w, h) { fill(x, y, x + w, y + h); }
-    function fillRoundedRectangle(x, y, w, h, r) { fill(x, y, x + w, y + h); }
+    function fillRoundedRectangle(x, y, w, h, r) {
+        var most = w < h ? w / 2.0 : h / 2.0;
+        items.add([:fill, x, y, x + w, y + h, r < most ? r : most]);
+    }
 
     function fillPolygon(points) {
         var x0 = points[0][0];
@@ -115,6 +125,8 @@ class LayoutDc {
     private function holds(s, t) { return s[1] <= t[1] && s[3] >= t[3] && s[2] <= t[2] && s[4] >= t[4]; }
 
     private function touches(t, s) {
+        // A rounded outline's corners matter only at the rim.
+        if (s[0] == :corner) { return false; }
         if (s[0] == :fill) {
             return !holds(s, t) && s[1] < t[3] + GAP && s[3] > t[1] - GAP && s[2] < t[4] + GAP && s[4] > t[2] - GAP;
         }
@@ -143,6 +155,7 @@ class LayoutDc {
         return s[0] == :text ? "\"" + s[5] + "\"" : s[0].equals(:arc) ? "an arc of radius " + s[3] :
             s[0] == :line ? "a line at " + s[1].toNumber() + "," + s[2].toNumber() :
             s[0] == :fill ? "a fill at " + s[1].toNumber() + "," + s[2].toNumber() :
+            s[0] == :corner ? "a rounded corner at " + s[1].toNumber() + "," + s[2].toNumber() :
             "a dot at " + s[1].toNumber() + "," + s[2].toNumber();
     }
 
@@ -153,6 +166,101 @@ class LayoutDc {
             if (items[i][0] == :text && items[i][5].equals(t)) { return true; }
         }
         return false;
+    }
+
+    private function far(x, y) { return Math.sqrt((x - 130) * (x - 130) + (y - 130) * (y - 130)); }
+
+    // Points along a shape's middle, and how far its ink spreads round them.
+    private function trace(s) {
+        var pts = [];
+        if (s[0] == :dot) { return [[[s[1], s[2]]], s[3]]; }
+        if (s[0] == :line) {
+            var steps = (Math.sqrt((s[3] - s[1]) * (s[3] - s[1]) + (s[4] - s[2]) * (s[4] - s[2])) / 2).toNumber() + 1;
+            for (var i = 0; i <= steps; i++) {
+                pts.add([s[1] + (s[3] - s[1]) * i.toFloat() / steps, s[2] + (s[4] - s[2]) * i.toFloat() / steps]);
+            }
+            return [pts, s[5] / 2.0];
+        }
+        var arc = s[0] == :arc;
+        var from = s[0] == :ring ? 0 : s[4];
+        var sweep = s[0] == :ring ? 360 : arc ? s[5] : 90;
+        for (var a = 0; a <= sweep; a += 2) {
+            var at = Math.toRadians(from + a);
+            pts.add([s[1] + s[3] * Math.cos(at), s[2] - s[3] * Math.sin(at)]);
+        }
+        return [pts, (s[0] == :ring ? s[4] : arc ? s[6] : s[5]) / 2.0];
+    }
+
+    // The furthest a shape's ink gets from the centre of the screen.
+    private function reach(s) {
+        var most = 0.0;
+        if (s[0] == :text || s[0] == :fill) {
+            var r = s[0] == :fill && s.size() > 5 ? s[5] : 0;
+            var xs = [s[1] + r, s[3] - r];
+            var ys = [s[2] + r, s[4] - r];
+            for (var i = 0; i < 4; i++) {
+                var d = far(xs[i % 2], ys[i / 2]) + r;
+                if (d > most) { most = d; }
+            }
+            return most;
+        }
+        var t = trace(s);
+        for (var i = 0; i < t[0].size(); i++) {
+            var d = far(t[0][i][0], t[0][i][1]) + t[1];
+            if (d > most) { most = d; }
+        }
+        return most;
+    }
+
+    // Which of the marks every page can carry this is: the Start mark, the
+    // scroll arc, the topic dots on the left or the page dots at the bottom.
+    private function mark(s) {
+        if (s[0] == :arc) {
+            // The Start mark is the outer arc up and to the right.
+            if (s[3] > 117 && s[4] >= 15 && s[4] + s[5] <= 60) { return :hint; }
+            return s[3] > 100 && s[4] >= -20 && s[4] + s[5] <= 20 ? :scroll : null;
+        }
+        if (s[0] != :dot || s[3] > 3 || far(s[1], s[2]) < 95) { return null; }
+        return s[2] > 225 ? :pages : s[1] < 40 && (s[2] - 130).abs() < 30 ? :topics : null;
+    }
+
+    private function between(s, x, y) {
+        if (s[0] == :fill || s[0] == :text) { return away(s, x, y); }
+        var t = trace(s);
+        var least = 999.0;
+        for (var i = 0; i < t[0].size(); i++) {
+            var d = Math.sqrt((t[0][i][0] - x) * (t[0][i][0] - x) + (t[0][i][1] - y) * (t[0][i][1] - y)) - t[1];
+            if (d < least) { least = d; }
+        }
+        return least;
+    }
+
+    // Shapes past the rim, and page marks that run into another shape.
+    function rimFaults(page) {
+        var found = 0;
+        for (var i = 0; i < items.size(); i++) {
+            var s = items[i];
+            if (s[0] != :text && reach(s) > RIM + 0.05) {
+                System.println("rim " + page + ": " + named(s) + " reaches " + reach(s).format("%.1f"));
+                found++;
+            }
+            var kind = mark(s);
+            if (kind == null) { continue; }
+            var t = trace(s);
+            var label = kind == :hint ? "Start" : kind == :scroll ? "scroll" : kind == :topics ? "topic dot" : "page dot";
+            for (var j = 0; j < items.size(); j++) {
+                var o = items[j];
+                if (j == i || o[0] == :text || mark(o) == kind) { continue; }
+                for (var n = 0; n < t[0].size(); n++) {
+                    if (between(o, t[0][n][0], t[0][n][1]) - t[1] < MARK_GAP) {
+                        System.println("rim " + page + ": " + label + " mark runs into " + named(o));
+                        found++;
+                        break;
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     // Prints each fault on the frame just drawn and returns how many there are.
@@ -342,7 +450,7 @@ module LayoutPages {
         view.onUpdate(dc);
         view.onHide();
         var page = screen.toString() + "/" + state.toString();
-        var found = dc.faults(page);
+        var found = dc.faults(page) + dc.rimFaults(page);
         var marks = dc.marks();
         if (marks[0] != ticks || marks[1] != pauses) {
             System.println("layout " + page + ": drew " + marks[0] + " ticks and " + marks[1] + " pause marks");
@@ -477,6 +585,17 @@ module LayoutPages {
             return topic(:dashboard, :fit);
         }
         if (name == :readiness) { recoveryDays(variant, 7, 30); return topic(:sleep, :recovery); }
+        if (name == :readinessLow) {
+            recoveryDays(variant, 7, 30);
+            var dd = Store.dayOrNew(Nav.context()[:d]);
+            dd["rc"] = 42;
+            dd["sl"] = 340;
+            dd["nd"] = 480;
+            dd["hv"] = 31;
+            dd["rh"] = 61;
+            Store.putDay(Nav.context()[:d], dd);
+            return topic(:sleep, :recovery);
+        }
         if (name == :readinessPart) {
             setup(variant, 6, 10, :waitingForHrv, {"connected" => true});
             return topic(:sleep, :recovery);
@@ -698,7 +817,8 @@ module LayoutPages {
                 dc.items = [];
                 view.onUpdate(dc);
                 view.onHide();
-                found += dc.faults(names[i].toString() + "/" + variants[v].toString());
+                var page = names[i].toString() + "/" + variants[v].toString();
+                found += dc.faults(page) + dc.rimFaults(page);
             }
         }
         DEMO = null;
@@ -734,7 +854,7 @@ function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 
 (:test)
 function sleepTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessWait, :readinessPart, :night, :nightOut, :nightWaiting, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
+    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessLow, :readinessWait, :readinessPart, :night, :nightOut, :nightWaiting, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
     return true;
 }
 

@@ -9,9 +9,9 @@ module RaringPages {
     const SCORES_Y = 92;
     const FOOT_Y = 192;
     // Page dots sit inside the Recovery arc.
-    const DOTS_R = 101;
-    const R = 115;
-    const W = 11;
+    const DOTS_R = 100;
+    const R = 111;
+    const W = 10;
     // A typical morning's Recovery, marked on its arc.
     const TYPICAL = 65;
 
@@ -29,7 +29,7 @@ module RaringPages {
         if (e != null && e > 0) { arc(dc, exDeg(e), 145, Draw.ex); }
         if (t[:lo] != null) {
             var colour = Draw.ink;
-            Draw.drawArc(dc, Draw.arc(R + 5, exDeg(t[:hi]), exDeg(t[:lo]), colour, 3));
+            Draw.drawArc(dc, Draw.arc(R + 4, exDeg(t[:hi]), exDeg(t[:lo]), colour, 3));
             tick(dc, exDeg(t[:lo]), colour);
             tick(dc, exDeg(t[:hi]), colour);
         }
@@ -37,8 +37,8 @@ module RaringPages {
         Draw.centre(dc, 36, "Raring", 20, Draw.ink);
         var state = t[:state];
         // Low enough to clear the aim's marks on the right arc.
-        Draw.centre(dc, t[:note] == null ? 76 : 68, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
-        if (t[:note] != null) { Draw.centre(dc, 90, t[:note], 18, Draw.ink); }
+        Draw.centre(dc, t[:note] == null ? 76 : 72, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);
+        if (t[:note] != null) { Draw.centre(dc, 93, t[:note], 18, Draw.ink); }
         Draw.text(dc, 90, 137, rec == null ? "--" : rec.toString(), 52, rec == null ? Draw.ink : Draw.recColour(rec), Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, 180, 137, e == null ? "--" : e.toString(), 52, e == null ? Draw.ink : Draw.ex, Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, 90, 161, "Recovery ›", 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
@@ -60,8 +60,8 @@ module RaringPages {
     function arc(dc, from, to, colour) { Draw.drawArc(dc, Draw.arc(R, from, to, colour, colour == Draw.track ? 3 : W)); }
 
     function tick(dc, deg, colour) {
-        var a = Draw.pol(deg, R - 8);
-        var b = Draw.pol(deg, R + 6);
+        var a = Draw.pol(deg, R - 5);
+        var b = Draw.pol(deg, R + 4);
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(3);
         dc.drawLine(a[0], a[1], b[0], b[1]);

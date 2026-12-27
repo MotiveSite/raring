@@ -286,8 +286,11 @@ module Draw {
         dc.setPenWidth(1);
     }
 
+    // Marks by the rim stay inside radius 122 of the screen's 130: the watch's
+    // case can cover the outermost pixels.
+
     // START has something to do: a short arc by the button (upper right).
-    function startHint(dc) { drawArc(dc, arc(125, 44, 64, ink, 5)); }
+    function startHint(dc) { drawArc(dc, arc(120, 54, 66, ink, 4)); }
 
     // Vertical pages: dots by the left edge, 7 degrees apart, the first at
     // the top, the current one larger and in ink.
@@ -299,11 +302,12 @@ module Draw {
         }
     }
 
-    // A topic's pages: dots along the bottom, the current one larger and in ink.
+    // A topic's pages: dots round the bottom, the current one larger and in ink.
     function pageDots(dc, n, at) {
         for (var i = 0; i < n; i++) {
+            var p = pol(180 + ((n - 1) / 2.0 - i) * 5.3, 118.5);
             dc.setColor(i == at ? ink : track, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(130 + 11 * i - 11 * (n - 1) / 2, n > 6 ? 248 : 252, i == at ? 3 : 2);
+            dc.fillCircle(p[0], p[1], i == at ? 3 : 2);
         }
     }
 
@@ -312,8 +316,8 @@ module Draw {
         var span = 40.0;
         var step = span / n;
         var from = 70 + i * step;
-        drawArc(dc, arc(122, 70, 110, track, 3));
-        drawArc(dc, arc(122, from, from + step, ink, 5));
+        drawArc(dc, arc(119, 70, 110, track, 3));
+        drawArc(dc, arc(119, from, from + step, ink, 5));
     }
 
     // A line through the points [x, y, x, y, ...] given from (cx, cy).

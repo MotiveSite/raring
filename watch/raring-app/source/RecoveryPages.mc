@@ -96,7 +96,8 @@ module RecoveryPages {
         var values = p[:slept] != null || p[:hrv] != null || p[:rhr] != null;
         if (rec != null) {
             Draw.centre(dc, 92, rec.toString(), 60, Draw.recColour(rec));
-            Draw.centre(dc, 117, note == null ? standing(rec) : note, 20, note == null ? Draw.ink : Draw.caution);
+            // Right of centre: the longest note would meet the topic dots.
+            Draw.text(dc, 133, 117, note == null ? standing(rec) : note, 20, note == null ? Draw.ink : Draw.caution, Graphics.TEXT_JUSTIFY_CENTER);
         } else {
             Draw.centre(dc, 70, "No score", 32, Draw.ink);
             Draw.centre(dc, 96, p[:why], 20, Draw.ink);
@@ -115,8 +116,9 @@ module RecoveryPages {
             dc.drawLine(227, 171, 219, 204);
             dc.setPenWidth(1);
         }
-        if (waiting) { Draw.centre(dc, values ? 232 : 170, "Sync in Connect", values ? 20 : 22, Draw.ink); }
-        if (!waiting || !values) { action(dc, 238, "Tonight", 22); }
+        // Right of centre, clear of the arc's lower end.
+        if (waiting) { Draw.text(dc, values ? 132 : 130, values ? 232 : 170, "Sync in Connect", values ? 20 : 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER); }
+        if (!waiting || !values) { action(dc, 235, "Tonight", 22); }
     }
 
     // What each reading is compared with is on Last night; the arrow says
@@ -138,18 +140,18 @@ module RecoveryPages {
     function drawNight(dc, c) {
         var p = readiness(c);
         title(dc, "Last night");
-        scale(dc, 62, "HRV", p[:hrv] == null ? null : p[:hrv] + " ms", p[:hrv], p[:uhrv], 14, 14,
+        scale(dc, 60, "HRV", p[:hrv] == null ? null : p[:hrv] + " ms", p[:hrv], p[:uhrv], 14, 14,
             p[:uhrv] == null ? "no usual" : "usual " + p[:uhrv]);
-        scale(dc, 113, "Resting HR", p[:rhr] == null ? null : p[:rhr] + " bpm", p[:rhr], p[:urhr], 10, 10,
+        scale(dc, 110, "Resting HR", p[:rhr] == null ? null : p[:rhr] + " bpm", p[:rhr], p[:urhr], 10, 10,
             p[:urhr] == null ? "no usual" : "usual " + p[:urhr]);
-        scale(dc, 164, "Slept", p[:slept] == null ? null : hm(p[:slept]), p[:slept], p[:need], 180, 60,
+        scale(dc, 160, "Slept", p[:slept] == null ? null : hm(p[:slept]), p[:slept], p[:need], 180, 60,
             p[:need] == null ? "no need" : "need " + hm(p[:need]));
         var note = nightNote(c, p);
         if (note == null) {
             action(dc, 234, "7 nights", 22);
         } else {
-            Draw.centre(dc, 220, note, 18, p[:checked] == null ? Draw.caution : Draw.ink);
-            action(dc, 240, "7 nights", 20);
+            Draw.centre(dc, 216, note, 18, p[:checked] == null ? Draw.caution : Draw.ink);
+            action(dc, 235, "7 nights", 20);
         }
     }
 
@@ -334,7 +336,7 @@ module RecoveryPages {
         if (now == null) {
             Draw.centre(dc, 120, "Not estimated", 28, Draw.ink);
             Draw.centre(dc, 148, p[:why], 20, Draw.ink);
-            action(dc, 236, "Tonight", 22);
+            action(dc, 235, "Tonight", 22);
             return;
         }
         Draw.centre(dc, 82, short(now), 46, Draw.ink);
@@ -383,7 +385,7 @@ module RecoveryPages {
             Draw.text(dc, 206, y1 - 9, next.toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
             Draw.text(dc, 205, 213, "next", 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        action(dc, 238, "Tonight", 20);
+        action(dc, 235, "Tonight", 20);
     }
 
     function debtY(v) { return 190 - v * 3 / 5; }
@@ -577,7 +579,7 @@ module RecoveryPages {
         if (min == null) {
             Draw.centre(dc, 120, "No recorded starts", 25, Draw.ink);
             Draw.centre(dc, 150, "in these seven nights", 20, Draw.ink);
-            action(dc, 236, "Tonight", 22);
+            action(dc, 235, "Tonight", 22);
             return;
         }
         Draw.centre(dc, 64, min == max ? wall(min, true) : wall(min, false) + " to " + wall(max, false), 25, Draw.ink);
@@ -616,7 +618,7 @@ module RecoveryPages {
             // The evening the night began.
             Draw.text(dc, x, 213, weekdayLetter(p[:last] - 7 + i), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        action(dc, 238, "Tonight", 20);
+        action(dc, 235, "Tonight", 20);
     }
 
     // ------------------------------------------------------------ bedtime cue
