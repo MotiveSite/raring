@@ -292,7 +292,7 @@ module Plan {
         var points = [];
         for (var i = 0; i < all.size(); i++) { if (all[i][0] >= today - span) { points.add(all[i]); } }
         var problem = revision == null ? "Connect Garmin" : Store.get(PersonalReads.STOPPED) == revision ? "Garmin sync stopped" :
-            Weight.fresh(saved, c[:now]) ? null : "Waiting for Garmin";
+            Weight.fresh(saved, c[:now]) ? null : Weight.staleText(saved);
         var read = null;
         var keys = saved["days"].keys();
         for (var i = 0; i < keys.size(); i++) {

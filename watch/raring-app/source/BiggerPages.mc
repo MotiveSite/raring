@@ -175,7 +175,7 @@ module Pages {
         WeekPages.middle(dc, 194, 162, "Weight ›", 18, Draw.ink);
         var last = w[:latest];
         if (last == null) {
-            WeekPages.middle(dc, 194, 189, "--", 30, Draw.ink);
+            WeekPages.middle(dc, 194, 189, w[:checking] ? "checking" : "--", w[:checking] ? 18 : 30, Draw.ink);
             return;
         }
         var trend = last[2];
@@ -596,9 +596,10 @@ module Pages {
         WeekPages.title(dc, metric == Weight.WEIGHT ? "Weight" : "Body fat");
         var last = w[:latest];
         var shown = w[:points].size();
+        var problem = w[:checking] ? "Checking Garmin" : w[:problem];
         if (last == null) {
             Draw.centre(dc, 100, metric == Weight.WEIGHT ? "No Garmin weight" : "No body fat readings", 22, Draw.ink);
-            Draw.centre(dc, 128, w[:problem] == null ? "in the last " + w[:covered] + " days" : w[:problem], 20, Draw.ink);
+            Draw.centre(dc, 128, problem == null ? "in the last " + w[:covered] + " days" : problem, 20, Draw.ink);
         } else if (w[:change] != null) {
             var delta = Weight.fmt(w[:change][0], metric, pounds, true);
             Draw.centre(dc, 76, delta.equals("0.0") ? "Level" : delta + " " + (metric == Weight.WEIGHT ? unit : "pts"), 40, Draw.ink);
@@ -615,7 +616,7 @@ module Pages {
         } else {
             Draw.centre(dc, 76, Weight.fmt(last[1], metric, pounds, false) + tail(metric, unit), 36, Draw.ink);
             Draw.centre(dc, 100, "scale, " + Weight.date(last[0]), 18, Draw.ink);
-            Draw.centre(dc, 122, w[:problem] != null ? w[:problem] :
+            Draw.centre(dc, 122, problem != null ? problem :
                 last[2] == null || !last[3] ? "Not enough for a trend" : "No " + period(span) + " change yet", 18, Draw.ink);
         }
         if (last != null) { graph(dc, w); }

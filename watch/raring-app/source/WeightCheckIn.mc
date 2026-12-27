@@ -28,7 +28,8 @@ module Weight {
 
         function check(now) {
             _status = :loading;
-            if (!Weight.start(now, Weight.tail(PersonalReads.today(now)), method(:done))) { _status = :waiting; }
+            if (Weight.reading()) { Weight.follow = method(:done); }
+            else if (!Weight.start(now, Weight.tail(PersonalReads.today(now)), method(:done))) { _status = :waiting; }
         }
 
         function done(code) as Void {

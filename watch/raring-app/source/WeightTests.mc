@@ -69,7 +69,7 @@ function weightShowsALateManualEntryFromAGarminGramReply(logger as Test.Logger) 
     Nav.clock = T0 + Clock.DAY;
     page = biggerPage(topic, Nav.context(), :weight);
     Test.assert(page.indexOf("155.3 lb") >= 0 && page.indexOf("scale, " + Weight.date(day - 1)) >= 0 &&
-        page.indexOf("Waiting for Garmin") >= 0);
+        page.indexOf("Not checked today") >= 0);
     Weight.setUnit(:device);
     Nav.clock = null;
     fresh();
@@ -702,6 +702,299 @@ function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     catchUpTicks();
     PersonalForegroundReads.expire();
     Test.assert(net.count == 3 && Store.get("ga") == Nav.clock && PersonalForegroundReads._syncAt == null && PersonalForegroundReads._morningAt == Nav.clock + PersonalReads.OPEN_GAP);
+}
+
+// A key, a finished import and an open gate, at `t`.
+(:debug)
+function weightVisitor() {
+    fresh();
+    WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Weight.setUnit("kg");
+    weightVisitAt(T0);
+    return net;
+}
+
+// Moves the clock with last night still just asked for, so no morning read is due.
+(:debug)
+function weightVisitAt(t) {
+    Nav.clock = t;
+    Connect.clock = t;
+    Store.put("ga", t);
+}
+
+(:debug)
+function weightAnswer(net, rows) {
+    if (net.request.find(PersonalReads.TOKEN) != null) { net.deliver(200, "header.payload.signature"); }
+    net.deliver(200, WeightTestData.reply(rows));
+}
+
+(:debug)
+function weightChecked(day, at, readings) {
+    var rows = new [15];
+    for (var i = 0; i < 15; i++) {
+        var mass = readings[14 - i];
+        rows[i] = mass == null ? [] : [mass, null];
+    }
+    Weight.save(1, day, day - 14, rows, at);
+}
+
+(:test)
+function weightVisitShowsYesterdaysReadingAfterAnEmptyCheck(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    weightChecked(day - 1, T0 - Clock.DAY, {});
+    var topic = new Pages.BiggerTopic();
+    var overview = biggerPage(topic, Nav.context(), :longer);
+    Test.assert(net.count == 1 && overview.indexOf("checking") >= 0);
+    weightAnswer(net, [WeightTestData.summary(day - 1, 70443, null, 420)]);
+    Test.assert(net.request.find(Weight.PATH + Clock.iso(day - 14) + "/" + Clock.iso(day)) != null);
+    overview = biggerPage(topic, Nav.context(), :longer);
+    Test.assert(overview.indexOf("70.4") >= 0 && overview.indexOf("checking") < 0);
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("70.4 kg") >= 0 && page.indexOf("scale, " + Weight.date(day - 1)) >= 0 &&
+        page.indexOf("Checking Garmin") < 0);
+    // Today is still empty, but it was just asked for: redraws and navigation ask nothing.
+    weightVisitAt(T0 + Connect.GAP);
+    biggerPage(topic, Nav.context(), :fat);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :longer);
+    drawn(new Weight.Chart(), new WeekDc());
+    Test.assert(net.count == 2);
+    weightVisitAt(T0 + Weight.AGAIN);
+    biggerPage(topic, Nav.context(), :longer);
+    Test.assert(net.count == 3);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitKeepsStaleReadingsUpWhileItAsksOnce(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    weightChecked(day - 1, T0 - Clock.DAY, {2 => 71000});
+    var topic = new Pages.BiggerTopic();
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 1 && page.indexOf("71.0 kg") >= 0 && page.indexOf("Checking Garmin") >= 0);
+    biggerPage(topic, Nav.context(), :longer);
+    biggerPage(topic, Nav.context(), :fat);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :weight);
+    drawn(new Weight.Chart(), new WeekDc());
+    Test.assert(net.count == 1);
+    weightAnswer(net, [WeightTestData.summary(day, 70500, null, 420)]);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("70.5 kg") >= 0 && page.indexOf("Checking Garmin") < 0);
+    // Today's reading is held, so there is nothing more to ask for today.
+    weightVisitAt(T0 + 2 * Weight.AGAIN);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 2);
+    // Other Bigger picture pages ask for nothing.
+    weightVisitAt(T0 + Clock.DAY);
+    biggerPage(topic, Nav.context(), :rhr);
+    biggerPage(topic, Nav.context(), :vo2);
+    Test.assert(net.count == 2);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 3);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitSaysWhenThereIsNothingOrTheCheckFailed(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var topic = new Pages.BiggerTopic();
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("No Garmin weight") >= 0 && page.indexOf("Checking Garmin") >= 0);
+    weightAnswer(net, []);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("in the last 15 days") >= 0 && page.indexOf("0.0 kg") < 0);
+
+    weightVisitAt(T0 + Weight.AGAIN);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 3);
+    net.deliver(500, null);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 3 && page.indexOf("Couldn't check Garmin") >= 0 && page.indexOf("Checking Garmin") < 0);
+    // The failure holds through redraws and a reopened app.
+    weightVisitAt(T0 + 2 * Weight.AGAIN - 1);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :longer);
+    drawn(new Weight.Chart(), new WeekDc());
+    Test.assert(net.count == 3 && Weight.retry == null);
+    weightVisitAt(T0 + 2 * Weight.AGAIN);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 4);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitNeedsAKeyGarminStillTakes(logger as Test.Logger) as Boolean {
+    fresh();
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    var topic = new Pages.BiggerTopic();
+    var page = biggerPage(topic, Nav.context(), :weight);
+    biggerPage(topic, Nav.context(), :longer);
+    Test.assert(net.count == 0 && page.indexOf("Connect Garmin") >= 0 && Store.get(Weight.HISTORY_KEY) == null);
+
+    WeightTestData.seed(T0, 1);
+    Store.put("gb", T0);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 0 && Weight.retry == null);
+    Store.drop("gb");
+
+    biggerPage(topic, Nav.context(), :weight);
+    net.deliver(401, null);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 1 && page.indexOf("Garmin sync stopped") >= 0);
+    weightVisitAt(T0 + Clock.DAY);
+    biggerPage(topic, Nav.context(), :longer);
+    drawn(new Weight.Chart(), new WeekDc());
+    Test.assert(net.count == 1);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitWaitsForTheSlotAndEssentialReads(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var topic = new Pages.BiggerTopic();
+    Store.put("gr", T0 - 10);
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 0 && page.indexOf("Checking Garmin") < 0 && page.indexOf("Not checked yet") >= 0);
+    Test.assert(Weight.retry != null && Store.get(Weight.HISTORY_KEY) == null);
+
+    weightVisitAt(T0 + Connect.GAP);
+    Store.put("gh", Connect.clock);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 0);
+    Connect.free();
+    Menu.syncing = true;
+    biggerPage(topic, Nav.context(), :weight);
+    Menu.syncing = false;
+    Store.drop(PersonalReads.IMPORTED);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 0);
+    WeightTestData.seed(T0, 1);
+
+    // Last night is due: it keeps its place and the weight read waits.
+    Store.put("ga", Connect.clock - PersonalReads.OPEN_GAP);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 0 && PersonalForegroundReads._morning != null);
+    PersonalForegroundReads.clearMorning();
+
+    Store.put("ga", Connect.clock);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 1 && page.indexOf("Checking Garmin") >= 0);
+    fresh();
+    return true;
+}
+
+(:test)
+function checkGarminStillWorksBesideAVisitsRead(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    var topic = new Pages.BiggerTopic();
+    var chart = new Weight.Chart();
+    chart.check(:check);
+    chart.onShow();
+    Test.assert(net.count == 1);
+    weightAnswer(net, []);
+    // The wearer's check stands in for the visit's.
+    weightVisitAt(T0 + Connect.GAP);
+    biggerPage(topic, Nav.context(), :longer);
+    Test.assert(net.count == 2);
+
+    // Chosen while a visit's read is out, it runs once the slot opens.
+    var t = T0 + Weight.AGAIN;
+    weightVisitAt(t);
+    biggerPage(topic, Nav.context(), :longer);
+    Test.assert(net.count == 3);
+    chart.check(:check);
+    chart.onShow();
+    var dc = new WeekDc();
+    drawn(chart, dc);
+    Test.assert(net.count == 3 && weightWrote(dc, "Checking Garmin"));
+    net.deliver(200, WeightTestData.reply([]));
+    drawn(chart, new WeekDc());
+    Test.assert(net.count == 3);
+    weightVisitAt(t + Connect.GAP);
+    drawn(chart, new WeekDc());
+    Test.assert(net.count == 4);
+    net.deliver(200, WeightTestData.reply([WeightTestData.summary(day, 70500, null, 420)]));
+    weightVisitAt(t + 2 * Connect.GAP);
+    drawn(chart, new WeekDc());
+    Test.assert(net.count == 4);
+    fresh();
+    return true;
+}
+
+(:debug)
+function weightWrote(dc, text) {
+    for (var i = 0; i < dc.text.size(); i++) { if (dc.text[i][1].equals(text)) { return true; } }
+    return false;
+}
+
+(:test)
+function checkInOpenedDuringAVisitsReadGetsItsAnswer(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    weightChecked(day - 1, T0 - Clock.DAY, {10 => 71000});
+    Weight.settings(7);
+    biggerPage(new Pages.BiggerTopic(), Nav.context(), :longer);
+    var view = new Weight.CheckIn();
+    view.onShow();
+    Test.assert(net.count == 1 && Weight.follow != null);
+    weightAnswer(net, [WeightTestData.summary(day - 11, 71000, null, 420)]);
+    Test.assert(net.count == 2 && Weight.follow == null && Weight.state()[0] == :shown);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitLeavesAFreshCacheUntilGarminFails(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    var rows = new [44];
+    for (var i = 0; i < rows.size(); i++) { rows[i] = i == 43 ? [] : [80000 - i * 40, null]; }
+    Weight.save(1, day, day - 43, rows, T0);
+    var topic = new Pages.BiggerTopic();
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 1 && page.indexOf("trend, 6 months") < 0);
+    topic.tap(null, Nav.context(), 130, 220, :weight);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("trend, 1 month") >= 0 && page.indexOf("Checking Garmin") < 0);
+    net.deliver(200, "header.payload.signature");
+    net.deliver(500, null);
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(page.indexOf("trend, 1 month") < 0 && page.indexOf("Couldn't check Garmin") >= 0);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightVisitThatGivesWayAsksAgain(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var topic = new Pages.BiggerTopic();
+    biggerPage(topic, Nav.context(), :weight);
+    // Essential work arrives between the token and the dates.
+    Menu.syncing = true;
+    net.deliver(200, "header.payload.signature");
+    Menu.syncing = false;
+    var page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 1 && page.indexOf("Couldn't check Garmin") < 0 && Weight.retry != null);
+    weightVisitAt(T0 + Connect.GAP);
+    biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 2 && net.request.find(Weight.PATH) != null);
+
+    // A request that never answers is a failure, told once and not asked again within the hour.
+    weightVisitAt(T0 + Connect.GAP + Connect.HOLD + 1);
+    PersonalForegroundReads.expire();
+    page = biggerPage(topic, Nav.context(), :weight);
+    Test.assert(net.count == 2 && page.indexOf("Couldn't check Garmin") >= 0);
+    fresh();
+    return true;
 }
 
 (:debug)

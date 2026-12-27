@@ -96,10 +96,22 @@ module Weight {
         return saved;
     }
 
+    // When the recent dates were last asked for, null if that ask gave way.
+    function asked(revision, at) {
+        var saved = load(revision);
+        saved["tried"] = at;
+        Store.put(HISTORY_KEY, saved);
+    }
+
     function failed(revision) {
         var saved = load(revision);
         saved["failed"] = true;
         Store.put(HISTORY_KEY, saved);
+    }
+
+    function staleText(saved) {
+        return saved["failed"] == true ? "Couldn't check Garmin" :
+            saved["checked"] instanceof Number ? "Not checked today" : "Not checked yet";
     }
 
     function fresh(saved, now) {
