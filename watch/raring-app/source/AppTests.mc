@@ -3906,7 +3906,8 @@ function syncNowKeepsAFailureForTheDayAndAnySuccessClearsIt(logger as Test.Logge
     var now = Nav.clock;
     var d = Clock.day(now, Clock.offset(now));
     var cases = [[Communications.BLE_CONNECTION_UNAVAILABLE, "Waiting for phone"], [500, "Couldn't sync"],
-        [Communications.NETWORK_RESPONSE_TOO_LARGE, "Couldn't sync"], [Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE, "Waiting for phone"]];
+        [Communications.NETWORK_RESPONSE_TOO_LARGE, "Couldn't sync"], [Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE, "Couldn't sync"],
+        [Communications.UNSUPPORTED_CONTENT_TYPE_IN_RESPONSE, "Couldn't sync"], [Communications.NETWORK_REQUEST_TIMED_OUT, "Couldn't sync"]];
     for (var i = 0; i < cases.size(); i++) {
         var t = now + 100 * (i + 1);
         gateAt(t);
