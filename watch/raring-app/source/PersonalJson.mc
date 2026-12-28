@@ -94,6 +94,12 @@ class PersonalJsonReader {
 
     private function need(b) { if (!take(b)) { fail(); } }
 
+    // Not take(): the longest reply the reader accepts then outruns the watchdog.
+    private function skip() {
+        _at++;
+        return true;
+    }
+
     function value(schema, depth) {
         var c = space();
         var kept = schema != null;
@@ -122,7 +128,7 @@ class PersonalJsonReader {
                     var child = open ? schema[name] : null;
                     var v = value(child, depth + 1);
                     if (child != null) { out[name] = v; }
-                } while (space() == 44 && take(44));
+                } while (space() == 44 && skip());
                 need(close);
             }
             return out != null ? out : kept ? (c == 123 ? {} : []) : null;
