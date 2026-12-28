@@ -47,7 +47,10 @@ module RaringPages {
                 var to = -22 + Math.round(44 * entry[1]).toNumber();
                 if (to > -22) { Draw.drawArc(dc, Draw.arc(118, -22, to, Draw.progress, 6)); }
             }
-            Draw.centre(dc, 44, entry[0], 18, Draw.link);
+            var label = entry[0];
+            // 280 px fonts are wide enough to crowd the arcs unless the arrow closes up.
+            if (Draw.width(dc, label, 18) > 119) { label = label.substring(0, label.length() - 2) + "›"; }
+            Draw.centre(dc, 44, label, 18, Draw.link);
         }
         var state = t[:state];
         // Low enough to clear the aim's marks on the right arc.
