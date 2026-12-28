@@ -9,6 +9,8 @@ import Toybox.WatchUi;
 // the app is open. Foreground only.
 module Nav {
     var boot = null;
+    // Catch-up gave up, so a workout just saved may be missing.
+    var failed = false;
     var _collection = null;
     var _retried = false;
     var tz = null;
@@ -125,6 +127,7 @@ module Nav {
         if (DEMO != null || boot != null) { return; }
         _collection = new ForegroundCollection();
         _retried = false;
+        failed = false;
         boot = new Timer.Timer();
         schedule();
     }
@@ -151,6 +154,7 @@ module Nav {
                 schedule();
             } else {
                 stop();
+                failed = true;
                 if (after != null) {
                     after = null;
                     Menu.catchUpFailed();

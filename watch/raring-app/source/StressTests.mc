@@ -305,6 +305,7 @@ class StressFeedCursor {
     var from;
     var breaks;
     var quietAfter;
+    var recent;
     private var _rows = 0;
 
     function next() {
@@ -312,7 +313,7 @@ class StressFeedCursor {
         _rows++;
         if (breaks && _rows == 31) { throw new NotificationError(); }
         when = new Time.Moment(at);
-        data = quietAfter != null && at > quietAfter ? null : 66;
+        data = quietAfter != null && at > quietAfter ? null : recent != null && at > Nav.now() - 720 ? recent : 66;
         at -= 180;
         return self;
     }
@@ -326,6 +327,7 @@ class StressScreenSession extends Stress.Session {
     var calls = 0;
     var paints = 0;
     var quietAfter;
+    var recent;
 
     function repaint() { paints++; }
     function readLive() { return reading; }
@@ -339,6 +341,7 @@ class StressScreenSession extends Stress.Session {
         cursor.from = cursor.at - period;
         cursor.breaks = kind == :breaks;
         cursor.quietAfter = quietAfter;
+        cursor.recent = recent;
         return cursor;
     }
 }
@@ -515,11 +518,13 @@ function stressPreparesEveryFiveMinutesBehindOtherPages(logger as Test.Logger) a
         screen.later();
     }
     Test.assertEqual(4, screen.s.calls);
-    // Opening Stress shows the prepared hour at once, under its own time.
+    // Opening Stress shows the prepared hour and the watch's value now.
     Nav.clock += 100;
     screen.page = :stress;
+    screen.s.reading = 31;
     screen.paint();
-    Test.assert(screen.says("25") && screen.says("As of " + Stress.hhmm(screen.s.result.at)) && screen.wait() == 0);
+    Test.assert(screen.says("31") && !screen.says("25") && !screen.starts("As of ") && screen.wait() == 0);
+    Test.assert(!screen.says("No clear change") && screen.shown.segments.size() > 3);
     screen.settle();
     screen.assertCurrent();
     for (var i = 0; i < 3; i++) {
@@ -549,5 +554,206 @@ function stressPreparesEveryFiveMinutesBehindOtherPages(logger as Test.Logger) a
     Test.assertEqual(0, screen.wait());
     screen.s.stop();
     fresh();
+    return true;
+}
+
+// The first frame of Last hour at noon, while startup catch-up is still running.
+(:debug)
+function stressFirstFrame(reading) {
+    fresh();
+    Nav.clock = local(Calendar.parse("2026-12-15"), 12, 0);
+    Nav.boot = true;
+    var screen = new StressScreen();
+    screen.s.reading = reading;
+    return screen;
+}
+
+(:debug)
+function stressDone(screen) {
+    screen.s.stop();
+    Nav.boot = null;
+    fresh();
+}
+
+(:debug)
+const STRESS_GUIDANCE = ["Try a quiet pause", "Easing. Carry on", "No clear change", "Too soon to tell"];
+
+(:debug)
+function stressAdvises(screen) {
+    for (var i = 0; i < STRESS_GUIDANCE.size(); i++) { if (screen.says(STRESS_GUIDANCE[i])) { return true; } }
+    return false;
+}
+
+(:test)
+function stressFirstFrameShowsTheValueWithoutWaitingForHistoryOrCatchUp(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.paint();
+        Test.assertEqual(0, screen.s.calls);
+        Test.assert(screen.says("47") && screen.says("Low") && screen.says("Reading history"));
+        Test.assert(!stressAdvises(screen) && !screen.says("Look again later") && !screen.says("No trend yet") && !screen.says("No reading now"));
+        screen.settle();
+        Test.assert(screen.says("47") && screen.says("Steady") && !stressAdvises(screen));
+        Nav.boot = null;
+        screen.paint();
+        Test.assert(screen.says("No clear change") && screen.says("Steady"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+// The measured trend shows while catch-up runs; its advice comes with the finished context.
+(:debug)
+function stressTrendThenAdvice(value, trend, advice) {
+    var screen = stressFirstFrame(value);
+    try {
+        screen.s.recent = value;
+        screen.paint();
+        screen.settle();
+        Test.assert(screen.says(value.toString()) && screen.says(trend) && !stressAdvises(screen));
+        Nav.boot = null;
+        screen.paint();
+        Test.assert(screen.says(trend) && screen.says(advice));
+    } finally { stressDone(screen); }
+}
+
+// A workout saved just before opening, which catch-up has yet to collect.
+(:debug)
+function stressLateWorkout(value, trend, advice) {
+    var screen = stressFirstFrame(value);
+    try {
+        screen.s.recent = value;
+        screen.paint();
+        screen.settle();
+        Test.assert(screen.says(trend) && !screen.says(advice));
+        Store.putDay(Calendar.parse("2026-12-15"), {"as" => [[Nav.clock - 900, 10, Act.CARDIO]]});
+        Nav.boot = null;
+        screen.paint();
+        Test.assert(screen.says(value.toString()) && screen.says("Look again later") && screen.says("Trend unclear"));
+        Test.assert(!screen.says(advice));
+    } finally { stressDone(screen); }
+}
+
+(:test)
+function stressShowsARisingTrendBeforeItsAdvice(logger as Test.Logger) as Boolean {
+    stressTrendThenAdvice(80, "Rising", "Try a quiet pause");
+    return true;
+}
+
+(:test)
+function stressShowsAnEasingTrendBeforeItsAdvice(logger as Test.Logger) as Boolean {
+    stressTrendThenAdvice(30, "Easing", "Easing. Carry on");
+    return true;
+}
+
+(:test)
+function stressNeverAdvisesBeforeAWorkoutCatchUpFinds(logger as Test.Logger) as Boolean {
+    stressLateWorkout(80, "Rising", "Try a quiet pause");
+    stressLateWorkout(30, "Easing", "Easing. Carry on");
+    return true;
+}
+
+(:debug)
+class StressBrokenCollection {
+    function step(now) { throw new NotificationError(); }
+    function restartWalk() { return false; }
+}
+
+(:test)
+function stressGivesNoAdviceAfterCatchUpFails(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(80);
+    try {
+        screen.s.recent = 80;
+        screen.paint();
+        screen.settle();
+        Nav.boot = new ForegroundTimers.Timer();
+        Nav._collection = new StressBrokenCollection();
+        Nav.step();
+        screen.paint();
+        Test.assert(Nav.boot == null && screen.says("80") && screen.says("Rising") && !stressAdvises(screen));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressStillSaysToLookLaterAfterASavedWorkout(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        var d = Calendar.parse("2026-12-15");
+        Store.putDay(d, {"as" => [[Nav.clock - 1800, 25, Act.CARDIO]]});
+        screen.paint();
+        Test.assert(screen.says("47") && !stressAdvises(screen));
+        screen.settle();
+        Test.assert(screen.says("47") && screen.says("Look again later") && screen.says("Trend unclear"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressWaitsBeforeSayingThereIsNoReading(logger as Test.Logger) as Boolean {
+    // With an earlier hour of history, and with none at all.
+    for (var i = 0; i < 2; i++) {
+        var screen = stressFirstFrame(null);
+        try {
+            if (i == 1) { screen.s.quietAfter = Nav.clock - 2 * 3600; }
+            screen.paint();
+            Test.assert(screen.says("Reading stress") && screen.says("Reading history"));
+            Test.assert(!screen.says("No reading now") && !screen.says("Check back later") && !screen.says("0"));
+            screen.settle();
+            Test.assert(screen.says("No reading now") && screen.says("Check back later"));
+            Test.assert(i == 0 ? screen.starts("Last 66 at ") : screen.says("No recent history") && !screen.starts("Last "));
+        } finally { stressDone(screen); }
+    }
+    return true;
+}
+
+(:test)
+function stressShowsAValueTheWatchGivesAfterTheFirstFrame(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(null);
+    try {
+        screen.paint();
+        screen.s.reading = 47;
+        screen.settle();
+        screen.assertCurrent();
+        Test.assert(screen.says("47") && !screen.says("No reading now"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressDropsAPreparedValueTheWatchNoLongerGives(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(25);
+    try {
+        screen.page = :today;
+        screen.paint();
+        screen.settle();
+        Nav.clock += 100;
+        screen.s.reading = null;
+        screen.page = :stress;
+        screen.paint();
+        Test.assert(!screen.says("25") && screen.says("No reading now") && screen.starts("Last 66 at "));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressShowsTheValueNowAfterAQuickVisitToTodaySoFar(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.paint();
+        screen.tick();
+        screen.page = :stressToday;
+        Nav.clock += 1;
+        screen.paint();
+        var dc = topicDc();
+        Stress.drawToday(dc, screen.s, Nav.context());
+        Test.assert(dc.says("reading history") && !dc.says("Look again later"));
+        screen.page = :stress;
+        screen.s.reading = 52;
+        Nav.clock += 1;
+        screen.paint();
+        Test.assert(screen.says("52"));
+        screen.settle();
+        screen.assertCurrent();
+    } finally { stressDone(screen); }
     return true;
 }

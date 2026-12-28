@@ -128,24 +128,33 @@ module Stress {
         var result = s.hour == null ? s.result : s.hour;
         if (result != null && !result.valid(at, c[:tz])) { result = null; }
         var plot = result == null ? null : result.hour;
-        var value = result == null ? null : result.current;
-        var stale = result != null && at - result.at >= REFRESH;
-        var direction = result == null || stale || result.lastAt == null || at - result.lastAt > CADENCE_MAX ? null : result.direction;
-        var moving = (result != null && result.recording) || Nav.boot != null || (direction != null &&
+        var glance = s.glance;
+        var read = glance != null ? glance[0] : result == null ? null : result.at;
+        var value = glance != null ? glance[1] : result == null ? null : result.current;
+        var recording = glance != null ? glance[2] : result != null && result.recording;
+        var stale = read != null && at - read >= REFRESH;
+        var old = result == null || at - result.at >= REFRESH;
+        var direction = old || result.lastAt == null || at - result.lastAt > CADENCE_MAX ? null : result.direction;
+        var pending = s.pending && old;
+        var moving = recording || (direction != null &&
             workouts(c, at - 2 * DIRECTION_WINDOW, at).size() > 0);
         if (moving) { direction = null; }
         var out = {:value => value, :plot => plot, :direction => direction};
         var wind = Pages.WindDown.plan(Bed.evening(at, c[:tz]), c);
         out[:bed] = wind == null ? null : wind[:bed];
         var supported = supportsLive() || supportsHistory();
+        // No value yet and nothing read: not yet "no reading".
+        out[:waiting] = value == null && !recording && s.pending && result == null;
+        // Until catch-up has collected any workout just saved, a trend carries no advice.
+        var unchecked = pending || Nav.boot != null || Nav.failed;
         out[:lead] = !supported ? "Stress unavailable" : wind != null ? "Start winding down" : moving ? "Look again later" :
-            value == null ? (s.pending && result == null ? "Reading stress" : "Check back later") :
-            direction == :rising ? "Try a quiet pause" : direction == :easing ? "Easing. Carry on" :
+            value == null ? (out[:waiting] ? "Reading stress" : "Check back later") :
+            unchecked ? null : direction == :rising ? "Try a quiet pause" : direction == :easing ? "Easing. Carry on" :
             direction == :steady ? "No clear change" : "Too soon to tell";
         if (value != null) {
             out[:band] = band(value);
-            out[:trend] = stale ? "As of " + clock(result.at) : direction == :rising ? "Rising" : direction == :easing ? "Easing" :
-                direction == :steady ? "Steady" : moving ? "Trend unclear" : "No trend yet";
+            out[:trend] = stale ? "As of " + clock(read) : direction == :rising ? "Rising" : direction == :easing ? "Easing" :
+                direction == :steady ? "Steady" : moving ? "Trend unclear" : pending ? null : "No trend yet";
         } else if (result != null && result.lastAt != null && result.lastAt >= at - HOUR && result.lastAt <= at) {
             out[:last] = "Last " + result.lastValue + " at " + clock(result.lastAt);
         }
@@ -172,7 +181,7 @@ module Stress {
                 x += 20;
             }
             Draw.text(dc, x, 121, p[:trend], 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-        } else if (supportsLive() || supportsHistory()) {
+        } else if (!p[:waiting] && (supportsLive() || supportsHistory())) {
             Draw.centre(dc, 98, "No reading now", 22, Draw.ink);
             Draw.centre(dc, 121, p[:last], 20, Draw.stress);
         }

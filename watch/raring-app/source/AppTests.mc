@@ -68,6 +68,7 @@ class BrokenActivityIter {
 (:debug)
 function fresh() {
     Nav.clock = null;
+    Nav.failed = false;
     Nav._pendingReminder = null;
     Nav._openedReminder = null;
     RaringApp.launchState = null;
@@ -3184,6 +3185,10 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         page.onShow();
         Test.assertEqual(:stress, page.id);
         Test.assert(Nav.boot != null && Store.get(PersonalAppHost.KeyStorage.ACCEPTED) == null);
+        var session = new StressScreenSession();
+        session.reading = 47;
+        page.stressSession = session;
+        Test.assert(wrote(page, "47") && !wrote(page, "Look again later"));
         Test.assert(page.side == 0 && page.selectSide(1));
         Test.assert(page.back() && page.id == :stress && page.side == 0);
 
