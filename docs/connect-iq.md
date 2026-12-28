@@ -52,6 +52,8 @@ nix develop .#watch -c scripts/heavy --memory-gb 5 \
 
 After a change to service, reminder or request code, use `--mode memory-leads` in place of `--mode memory`. It runs the same cases and the layout sweeps at the other saved leads.
 
+In the app and face screenshot scripts an app crash fails its shot at once, with no retry, and keeps the console, crash log, screen and package in a `<shot>.crash.*` folder beside the shots. Only a run that did not crash, such as a simulator that never started, is tried again.
+
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
 ## Read a watch log

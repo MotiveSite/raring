@@ -7,6 +7,10 @@
 # WATCH_SIM_LOG_PATTERN saves only matching console lines and discards SDK diagnostics.
 # WATCH_SIM_WALK names a script to drive the ready app before the screenshot.
 # It receives the device, window ID, app log path and monkeydo PID.
+# Exits 70 when the app crashed, never to be retried, and keeps that run's console,
+# crash log, screen and package in a new <png name>.crash.* folder. Every other
+# failure, such as a simulator that did not start, exits 1.
+# With WATCH_SIM_LOG_PATTERN crashes are not detected and nothing is kept.
 set -euo pipefail
 # The simulator takes a heavy slot for the run, never --no-slot.
 scripts_dir=$(dirname "$(readlink -f "$0")")
@@ -42,8 +46,12 @@ if ss -ltn | grep -q ':1234 '; then
   echo 'Another CIQ simulator owns port 1234; leave it alone and retry later.' >&2
   exit 1
 fi
+logs=${TMPDIR:-/tmp}/com.garmin.connectiq/GARMIN/APPS/LOGS
+crash_log_bytes() { { cat "$logs"/CIQ_LOG* 2>/dev/null || true; } | wc -c; }
+crash_lines='^Encountered an app crash|^Error: '
 log=$(mktemp)
 sim=
+win=
 run=
 stop_sim() {
   [[ -n $sim ]] || return 0
@@ -61,6 +69,31 @@ cleanup() {
   rm -f "$log" "$log.sim"
 }
 trap cleanup EXIT
+fail_if_crashed() {
+  [[ -z ${WATCH_SIM_LOG_PATTERN:-} ]] || return 0
+  grep -Eq "$crash_lines" "$log" || (( $(crash_log_bytes) > crash_before )) || return 0
+  local evidence
+  evidence=$(mktemp -d "${png%.png}.crash.XXXXXX")
+  if [[ -n $sim ]]; then
+    # The simulator writes its crash log, and monkeydo its last lines, after the error appears.
+    "$wait_for" --log "$logs/CIQ_LOG.YML" --until '^Error' --pid "$sim" --timeout 10 >/dev/null || true
+    "$wait_for" --log "$log" --until '^Encountered an app crash' --pid "$run" --timeout 5 >/dev/null || true
+    import -window "${win:-root}" "$evidence/screen.png" || true
+  elif [[ -f $png ]]; then
+    cp "$png" "$evidence/screen.png"
+  fi
+  cp "$log" "$evidence/console.log"
+  cp "$log.sim" "$evidence/simulator.log"
+  cp "$logs"/CIQ_LOG* "$evidence/" 2>/dev/null || true
+  cp "$prg" "$evidence/"
+  cp "$prg.debug.xml" "$evidence/" 2>/dev/null || true
+  rm -f "$png"
+  cat "$log" >&2
+  echo "The app crashed; evidence kept in $evidence" >&2
+  exit 70
+}
+wait_for=${WATCH_SIM_WAIT_FOR:-$scripts_dir/wait-for}
+crash_before=$(crash_log_bytes)
 sim_log=$log.sim
 : >"$log.sim"
 if [[ -n ${WATCH_SIM_LOG_PATTERN:-} ]]; then sim_log=/dev/null; fi
@@ -86,8 +119,8 @@ else
 fi
 run=$!
 if [[ -n ${WATCH_SIM_READY:-} ]]; then
-  wait_for=${WATCH_SIM_WAIT_FOR:-$scripts_dir/wait-for}
-  if ! "$wait_for" --log "$log" --until "$WATCH_SIM_READY" --pid "$run" --timeout 90 >/dev/null; then
+  if ! "$wait_for" --log "$log" --until "$WATCH_SIM_READY|$crash_lines" --pid "$run" --timeout 90 >/dev/null; then
+    fail_if_crashed
     cat "$log" "$log.sim" >&2
     exit 1
   fi
@@ -95,17 +128,21 @@ else
   sleep "$wait_s" # no-sleeps: manual screenshot window when the app supplies no log marker for a specific frame
 fi
 win=$(xdotool search --pid "$sim" 2>/dev/null | tail -1 || true)
+fail_if_crashed
 if [[ -n ${WATCH_SIM_WALK:-} ]]; then
   # The SDK wrapper's PID may differ from its window's PID. The virtual
   # display belongs to this run, so the title identifies the same simulator.
   if [[ -z $win ]]; then win=$(xdotool search --onlyvisible --name '^CIQ Simulator' | tail -1 || true); fi
   [[ -n $win ]] || { echo 'No simulator window for the input walk' >&2; exit 1; }
-  "$WATCH_SIM_WALK" "$device" "$win" "$log" "$run" || { cat "$log" >&2; exit 1; }
+  "$WATCH_SIM_WALK" "$device" "$win" "$log" "$run" || { fail_if_crashed; cat "$log" >&2; exit 1; }
 fi
 import -window "${win:-root}" "$png"
+fail_if_crashed
 kill "$run" 2>/dev/null || true
 run=
 stop_sim
+# A crash that was still being written when the screen was taken.
+fail_if_crashed
 if [[ -n ${WATCH_SIM_CROP:-} ]]; then
   # The display sits at its simulator.json location, below the menu bar.
   info=$HOME/.Garmin/ConnectIQ/Devices/$device/simulator.json
