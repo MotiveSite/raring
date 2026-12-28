@@ -207,9 +207,9 @@ module Pages {
                 var d = list[at][0];
                 var v = list[at][2];
                 var y = 132 + 26 * i;
-                WeekPages.left(dc, 42, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 20, Draw.ink);
+                WeekPages.left(dc, 41, y, Calendar.weekdayName(d) + " " + WeekViews.kindName(list[at][1]), 20, Draw.ink);
                 var t = v < 0 ? "? ›" : (goal == Goals.STRENGTH ? "+" + v : v + " min") + " ›";
-                WeekPages.right(dc, 218, y, t, 20, v < 0 ? Draw.caution : Draw.link);
+                WeekPages.right(dc, 220, y, t, 20, v < 0 ? Draw.caution : Draw.link);
                 if (at == focus) { Draw.ring(dc, 38, y - 19, 184, 27); }
             }
             if (list.size() > SHOWN) { Draw.scroll(dc, top, list.size() - SHOWN + 1); }
@@ -343,7 +343,7 @@ module Pages {
                 }
                 var target = set[g][1];
                 var more = p[0] < target && (p[2] > 0 || gaps) ? "+" : "";
-                WeekPages.right(dc, 180, y, kept ? p[0] + more + "/" + target : "–", 20, Draw.ink);
+                WeekPages.right(dc, 178, y, kept ? p[0] + more + "/" + target : "–", 20, Draw.ink);
                 var share = p[0] >= target ? 100 : p[0] * 100 / target;
                 if (why == null) { WeekPages.right(dc, 228, y, share + more + "%", 20, Draw.ink); }
                 Draw.bar(dc, 38, y + 8, 184, 6, kept ? share / 100.0 : 0.0, Draw.ex);

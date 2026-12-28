@@ -4,7 +4,7 @@ Use the [build instructions](../README.md#build-and-install-a-test-package) for 
 
 ## Prepare an agreed Store update
 
-While Raring is in beta, a private beta is built and checked for fēnix 9 Pro Solar 47 mm only, so its package may list that product alone. Every supported watch is checked before leaving beta or releasing more widely.
+A package, private beta included, lists every supported watch: the same list as the manifests. `just check` builds each of them and simulates one of each screen and button layout; `just check-full`, before leaving beta or releasing more widely, simulates every one.
 
 Do not assign a Store version or export a signed `.iq` until the update for that listing and its exact next version have been agreed. Verify the last published version and listing URL in Garmin first. Do not infer a source commit for an earlier release. Write plain, paste-ready **What's New** for verified changes users will see since that published version, not since the last test. If an earlier release's source is unknown, use only changes you can verify without it.
 

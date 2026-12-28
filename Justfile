@@ -5,15 +5,15 @@ nix := if env("IN_NIX_SHELL", "") == "" { "nix develop --no-update-lock-file " +
 default:
     @just --list
 
-# The private-beta check against origin/main, on fēnix 9 Pro Solar 47 mm: privacy guards, tests, signed builds and simulator
+# The private-beta check against origin/main: privacy guards, every watch's packages, MIP and AMOLED simulator tests
 check *args:
     scripts/checks --base "${CHECKS_BASE:-origin/main}" {{args}}
 
-# Every step on every watch the checks cover, whatever changed: before leaving beta or releasing more widely
+# Every step, simulating every supported watch, whatever changed: before leaving beta or releasing more widely
 check-full *args:
     scripts/checks --full --base "${CHECKS_BASE:-origin/main}" {{args}}
 
-# The check without the signed-package simulator smoke, screenshots and closed pass
+# For iteration: fēnix 9 Pro Solar 47 mm and Forerunner 970 tests, without packages or signed-package steps
 check-quick *args:
     scripts/checks --quick --base "${CHECKS_BASE:-origin/main}" {{args}}
 

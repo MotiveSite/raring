@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Watch-only checks. The default is the private-beta check, for fēnix 9 Pro Solar 47 mm, with the tooling
-# tests only when tooling changed. --full adds the Forerunner 970 steps and runs everything whatever changed.
-# --quick leaves out the signed-package simulator smoke, screenshots and closed pass.
+# Watch-only checks. The default is the private-beta check: every supported watch's packages, both unit suites
+# on one watch of each screen and button layout (scripts/watch-devices.py), and the signed-package steps, with
+# the tooling tests only when tooling changed. --full simulates every supported watch, adds the Forerunner 970
+# closed pass and runs everything whatever changed. --quick, for iteration, tests only fēnix 9 Pro Solar 47 mm
+# and Forerunner 970 and leaves out the packages and signed-package steps.
 # --priority puts the run in the pool's priority lane; --base sets the change comparison.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -131,22 +133,24 @@ fi
 
 . scripts/heavy-memory.sh
 app_test_paths=(watch/ flake.nix flake.lock
-  scripts/{checks,heavy,heavy-queue,heavy-memory.sh,wait-for,watch-isolated.sh,watch-face-tests.sh})
+  scripts/{checks,heavy,heavy-queue,heavy-memory.sh,wait-for,watch-isolated.sh,watch-face-tests.sh,watch-devices.py,watch-build.sh})
 app_test_changes=$(git diff --name-only "$base" -- "${app_test_paths[@]}" &&
   git ls-files --others --exclude-standard -- "${app_test_paths[@]}")
 if [[ -n $every$app_test_changes ]]; then
-  side_step watch-app-tests scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
-    env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/app-tests"
-  # The whole suite above runs on Solar; this repeats the storage round trip on Forerunner 970.
-  [[ -z $full ]] || side_step watch-weight-storage scripts/heavy --memory-gb "$(memory_gb watch-app-tests)" \
-    env WATCH_TEST_APP=raring-app scripts/watch-isolated.sh scripts/watch-face-tests.sh \
-    "$out/weight-storage" fr970 weightPreferencesAndHistoryRoundTripNativeStorage
+  watches=()
+  [[ -z $quick ]] || watches=(--devices fenix9prosolar47mm,fr970)
+  [[ -z $full ]] || watches=(--all)
+  side_step watch-units python3 scripts/watch-devices.py test "$out/units" "${watches[@]}"
+  [[ -n $quick ]] || side_step watch-packages scripts/heavy --memory-gb "$(memory_gb watch-build)" \
+    python3 scripts/watch-devices.py build "$out/packages"
 fi
-side_step watch-companion env WATCH_TEST_APP=raring-face \
-  scripts/watch-isolated.sh scripts/watch-face-tests.sh "$out/companion"
 if [[ -z $quick ]]; then
   side_step watch-sim scripts/test-watch-sim.sh "$out/sim"
-  side_step watch-app-shots scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots" 'glance|overview'
+  # One memory-in-pixel and one AMOLED watch.
+  for device in fenix9prosolar47mm fr970; do
+    side_step "watch-app-shots-$device" env WATCH_TEST_DEVICE="$device" \
+      scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots-$device" 'glance|overview'
+  done
   for device in fenix9prosolar47mm ${full:+fr970}; do
     side_step "watch-closed-pass-$device" scripts/heavy --memory-gb 5 \
       python3 scripts/watch-closed-pass.py --device "$device" "$out/closed-pass-$device"

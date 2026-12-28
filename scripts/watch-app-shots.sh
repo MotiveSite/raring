@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Screenshots the standalone watch app at native
-# 260 px in every screen it has, from synthetic days
+# Screenshots the standalone watch app at the watch's
+# native size (WATCH_TEST_DEVICE) in every screen it has, from synthetic days
 # (watch/raring-app/source/Demo.mc), normally Tuesday 2026-12-08:
 #   scripts/watch-app-shots.sh [out-dir] [names, as "overview|week"]
 # Each shot is a demo build (WATCH_DEMO names the fixture and the screen,
@@ -35,7 +35,7 @@ sick_label_visible() {
   # In the fēnix crop, sample the top row right of a three-digit Exertion
   # and above the bar and box, staying inside the bezel. Require grey ink
   # across the word, not just a few pixels of a clipped letter.
-  magick "$1" -depth 8 txt:- | awk -F'[,: ]+' '
+  magick "$1" -sample 260x260 -depth 8 txt:- | awk -F'[,: ]+' '
     /#FFFFFF/ && $1 >= 154 && $1 <= 188 && $2 >= 16 && $2 <= 30 {
       dx = $1 - 129.5; dy = $2 - 129.5
       if (dx*dx + dy*dy >= 124*124) next
@@ -50,7 +50,7 @@ start_hint_clear() {
   local paper=black
   # Include antialiased edges in the ink mask. Flood from the Start arc:
   # that connected ink must not reach the text farther inside the circle.
-  magick "$1" -fill '#FF00FF' -opaque "$paper" -fill black +opaque '#FF00FF' \
+  magick "$1" -sample 260x260 -fill '#FF00FF' -opaque "$paper" -fill black +opaque '#FF00FF' \
     -fill white -opaque '#FF00FF' -fill '#FF00FF' -draw 'color 234,70 floodfill' -depth 8 txt:- |
     awk -F'[,: ]+' '
       /#FF00FF/ {

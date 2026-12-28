@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Screenshots the Raring Face face in the simulator at native 260 px, one
-# simulator run per shot, then joins them into labelled montages:
-#   scripts/watch-face-shots.sh [out-dir] [name-filter]
+# Screenshots the Raring Face face in the simulator at the watch's native size
+# (WATCH_TEST_DEVICE), one simulator run per shot, then joins them into labelled
+# montages:
+#   scripts/watch-face-shots.sh [out-dir] [name-regex]
 # The readings are synthetic (21:43,
 # Recovery 67, Exertion 68 in 50–70, 3h30 stressed, stress now 72, HR 72,
 # 18d, 8.4k, sunrise 07:33). Each shot is a demo build (scripts/watch-build.sh
@@ -12,7 +13,7 @@ command -v monkeydo >/dev/null || exec nix develop .#watch -c "$0" "$@"
 
 out=${1:-.data/watch-face-shots}
 only=${2:-}
-device=fenix9prosolar47mm
+device=${WATCH_TEST_DEVICE:-fenix9prosolar47mm}
 mkdir -p "$out"
 failed=0
 
@@ -36,7 +37,7 @@ STATUS='{"lte" => 2, "phone" => true, "notif" => 3, "dnd" => true, "alarms" => 1
 
 shot() { # name theme 24h snapshot native [slots] [middle] [time] [top] [demo fields]
   local name=$1-$2
-  [[ -n $only && $name != *$only* ]] && return 0
+  [[ -n $only && ! $name =~ $only ]] && return 0
   local cfg="{\"theme\" => \"$2\", \"middle\" => \"${7:-stress}\", \"top\" => \"${9:-exertion}\", \"temp\" => \"C\", \"batt\" => \"days\", \"slots\" => ${6:-$DEFAULT_POS}}"
   local demo="{\"h24\" => $3, \"snap\" => $4, \"n\" => $5, \"cfg\" => $cfg, \"st\" => $STATUS, \"zones\" => ${ZONES_FOR:-null}${10:+, ${10}}}"
   local built
@@ -117,7 +118,7 @@ if [[ -z $only ]]; then
 fi
 shots=()
 for nm in "${names[@]}"; do for theme in dark light; do
-  [[ -n $only && $nm-$theme != *$only* ]] || shots+=("$out/$nm-$theme.png")
+  [[ -n $only && ! $nm-$theme =~ $only ]] || shots+=("$out/$nm-$theme.png")
 done; done
 scripts/watch-shot-check.py --style column "${shots[@]}" || failed=1
 # Leave the installable face, without fixtures.

@@ -42,6 +42,7 @@ if [[ ${1:-} == --sim ]]; then
   wait "$run" || status=$?
   run=
   grep -E 'PASSED|FAILED|Exception' "$log" || true
+  (( status != 124 )) || echo "Unit tests did not finish within 180 s: $log" >&2
   if (( status == 124 )) || grep -Eq '^FAILED|Unhandled Exception|app crash|Out Of Memory' "$log"; then exit 1; fi
   grep -Eq '^PASSED \(passed=[1-9][0-9]*, failed=0, errors=0\)' "$log" || {
     echo "Missing successful unit-test summary: $log" >&2; exit 1;
@@ -83,6 +84,11 @@ build() {
   fi
   if [[ $1 == raring-app ]]; then
     printf 'fr970.resourcePath = $(base.resourcePath);%s/resources-fr970\nfenix9prosolar47mm.excludeAnnotations = multilineBedtimeReminder\n' "$project" >>"$jungle"
+  fi
+  if [[ $1 == raring-face ]]; then
+    for size in 360 390 416 454 466; do
+      printf 'round-%sx%s.resourcePath = $(round-%sx%s.resourcePath);%s/resources-amoled\n' "$size" "$size" "$size" "$size" "$project" >>"$jungle"
+    done
   fi
   if ! monkeyc -f "$jungle" -d "$device" -y "$CIQ_DEVELOPER_KEY" -o "$out/$prg.prg" --unit-test >"$out/$prg.build.log" 2>&1; then
     [[ ! $private ]] || echo 'Private consumer build failed' >&2

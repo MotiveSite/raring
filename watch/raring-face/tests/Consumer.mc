@@ -10,7 +10,7 @@ function faceUsesPrivateAppPublication(logger as Test.Logger) as Boolean {
     var old = DEMO;
     var now = PrivateCompanion.STAMP;
     var view = new RaringFaceView();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     try {
         DEMO = {"now" => now, "midnight" => now - 3600, "publications" => CompanionWire.VALUES,
             "n" => {Complications.COMPLICATION_TYPE_HEART_RATE => 71, "sn" => 32}};
@@ -44,7 +44,7 @@ function faceUsesTheAppFixtureAcrossShows(logger as Test.Logger) as Boolean {
         "n" => {Complications.COMPLICATION_TYPE_HEART_RATE => 71, "sn" => 32}};
     var view = new RaringFaceView();
     try {
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         assertAppSummary(Face.model(dc), now);
         for (var i = 0; i < 2; i++) {
@@ -100,7 +100,7 @@ function faceShowsExertionAndTheAimWhenTheAppCouldNotReadRecovery(logger as Test
         "n" => {Complications.COMPLICATION_TYPE_HEART_RATE => 71, "sn" => 32}};
     var view = new RaringFaceView();
     try {
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         // The packets the app published for a day whose Recovery was unreadable, together and each alone.
         for (var i = 0; i < 3; i++) {
@@ -127,7 +127,7 @@ function labelsAlonePromptSetupUntilAValidSummaryArrives(logger as Test.Logger) 
         "clock" => [15, 24, "WED", 4], "h24" => true};
     var view = new RaringFaceView();
     try {
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         var m = Face.model(dc);
         Test.assertMessage(m[:raringStatus] == :setup && m[:rec] == null && m[:exe] == null && m[:lo] == null && m[:hi] == null,
@@ -273,7 +273,7 @@ function aFreshFaceRestoresOnlyTheWinningPacket(logger as Test.Logger) as Boolea
     try {
         FacePreviewStorage.start();
         DEMO = {"now" => now, "midnight" => now - 3600, "publications" => CompanionWire.VALUES};
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         assertAppSummary(Face.model(dc), now);
         assertAppSummary(Face.model(dc), now);
@@ -320,7 +320,7 @@ function aFreshFaceDoesNotRestartAnExistingMissingEpisode(logger as Test.Logger)
     var now = 1800000000;
     var view = new RaringFaceView();
     try {
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         for (var cached = 0; cached < 2; cached++) {
             FacePreviewStorage.start();
             DEMO = {"now" => now, "midnight" => now - 3600, "publications" => CompanionWire.VALUES};
@@ -366,7 +366,7 @@ function previewExpiresAtItsOriginalAgeOrLocalMidnight(logger as Test.Logger) as
     try {
         FacePreviewStorage.start();
         DEMO = {"now" => now + 1799, "midnight" => now - 3600, "publications" => CompanionWire.VALUES};
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         assertAppSummary(Face.model(dc), now);
         DEMO["publications"] = [null, null];
         DEMO["now"] = now + 1800;
@@ -393,7 +393,7 @@ function existingCacheOrExpiredPublicationRecordsSetupAcrossRestarts(logger as T
     var old = DEMO;
     var now = 1800001801;
     try {
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         for (var i = 0; i < 2; i++) {
             FacePreviewStorage.start();
             DEMO = {"now" => now, "midnight" => now - 3600, "publications" => [null, null]};
@@ -416,7 +416,7 @@ function invalidSavedPacketsAndExplicitLiveErrorsDoNotBridge(logger as Test.Logg
     var now = 1800000000;
     try {
         FacePreviewStorage.start();
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         var bad = ["broken", [2, CompanionWire.VALUES[0]], [1, CompanionWire.VALUES[0]],
             [0, "1|1800000001|72|green|X:45,40,64,1|—"], [0, "1|1800000000|72|green|—|—"],
             [0, "1|1800000000|72|green|X:bad|—"]];
@@ -448,7 +448,7 @@ function failedPreviewStorageCannotInterruptLiveReadings(logger as Test.Logger) 
     var now = 1800000000;
     try {
         FacePreviewStorage.start();
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         DEMO = {"now" => now, "midnight" => now - 3600, "publications" => CompanionWire.VALUES};
         FacePreviewStorage.fail = :read;
         assertAppSummary(Face.model(dc), now);
@@ -543,7 +543,7 @@ function lookupFailuresKeepCallbacksUntilDiscoveryConfirmsRemoval(logger as Test
     try {
         FacePreviewStorage.start();
         DEMO = {"now" => now, "midnight" => now - 3600, "n" => {fixture.recType => 71, "sn" => 45}};
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         assertAppSummary(Face.model(dc), now);
         view.onHide();
@@ -584,7 +584,7 @@ function missingIdsGetOneEarlyDiscoveryPerGap(logger as Test.Logger) as Boolean 
     var fixture = new ReturnPublishers(false);
     try {
         DEMO = {"now" => now, "midnight" => now - 3600, "n" => {fixture.recType => 71, "sn" => 45}};
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         Test.assert(Face.model(dc)[:raringStatus] == :setup && FacePublishers.discoveries == 1);
         DEMO["now"] = now + 1;
@@ -632,7 +632,7 @@ function faceRetriesAFailedSubscriptionWithoutDuplicatingTheHealthyOne(logger as
         Data._subscribed = [null, null];
         Data._discoverAt = 0;
         DEMO = {"now" => now, "midnight" => now - 3600, "publications" => CompanionWire.VALUES};
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         view.onShow();
         assertAppSummary(Face.model(dc), now);
         Test.assertEqual(2, FacePublishers.attempts.size());

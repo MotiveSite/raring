@@ -52,8 +52,10 @@ module Draw {
     function font(px) {
         var f = _fonts[px];
         if (f == null) {
-            f = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"],
-                :size => Math.round(px * 1.17 * k).toNumber()});
+            var size = px * 1.17 * k;
+            f = Graphics.getVectorFont({:face => "RobotoCondensedBold", :size => Math.round(size).toNumber()});
+            // Roboto runs about a tenth wider than its condensed face at the same size.
+            if (f == null) { f = Graphics.getVectorFont({:face => "RobotoRegular", :size => Math.round(size * 0.89).toNumber()}); }
             if (f == null) { f = Graphics.FONT_XTINY; }
             _fonts[px] = f;
         }

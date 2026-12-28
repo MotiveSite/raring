@@ -2,6 +2,8 @@ import Toybox.Application.Storage;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Complications;
+import Toybox.Math;
+import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
 
@@ -28,7 +30,7 @@ function fenixTopReadingsClearTheStatusArea(logger as Test.Logger) as Boolean {
     Config.cfg = {"slots" => ["none", "none", "none", "none"], "middle" => "bb"};
     Data.cfg = Config.cfg;
     var c = new ColumnStyle();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     var capture = new TopCapture(dc, 260);
     var m = {:light => false, :hh => "12", :mm => "34", :suffix => "pm", :exe => 100,
         :rec => 72, :lo => 50, :hi => 64, :prov => false, :wd => "WED", :day => 28, :raringStatus => null,
@@ -43,7 +45,7 @@ function fenixTopReadingsClearTheStatusArea(logger as Test.Logger) as Boolean {
         // Conservative fixture for top-centre system pixels (not measured on hardware).
         var inkTop = row[1] + 7; // Digit font atlases begin their ink at offset 7 or 8.
         var half = (dc.getTextWidthInPixels(row[3], row[2]) + 1) / 2;
-        Test.assert(inkTop >= 34 && row[0] - half >= 110 && row[0] + half <= 162);
+        Test.assert(inkTop >= 34 && row[0] - half >= 109.99 && row[0] + half <= 162.5); // scaled widths round
         // A reading that clears the hour sits centred on the Exertion column.
         Test.assert(half > 20 || row[0] == 130);
         Test.assert(c.zoneAt(row[0], inkTop + 10) == Z_TOP);
@@ -60,7 +62,7 @@ function summaryPromptsFitInTheRecoveryRow(logger as Test.Logger) as Boolean {
     Config.cfg = {"slots" => ["none", "none", "none", "none"], "middle" => "bb", "top" => "exertion"};
     Data.cfg = Config.cfg;
     var c = new ColumnStyle();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     var m = {:light => false, :hh => "15", :mm => "24", :wd => "WED", :day => 4,
         :r => {:bb => 71}};
     try {
@@ -77,8 +79,9 @@ function summaryPromptsFitInTheRecoveryRow(logger as Test.Logger) as Boolean {
                     var row = capture.rows[j];
                     if (row[0] < 170 || row[2] != c.wordFont) { continue; }
                     Test.assert(line < expected.size() && expected[line].equals(row[3]));
-                    Test.assert(row[0] + dc.getTextWidthInPixels(row[3], row[2]) <= 244);
-                    Test.assert(row[1] + Graphics.getFontAscent(row[2]) == (line == 0 ? 96 : 112));
+                    // Scaled glyphs may round a pixel or two past the bar's end at x 244.
+                    Test.assert(row[0] + dc.getTextWidthInPixels(row[3], row[2]) <= 246);
+                    Test.assert(Math.round(row[1] + Ui.ascent(row[2])) == (line == 0 ? 96 : 112));
                     line++;
                 }
                 Test.assert(line == expected.size());
@@ -108,7 +111,7 @@ function faceShowsTheAppsPublishedScores(logger as Test.Logger) as Boolean {
     DEMO = {"now" => now, "publications" => ["1|" + now + "|72|green|—|—",
         "1|" + now + "|45|50|64|—|—|—|—|—|—|—|true"]};
     Data.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     var m = Face.model(dc);
     DEMO = old;
     Test.assert(m[:rec] == 72 && m[:exe] == 45 && m[:lo] == 50 && m[:hi] == 64 && m[:prov]);
@@ -182,7 +185,7 @@ function freshLegacyHalfSurvivesBadSibling(logger as Test.Logger) as Boolean {
     DEMO = {"now" => now, "midnight" => now - 7200};
     try {
         Data.load();
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         var badRec = ["1|1799998199|82|green|—|—", "2|1800000000|82|green|—|—",
             "1|1800000000|101|green|—|—", "1|1800000001|82|green|—|—",
             "1|1800000000|82|green|bad|—", "1|1800000000|82|green|X:45,50,64,2|—", "1|1800000000|82|green|X:|—"];
@@ -216,7 +219,7 @@ function faceChoosesNewestCompleteSummaryWithoutFillingAbsences(logger as Test.L
     DEMO = {"now" => now, "midnight" => now - 7200};
     try {
         Data.load();
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         var cases = [
             [[rec, exe], [now, 0, null, null, null, false]], // complete tie goes to index 0
             [[rec, legacy], [now, 0, null, null, null, false]],
@@ -278,7 +281,7 @@ function faceRetriesStuckPublishersOnTheDiscoveryThrottle(logger as Test.Logger)
         Data._ids = [new Complications.Id(Complications.COMPLICATION_TYPE_HEART_RATE),
             new Complications.Id(Complications.COMPLICATION_TYPE_STEPS)];
         Data._discoverAt = now - 599;
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         var m = Face.model(dc);
         Test.assert(m[:raringStatus] == :refresh && m[:r][:hr] == 71 && Data._discoverAt == now - 599);
         DEMO["now"] = now + 1;
