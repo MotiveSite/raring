@@ -8,12 +8,6 @@ module Bed {
     const MAX_MOVE = 5400;
     function evening(now, tz) { return Clock.day(now - CUTOFF, tz); }
 
-    // A Garmin entry can date the night differently from where it ended.
-    function wakeOf(dd) {
-        var s = dd == null ? null : dd["be"];
-        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
-    }
-
     function nightMinute(raw) {
         var n = Connect.number(raw);
         if (n == null || n < 0 || n >= 1440 || n != n.toNumber()) { return null; }
@@ -90,6 +84,14 @@ module Bed {
         if (bed - midnight < 57600 || move < EARLIER || move > MAX_MOVE ||
             Clock.offset(wake) != tz || Clock.offset(reference) != tz || Clock.offset(bed) != tz) { return null; }
         return times;
+    }
+}
+
+module Bed {
+    // A Garmin entry can date the night differently from where it ended.
+    function wakeOf(dd) {
+        var s = dd == null ? null : dd["be"];
+        return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
     }
 }
 

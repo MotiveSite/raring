@@ -65,7 +65,7 @@ class PersonalCheckTransport {
         var path = url instanceof String && url.find(HOST + "/") == 0 ? url.substring(HOST.length(), null) : "";
         var source = route(path);
         var token = "token".equals(source);
-        var text = token || sleepText && "sleep".equals(source);
+        var text = token || sleepText && ("sleep".equals(source) || "weight".equals(source));
         var methodType = token ? Communications.HTTP_REQUEST_METHOD_POST : Communications.HTTP_REQUEST_METHOD_GET;
         var response = text ? Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN : Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON;
         var auth = token ? "ApiKey " + PersonalFixture.key() : "Bearer " + PersonalFixture.token();

@@ -63,11 +63,9 @@ module Connect {
         return dd != null && (dd["rh"] != null || dd["hv"] != null || dd["sl"] != null || dd["ss"] != null);
     }
 
-    function hasHrv(dd) { return dd != null && dd["hv"] != null; }
-
     // Resting HR improves Recovery when available but isn't a required input.
     function hasRecoveryInputs(dd) {
-        return hasHrv(dd) && dd["sl"] != null && dd["nd"] != null;
+        return dd != null && dd["hv"] != null && dd["sl"] != null && dd["nd"] != null;
     }
 
     function request(url, params, options, call) {
@@ -114,4 +112,8 @@ module Connect {
         var c = Store.get("sc");
         Store.put("sc", (c instanceof Number ? c : 0) + 1);
     }
+}
+
+module Connect {
+    function hasHrv(dd) { return dd != null && dd["hv"] != null; }
 }

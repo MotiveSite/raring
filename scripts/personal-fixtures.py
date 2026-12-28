@@ -108,8 +108,8 @@ WATCH_TOKEN = 'synthetic.' + 'b' * 1162 + '.signature'
 WATCH_FIELDS = ('rh', 'hv', 'sl', 'nd', 'ss', 'nb', 'nx', 'be', 'ab', 'ws', 'we')
 RECOMMENDATION_SLOT = 24
 MORNING_MODES = ('morning', 'morning-recommendation')
-MORNING_BODY_MIN = (1182, 3211, 327, 3179, 327)
-STRUCTURED_MORNING_BODY_MIN = (1182, 4111, 327, 4111, 327)
+MORNING_BODY_MIN = (1182, 3211, 327, 3179, 327, 500)
+STRUCTURED_MORNING_BODY_MIN = (1182, 4111, 327, 4111, 327, 500)
 
 
 def watch_day(index, *, origin=WATCH_ORIGIN):
@@ -644,7 +644,7 @@ class PersonalServiceTransport {
             callback.invoke(-1, null);
             return;
         }
-        var source = token ? "token" : path.find("/sleep-") == 0 ? "sleep" : "hrv";
+        var source = token ? "token" : path.find("/sleep-") == 0 ? "sleep" : path.find("/weight-") == 0 ? "weight" : "hrv";
         var address = ''' + monkey_literal(f'http://127.0.0.1:{background_port}') + ''' + path;
         var reply = new Lang.Method(new PersonalServiceReply(source, callback), :received);
 ''' + ('''        if (PersonalServiceProbe.measuring) {

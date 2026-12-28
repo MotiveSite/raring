@@ -9,8 +9,6 @@ module PersonalReads {
     // A verified key handoff commits this record; reading jobs never replace it.
     const KEY = "personalKey";
     const STOPPED = "personalStopped";
-    const CURSOR = "personalHistory";
-    const IMPORTED = "personalThrough";
     // [key revision, fetched at, "Bearer …"]: one token serves every job until TOKEN_KEEP has passed, it
     // is refused or the key changes. It is never logged.
     const BEARER = "personalToken";
@@ -73,6 +71,7 @@ module PersonalReads {
     const RECHECK_GAP = 2 * 3600;
     // Set when the app has just been opened: it asks at once.
     var fresh = false;
+
 
     // When the last ask that got an answer was made. "ga" is negative while one is out, so an ask
     // that never ends, the app left or the service killed, holds nothing up.
@@ -143,16 +142,12 @@ module PersonalReads {
     }
 
     function morning(now, done, opened, own) {
-        var r = admitMorning(now, opened);
+        var r = due(now, opened) ? ready(now, false) : null;
         // A closed pass, whether or not it asks.
         if (!opened) { note(now, 4, r != null); }
         if (r == null) { return false; }
         new PersonalMorning(now, r, done, own, true, !opened).start(r["key"]);
         return true;
-    }
-
-    function admitMorning(now, opened) {
-        return due(now, opened) ? ready(now, false) : null;
     }
 
     const UNCHANGED = 0;
@@ -193,6 +188,16 @@ module PersonalReads {
         }
     }
 
+}
+
+// What only the open app reads, outside the temporal image.
+module PersonalReads {
+    const CURSOR = "personalHistory";
+    const IMPORTED = "personalThrough";
+
+    function admitMorning(now, opened) {
+        return due(now, opened) ? ready(now, false) : null;
+    }
 }
 
 // Only the foreground opens these jobs; the temporal image needs the morning reader alone.
@@ -573,7 +578,9 @@ class PersonalReadJob {
         if (!allowed()) { ended(Communications.UNKNOWN_ERROR); return; }
         if (!(authorization instanceof String)) { ended(PersonalReads.INVALID); return; }
         var tok = kind == :token;
-        var plain = tok || (kind == :sleep && _text);
+        // Closed, sleep and weight are taken as text: the SDK's dictionary of either doesn't fit.
+        var large = _text && (kind == :sleep || kind == :weight);
+        var plain = tok || large;
         var opts = {:method => tok ? Communications.HTTP_REQUEST_METHOD_POST : Communications.HTTP_REQUEST_METHOD_GET,
             :headers => {"Authorization" => authorization},
             :responseType => plain ? Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN : Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON};
@@ -584,13 +591,10 @@ class PersonalReadJob {
         // 16 KB already holds both. reply() frees it too, for a request that answers before it returns.
         var spare = System.getSystemStats().freeMemory - authorization.length() - 1024;
         if (spare > 16384) { spare = 16384; }
-        _room = kind == :sleep && _text && spare > 0 ? new [spare]b : null;
+        _room = large && spare > 0 ? new [spare]b : null;
         Connect.request(PersonalReads.HOST + path, null, opts, _pending);
         _room = null;
     }
-
-    function sleep(a, b) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(a) + "&endDate=" + Clock.iso(b)); }
-    function hrv(a, b) { get(:hrv, "/hrv-service/hrv/daily/" + Clock.iso(a) + "/" + Clock.iso(b)); }
 
     function reply(call, code, body) {
         _room = null;
@@ -674,11 +678,21 @@ class PersonalMorning extends PersonalReadJob {
     function allowed() { return !_automatic || PersonalReads.today(Connect.stamp()) == _end; }
 
     function next() {
-        if (_step == 0) { sleep(_day, _day); }
-        else { hrv(_day, _day); }
+        var date = Clock.iso(_day);
+        if (_step == 0) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + date + "&endDate=" + date); }
+        else { get(:hrv, "/hrv-service/hrv/daily/" + date + "/" + date); }
     }
 
     function received(kind, code, body) {
+        if (kind == :weight) {
+            if (code == 200) {
+                var yes = true;
+                Store.put("weightSeen", [_revision, _now, PersonalJson.read(body, {"dailyWeightSummaries" =>
+                    {"summaryDate" => yes, "latestWeight" => {"weight" => yes, "bodyFat" => yes}}})]);
+            }
+            morningDone(code);
+            return;
+        }
         if (code != 200) { ended(code); return; }
         var rows = PersonalReadings.oneNight(body, _day, kind == :sleep);
         if (rows == null) { ended(PersonalReads.INVALID); return; }
@@ -754,6 +768,12 @@ class PersonalMorning extends PersonalReadJob {
     }
 
     function morningDone(code) {
+        // Closed, weight follows a complete night, so a pending morning asks for nothing more.
+        if (_text && _todayComplete && code == 200) {
+            _todayComplete = false;
+            get(:weight, "/weight-service/weight/range/" + Clock.iso(_end) + "/" + Clock.iso(_end) + "?includeAll=false");
+            return;
+        }
         var done = finish();
         if (done != null) { done.invoke(code, _nights); }
     }
@@ -887,8 +907,8 @@ class PersonalHistory extends PersonalReadJob {
             }
             _to = _from + (phase == 0 ? _q["width"] : 30) - 1;
             if (_to > end) { _to = end; }
-            if (phase == 0) { sleep(_from, _to); }
-            else { hrv(_from, _to); }
+            if (phase == 0) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(_from) + "&endDate=" + Clock.iso(_to)); }
+            else { get(:hrv, "/hrv-service/hrv/daily/" + Clock.iso(_from) + "/" + Clock.iso(_to)); }
         } else if (phase == 2) {
             if (_heart == null) { _heart = new PersonalAllDay(_q["first"] > _floor ? _q["first"] : _floor, end, Clock.offset(_now)); }
             _from = _heart.wanted(_q["next"]);

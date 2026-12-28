@@ -94,11 +94,6 @@ class PersonalJsonReader {
 
     private function need(b) { if (!take(b)) { fail(); } }
 
-    private function count() {
-        _values++;
-        if (_values > MAX_VALUES) { fail(); }
-    }
-
     function value(schema, depth) {
         var c = space();
         var kept = schema != null;
@@ -112,7 +107,8 @@ class PersonalJsonReader {
                 _at++;
             } else {
                 do {
-                    count();
+                    _values++;
+                    if (_values > MAX_VALUES) { fail(); }
                     if (c == 91) {
                         var v = value(open ? schema : null, depth + 1);
                         if (open) { out.add(v); }
@@ -126,7 +122,7 @@ class PersonalJsonReader {
                     var child = open ? schema[name] : null;
                     var v = value(child, depth + 1);
                     if (child != null) { out[name] = v; }
-                } while (space() == 44 && skip());
+                } while (space() == 44 && take(44));
                 need(close);
             }
             return out != null ? out : kept ? (c == 123 ? {} : []) : null;
@@ -142,11 +138,6 @@ class PersonalJsonReader {
             return c == 110 ? null : c == 116;
         }
         return number(kept);
-    }
-
-    private function skip() {
-        _at++;
-        return true;
     }
 
     private function digit(c) { return c >= 48 && c <= 57; }

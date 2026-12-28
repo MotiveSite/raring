@@ -87,6 +87,8 @@ def requests(mode, *, today=fixture.WATCH_TODAY):
     elif mode == 'mismatch':
         # Sync now reads the recent weights after the nights.
         result.append(read_request('weight', LAST - 14, LAST, today=today))
+    else:
+        result.append(read_request('weight', LAST, LAST, today=today))
     return result
 
 
