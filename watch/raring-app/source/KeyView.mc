@@ -55,6 +55,8 @@ class KeyView extends WatchUi.View {
     }
 
     private function showsImport() {
+        // A key Garmin refused hands the screen back to the account's choices.
+        if (_actions.connection() != :connected) { _history = false; }
         return _history || showFirstImport() ||
             _flow.state == :idle && reading() && PersonalAppHost.historyPending(Nav.now());
     }

@@ -1758,6 +1758,27 @@ function aFailedImportWeightReadIsTriedThreeTimesWhileOpenThenLeft(logger as Tes
     return true;
 }
 
+(:debug)
+class StartCountingFlow extends LayoutFlow {
+    var starts = 0;
+    function initialize() { LayoutFlow.initialize(:idle); }
+    function start() { starts++; }
+}
+
+(:test)
+function aRefusedKeyLeavesTheImportScreenForTheAccount(logger as Test.Logger) as Boolean {
+    importWeightRead(500);
+    var flow = new StartCountingFlow();
+    PersonalAppHost.actions = new PersonalAppHost.PersonalAccountActions();
+    var view = new PersonalAppHost.KeyView(flow, PersonalAppHost.actions);
+    view.followHistory();
+    Test.assert(view.start() && flow.starts == 0);
+    Store.put(PersonalReads.STOPPED, Weight.revision());
+    Test.assert(view.start() && flow.starts == 1);
+    fresh();
+    return true;
+}
+
 (:test)
 function aRefusedImportWeightReadIsNotTriedAgainByItself(logger as Test.Logger) as Boolean {
     var run = importWeightRead(403);
