@@ -1505,25 +1505,6 @@ function appARestartDoesNotCountAnActivityTwice(logger as Test.Logger) as Boolea
     return true;
 }
 
-(:test)
-function appUpdatesShowOnceAndOnTime(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.day(T0, TZ);
-    var dd = {"rc" => 70, "c" => 5000, "t" => 40.0};
-    var morning = {:now => Clock.start(d, TZ) + 8 * 3600, :tz => TZ, :d => d, :dd => dd};
-    Test.assert(Nav.dueUpdate(morning) == :morning);
-    dd["mu"] = 1;
-    Test.assert(Nav.dueUpdate(morning) == null);
-    // Nothing is due after midday.
-    dd.remove("mu");
-    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 13 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
-    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 19 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
-    // A morning with nothing reliable about last night skips the update.
-    var bare = {:now => Clock.start(d, TZ) + 8 * 3600, :tz => TZ, :d => d, :dd => {"c" => 5000, "t" => 40.0}};
-    Test.assert(Nav.dueUpdate(bare) == null);
-    return true;
-}
-
 // Exercise the actual app entry and onShow without letting watch catch-up run.
 (:debug)
 function showInitialPage() {
@@ -1542,7 +1523,7 @@ class PageSwipe {
 }
 
 (:test)
-function appColdOpenSetsUpFirstThenOpensThroughADueReview(logger as Test.Logger) as Boolean {
+function appColdOpenSetsUpFirstThenStaysOnTodayWithAReviewDue(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 18); // Monday.
     Nav.clock = local(d, 8, 0);
@@ -1551,15 +1532,34 @@ function appColdOpenSetsUpFirstThenOpensThroughADueReview(logger as Test.Logger)
     var setup = app.getInitialView()[0];
     Test.assert(setup instanceof Pages.ReviewView && !setup.results);
     Goals.confirm(d - 1, Goals.settings());
-    // Monday: last week's review is due and does not stand before the morning.
+    // Monday: last week's review is due and nothing stands before Today, on the
+    // first open of the morning with last night in, or on the next one.
+    for (var i = 0; i < 2; i++) {
+        coldForeground();
+        var page = openDashboard(new PageDc());
+        Test.assert(page.id == :dashboard && page.side == 0 && page.trail.size() == 0);
+    }
+    Test.assert(Plan.morning(Nav.context()) != null && Snap.reviewOwed(d) != null);
+    fresh();
+    return true;
+}
+
+(:test)
+function directLaunchesKeepTheirDestinationsWithAReviewDue(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2027, 1, 18); // Monday.
+    var bed = local(d, 22, 10);
+    Goals.confirm(d - 1, Goals.settings());
+    var app = new RaringApp();
+    app.onStart(sentReminder(d, bed));
+    var reminded = app.getInitialView()[0] as PageView;
+    Test.assert(reminded.id == :sleep && wrote(reminded, "Put the phone down"));
     coldForeground();
-    Test.assert((app.getInitialView()[0] as PageView).id == :dashboard);
-    Test.assert(Nav.dueUpdate(Nav.context()) == :morning && Store.day(d)["mu"] == null);
-    openDashboard(new PageDc());
-    Test.assert(Store.day(d)["mu"] == 1);
-    coldForeground();
-    openDashboard(new PageDc());
-    Test.assert(Nav.dueUpdate(Nav.context()) == null && Snap.reviewOwed(d) != null);
+    app = new RaringApp();
+    app.onStart({:launchedFromComplication => 0});
+    var held = app.getInitialView()[0] as PageView;
+    held.onShow();
+    Test.assert(held.id == :sleep && held.key() == :recovery && Snap.reviewOwed(d) != null);
     fresh();
     return true;
 }

@@ -180,16 +180,6 @@ module Nav {
         WatchUi.pushView(view, delegate, WatchUi.SLIDE_LEFT);
     }
 
-    // The first open of a morning with something to say about last night shows
-    // that update once. Mornings are before noon; the update is marked shown
-    // when it opens, so the second open goes straight to Raring Today.
-    function dueUpdate(c) {
-        var dd = c[:dd];
-        if (dd == null) { return null; }
-        if (Clock.secondOf(c[:now], c[:tz]) < 12 * 3600 && dd["mu"] != 1 && Plan.morning(c) != null) { return :morning; }
-        return null;
-    }
-
     // The view can paint saved data while this catches up. On the foreground VM,
     // do not combine heart-rate, activity history and publication in one callback.
     class ForegroundCollection {

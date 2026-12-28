@@ -15,15 +15,6 @@ module Pages {
         Nav.open(v, new Pages.PageDelegate(v));
     }
 
-    // An update is marked shown for its day so the next open skips it.
-    function markUpdate(c, key) {
-        if (c[:dd][key] == 1) { return; }
-        var dd = Store.dayOrNew(c[:d]);
-        if (dd[key] == 1) { return; }
-        dd[key] = 1;
-        Store.putDay(c[:d], dd);
-    }
-
     // What each page says is built once and kept until the store changes or
     // the minute turns, so switching to a page seen a moment ago reads and
     // computes nothing. The days the store holds are let go every five
@@ -339,8 +330,7 @@ class PageView extends WatchUi.View {
 
     function nextSide() { return selectSide(side + 1); }
 
-    // Opening the app catches up on what the watch kept and, once, shows a
-    // morning update that is due.
+    // Opening the app catches up on what the watch kept.
     function onShow() {
         if (!pushed) { Nav.catchUp(); }
         // A demo shot of the menu: the dashboard, then the menu over it, once.
@@ -357,15 +347,8 @@ class PageView extends WatchUi.View {
             trail = [];
             show(route[0], route[1]);
         }
-        if (id == :stress) { _asked = true; }
         var data = Nav.takeReminder(c);
         if (data != null) { openReminder(data); }
-        if (_asked || DEMO != null) { return; }
-        _asked = true;
-        if (Nav.dueUpdate(c) == :morning) {
-            Pages.markUpdate(c, "mu");
-            go(:sleep, :recovery);
-        }
     }
 
     function openReminder(data) {
@@ -375,7 +358,6 @@ class PageView extends WatchUi.View {
         _windBed = data[2];
         _windWake = data[3];
         _windRead = false;
-        _asked = true;
     }
 
     function openWind(c) {
