@@ -1385,7 +1385,7 @@ function weightNightReplies(net, day) {
     }
 }
 
-// The service's memory has no room for weight: a closed morning leaves it to the app's next opening.
+// The closed app keeps today's reply unparsed by date; the app checks and takes it in on its next opening.
 (:test)
 function weightClosedReadWaitsForTheNightAndIsTakenInOnOpening(logger as Test.Logger) as Boolean {
     fresh();
@@ -1454,43 +1454,56 @@ function weightClosedDayNeverReplacesANewerReadOrAnotherKey(logger as Test.Logge
     var newer = {"dailyWeightSummaries" => [WeightTestData.summary(day, 80000, 20.0, null)]};
 
     // Body fat is kept in tenths, and taking the same record in twice changes nothing.
-    Store.put("weightSeen", [1, at, body]);
+    Connect.clock = at;
+    Nav.clock = at;
+    Store.put("weightSeen", [1, at, body, day]);
     Weight.collect();
-    Store.put("weightSeen", [1, at, body]);
+    Store.put("weightSeen", [1, at, body, day]);
     Weight.collect();
     Test.assertEqual(214, Weight.actual(Weight.load(1), day, Weight.FAT));
 
     // The app read after the closed app did: its value stays.
     Weight.take(1, at + 60, newer);
-    Store.put("weightSeen", [1, at, body]);
+    Store.put("weightSeen", [1, at, body, day]);
     Weight.collect();
     Test.assert(Store.get("weightSeen") == null);
     Test.assertEqual(80000, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
 
     // A later correction read closed replaces it; a reply that can't be trusted does not.
-    Store.put("weightSeen", [1, at + 120, body]);
+    Store.put("weightSeen", [1, at + 120, body, day]);
     Weight.collect();
-    Store.put("weightSeen", [1, at + 180, null]);
+    Store.put("weightSeen", [1, at + 180, null, day]);
     Weight.collect();
     Test.assert(Store.get("weightSeen") == null);
     Test.assertEqual(81500, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
 
     // A date with no weigh-in is held as checked and empty.
-    Store.put("weightSeen", [1, at + 240, {"dailyWeightSummaries" => []}]);
+    Store.put("weightSeen", [1, at + 240, {"dailyWeightSummaries" => []}, day]);
     Weight.collect();
     Test.assertEqual(0, Weight.row(Weight.load(1), day).size());
 
     // Past midnight the record still belongs to the date it was read for.
-    Store.put("weightSeen", [1, at + 300, body]);
+    Store.put("weightSeen", [1, at + 300, body, day]);
     Connect.clock = at + Clock.DAY;
     Nav.clock = at + Clock.DAY;
     Weight.collect();
     Test.assertEqual(81500, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
     Test.assert(Weight.row(Weight.load(1), day + 1) == null);
 
+    // A record that can't be checked is dropped: no date asked for, or one that hasn't come yet.
+    var held = Weight.load(1)["days"].size();
+    var bad = [[1, at + 330, newer], [1, at + 330, newer, null], "weight", [1, at + 330, newer, day + 2]];
+    for (var i = 0; i < bad.size(); i++) {
+        Store.put("weightSeen", bad[i]);
+        Weight.collect();
+        Test.assert(Store.get("weightSeen") == null);
+        Test.assertEqual(held, Weight.load(1)["days"].size());
+        Test.assertEqual(81500, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
+    }
+
     // Another key: dropped unread.
     WeightTestData.seed(T0, 2);
-    Store.put("weightSeen", [1, at + 360, newer]);
+    Store.put("weightSeen", [1, at + 360, newer, day]);
     Weight.collect();
     Test.assert(Store.get("weightSeen") == null && Weight.load(2)["days"].size() == 0);
     fresh();
@@ -1549,4 +1562,109 @@ function weightOpeningPicksUpALaterReadingFromTheSameDay(logger as Test.Logger) 
 function weightDatesAfterToken(net) {
     if (net.request.find(PersonalReads.TOKEN) != null) { net.deliver(200, "header.payload.signature"); }
     return weightDates(net).substring(0, 10);
+}
+
+(:test)
+function weightImportWorksOutRecoveryBeforeItReadsWeight(logger as Test.Logger) as Boolean {
+    var codes = [null, 429];
+    for (var i = 0; i < codes.size(); i++) {
+        var run = importOfSixtyDaysWithTwoEmpty();
+        var d = run[0];
+        var server = run[3];
+        server.weightCode = codes[i];
+        server.scored = true;
+        Test.assert(PersonalAppHost.actions.history(run[1], false));
+        run[2].drain();
+        Test.assert(server.recovery.size() > 0 && server.recovery[0] != null);
+        Test.assertEqual(Store.day(d)["rc"], server.recovery[0]);
+        Test.assert(codes[i] != null || PersonalAppHost.actions.historyDone());
+    }
+    fresh();
+    return true;
+}
+
+// The night frees the slot: weight follows after the gap, not after the hold an unanswered request gets.
+(:test)
+function weightFollowsTheOpeningsNightAfterTheGap(logger as Test.Logger) as Boolean {
+    var tz = Clock.offset(T0);
+    var base = Clock.start(Clock.day(T0, tz), tz) + 7 * 3600;
+    fresh();
+    var day = WeightTestData.seed(base, 1);
+    Store.put(PersonalReads.BEARER, [1, base, "Bearer header.payload.signature"]);
+    Store.put("ga", base - Clock.DAY);
+    Store.put("fx", base);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Nav.clock = base;
+    Connect.clock = base;
+    WeightTestData.older(day);
+    PersonalAppHost.enter();
+    PersonalAppHost.opening(base);
+    Test.assert(net.count == 1 && net.request.find("/sleep-service/") != null);
+    Nav.clock = base + 5;
+    Connect.clock = base + 5;
+    for (var d = day; net.request.find(Weight.PATH) == null && Store.get("gh") != null; d--) {
+        net.deliver(200, [{"calendarDate" => Clock.iso(d), "sleepTimeSeconds" => 27000, "sleepNeed" => {"actual" => 480}}]);
+        net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+    }
+    Test.assert(Store.get("gh") == null);
+    Nav.clock = base + 5 + Connect.GAP;
+    Connect.clock = Nav.clock;
+    PersonalForegroundReads.expire();
+    Test.assert(net.request.find(Weight.PATH) != null);
+    fresh();
+    return true;
+}
+
+// The closed read for today, up to the weight request.
+(:debug)
+function weightClosedMorning(day) {
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    var at = local(day, 7, 0);
+    Connect.clock = at;
+    Nav.clock = at;
+    Store.put("ga", at - Clock.DAY);
+    Test.assert(PersonalReads.morning(at, null, false, true));
+    net.deliver(200, "header.payload.signature");
+    for (var d = day; d >= day - 1; d--) {
+        net.deliver(200, "[{\"calendarDate\":\"" + Clock.iso(d) + "\",\"sleepTimeSeconds\":27000,\"sleepNeed\":{\"actual\":480}}]");
+        net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+    }
+    Test.assert(net.request.find(Weight.PATH) != null);
+    return net;
+}
+
+(:test)
+function weightClosedReadingDatedToAnotherDayIsNotTaken(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = weightClosedMorning(day);
+    net.deliver(200, "{\"dailyWeightSummaries\":[{\"summaryDate\":\"" + Clock.iso(day) + "\",\"latestWeight\":{\"calendarDate\":\"" +
+        Clock.iso(day - 1) + "\",\"weight\":81500.0}}]}");
+    PersonalAppHost.enter();
+    var saved = Weight.load(1);
+    Test.assert(Store.get("weightSeen") == null && saved["checked"] == null);
+    Test.assert(Weight.row(saved, day) == null && Weight.row(saved, day - 1) == null);
+    fresh();
+    return true;
+}
+
+// The date asked for goes with the reply: the watch's zone may have changed by the time it is taken in.
+(:test)
+function weightClosedEmptyReplyMarksOnlyTheDateAskedFor(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = weightClosedMorning(day);
+    net.deliver(200, "{\"dailyWeightSummaries\":[]}");
+    var seen = Store.get("weightSeen");
+    seen[1] += Clock.DAY;
+    Store.put("weightSeen", seen);
+    Connect.clock += Clock.DAY;
+    Nav.clock = Connect.clock;
+    Weight.collect();
+    var saved = Weight.load(1);
+    Test.assert(Weight.row(saved, day + 1) == null && Weight.row(saved, day) != null);
+    fresh();
+    return true;
 }

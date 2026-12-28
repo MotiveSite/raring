@@ -30,13 +30,18 @@ module Weight {
         var seen = Store.get("weightSeen");
         if (seen == null) { return; }
         var revision = Weight.revision();
-        var saved = load(revision);
-        var checked = saved["checked"];
-        var day = PersonalReads.today(seen[1]);
-        var rows = decode(seen[2], day, day);
-        if (seen[0] == revision && rows != null && (checked == null || checked < seen[1])) {
-            saved["days"][day.toString()] = rows[0];
-            Store.put(HISTORY_KEY, saved);
+        // [revision, asked at, reply, date asked for]
+        if (seen instanceof Array && seen.size() == 4 && seen[0] == revision &&
+                seen[1] instanceof Number && seen[3] instanceof Number) {
+            var saved = load(revision);
+            var checked = saved["checked"];
+            var day = seen[3];
+            var today = PersonalReads.today(Connect.stamp());
+            var rows = decode(seen[2], day, day);
+            if (rows != null && day <= today && day > today - DAYS && (checked == null || checked < seen[1])) {
+                saved["days"][day.toString()] = rows[0];
+                Store.put(HISTORY_KEY, saved);
+            }
         }
         // Dropped last: a run cut short takes it in again.
         Store.drop("weightSeen");

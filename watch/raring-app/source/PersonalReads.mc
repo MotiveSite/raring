@@ -332,6 +332,14 @@ module PersonalForegroundReads {
     }
 
     function recheckMorning() {
+        // A finished read frees the slot well before a wake set against its hold.
+        if (_weightAt != null) {
+            var at = Weight.gateAt(Connect.stamp());
+            if (at < _weightAt) {
+                _weightAt = at;
+                scheduleDeadline();
+            }
+        }
         if (_morning == null) { return; }
         resumeMorning(Connect.stamp());
         scheduleDeadline();
@@ -684,7 +692,7 @@ class PersonalMorning extends PersonalReadJob {
             if (code == 200) {
                 var yes = true;
                 Store.put("weightSeen", [_revision, _now, PersonalJson.read(body, {"dailyWeightSummaries" =>
-                    {"summaryDate" => yes, "latestWeight" => {"weight" => yes, "bodyFat" => yes}}})]);
+                    {"summaryDate" => yes, "latestWeight" => {"calendarDate" => yes, "weight" => yes, "bodyFat" => yes}}}), _end]);
             }
             morningDone(code);
             return;
@@ -936,6 +944,9 @@ class PersonalHistory extends PersonalReadJob {
             if (_q["next"] != _from) { _q["next"] = _from; saveCursor(); }
             _to = _from == currentMonth ? end : Calendar.firstOf(_from + 1) - 1;
             PersonalForegroundReads.running(self, Calendar.firstOf(_from), _to);
+        } else if (_q["dirty"] != null) {
+            // Recovery doesn't wait behind the weight requests.
+            settle();
         } else {
             // Newest first: the cursor counts the dates read back from the end.
             var first = end - Weight.DAYS + 1;
@@ -1082,12 +1093,15 @@ class PersonalHistory extends PersonalReadJob {
     function ended(code) {
         if (!current()) { discard(); return; }
         _status = code;
-        if (_q["dirty"] != null) {
-            PersonalForegroundReads.stage = [6, 0, 0];
-            Store.flush();
-            _from = _q["dirty"] > _floor ? _q["dirty"] : _floor;
-            settleNext();
-        } else { completed(); }
+        if (_q["dirty"] != null) { settle(); }
+        else { completed(); }
+    }
+
+    private function settle() {
+        PersonalForegroundReads.stage = [6, 0, 0];
+        Store.flush();
+        _from = _q["dirty"] > _floor ? _q["dirty"] : _floor;
+        settleNext();
     }
 
     function settleNext() as Void {
@@ -1102,7 +1116,11 @@ class PersonalHistory extends PersonalReadJob {
             saveCursor();
             Connect.bump();
             Snap.refresh(_now, false);
-            completed();
+            if (_status != null) { completed(); }
+            else {
+                report();
+                next();
+            }
         }
     }
 

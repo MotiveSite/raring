@@ -2627,6 +2627,8 @@ class PersonalTestReads {
     var weightCode = null;
     // What the account screen said as each weight request went out.
     var shown = [] as Array;
+    // Today's Recovery as each of them went out.
+    var recovery = [] as Array;
     var heartFails = null;
     var heartCode = 500;
     var heartBad = null;
@@ -2636,6 +2638,8 @@ class PersonalTestReads {
     // as a row holding only the need, or no row at all when the date is the last of the two.
     var everyNight = false;
     var noSleep = [];
+    // With `everyNight`: each night has a need and HRV, enough for a Recovery score.
+    var scored = false;
     // A sleep row for today's night whose window is :missing or :reversed.
     var badWindow = null;
     // With a window: the night's sleep, in seconds, and its end as Garmin would send it.
@@ -2661,7 +2665,17 @@ class PersonalTestReads {
                 rows.add({"sleepNeed" => {"calendarDate" => date, "baseline" => 440}});
             } else if (none < 0) {
                 rows.add({"calendarDate" => date, "sleepTimeSeconds" => 25200, "sleepEndTimestampLocal" => (d.toLong() * 86400 + 24447) * 1000l});
+                if (scored) { rows[rows.size() - 1]["sleepNeed"] = {"actual" => 480}; }
             }
+        }
+        return rows;
+    }
+
+    private function hrvIn(url) {
+        var a = url.find("/daily/") + 7;
+        var rows = [];
+        for (var d = Calendar.parse(url.substring(a, a + 10)); d <= Calendar.parse(url.substring(url.length() - 10, null)); d++) {
+            rows.add({"calendarDate" => Clock.iso(d), "lastNightAvg" => 40 + d % 9});
         }
         return rows;
     }
@@ -2710,9 +2724,12 @@ class PersonalTestReads {
         if (url.find("maxmet") != null) { return vo2 ? [200, []] : [404, null]; }
         if (url.find(Weight.PATH) != null) {
             if (PersonalAppHost.actions != null) { shown.add(PersonalAppHost.actions.historyStatus()); }
+            var held = Store.day(day);
+            recovery.add(held == null ? null : held["rc"]);
             return weightCode == null ? [200, {"dailyWeightSummaries" => []}] : [weightCode, null];
         }
         if (url.find("hrv-service") != null) {
+            if (scored) { return [200, {"hrvSummaries" => hrvIn(url)}]; }
             if (hrvCode != null && Clock.iso(day).equals(date)) { return [hrvCode, null]; }
             if (hrvBefore != null && Clock.iso(day - 1).equals(date)) { return [hrvBefore, null]; }
             var rows = emptyToday && Clock.iso(day).equals(date) ? [] : [{"calendarDate" => date, "lastNightAvg" => 46}];
