@@ -329,10 +329,12 @@ module Stress {
     }
 
     class Session {
-        enum { BEGIN, LIVE, HISTORY, SLICE }
+        enum { BEGIN, LIVE, HISTORY, SLICE, GLANCE }
 
         var result;
         var hour;
+        // [time, value, recording] read as Last hour appeared, until a read begun since publishes.
+        var glance;
         var pending = true;
         private var _page;
         private var _timer;
@@ -344,8 +346,14 @@ module Stress {
 
         function start(now, tz, page) {
             var opened = _timer == null || !onStress();
+            var appeared = page == :stress && (_timer == null || _page != :stress);
             _page = page;
             var reset = observe(now, tz);
+            // Last hour's first frame has the watch's value; only the history waits.
+            var shown = hour == null ? result : hour;
+            if ((appeared || reset && page == :stress) && (shown == null || shown.at < now)) {
+                attempt(GLANCE, now, tz);
+            }
             if (_timer == null) {
                 if (!Stress.supportsLive() && !Stress.supportsHistory()) { pending = false; return; }
                 _timer = new Timer.Timer();
@@ -411,6 +419,7 @@ module Stress {
                 _read = null;
                 result = null;
                 hour = null;
+                glance = null;
                 _since = null;
                 pending = true;
             }
@@ -437,6 +446,11 @@ module Stress {
         private function attempt(read, now, tz) {
             try {
                 if (read == BEGIN) { return begin(now, tz); }
+                if (read == GLANCE) {
+                    var recording = Stress.recording();
+                    glance = [now, recording ? null : readLive(), recording];
+                    return true;
+                }
                 if (read == LIVE) { return readLive(); }
                 if (read == HISTORY) { return readHistory(_read.period()); }
                 return _read.step();
@@ -455,6 +469,7 @@ module Stress {
             observe(now, tz);
             var done = attempt(_read == null ? BEGIN : SLICE, now, tz);
             if (done == false) { schedule(50); return; }
+            if (done != null && glance != null && _read.at >= glance[0]) { glance = null; }
             if (done == :hour) {
                 hour = _read.preview;
                 schedule(50);
