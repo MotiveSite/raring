@@ -586,11 +586,6 @@ function appGlanceShowsRecoveryAndExertionAgainstTheAim(logger as Test.Logger) a
     Test.assert(SnapText.glance(null, T0)[:words][1].equals("Open for today"));
     today["e"] = null;
     Test.assert(SnapText.glance(today, T0)[:words][0].equals("Raring"));
-    // A weekly review owed comes before any of it.
-    today["rv"] = true;
-    Test.assert(SnapText.glance(today, T0)[:words][0].equals("Weekly review"));
-    today["e"] = 45;
-    Test.assert(SnapText.glance(today, T0)[:words][0].equals("Weekly review"));
     return true;
 }
 
@@ -748,15 +743,17 @@ function sleepPageExplainsWhatsMissingInOrder(logger as Test.Logger) as Boolean 
 }
 
 (:test)
-function glanceIgnoresLegacyBedtimeAndStillShowsReview(logger as Test.Logger) as Boolean {
+function glanceIgnoresLegacyBedtimeAndReviewFields(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.parse("2026-12-13");
     var bed = local(d, 22, 10);
     var s = {"t" => bed - 3600, "d" => d, "e" => 20, "r" => 72, "bt" => bed, "bn" => 480, "bd" => 60};
     var g = SnapText.glance(s, bed - 3600);
     Test.assert(g[:words] == null && g[:rec] == 72 && g[:e] == 20);
+    // A summary saved by an earlier build while a review was due.
     s["rv"] = true;
-    Test.assertEqual("Weekly review", SnapText.glance(s, bed)[:words][0]);
+    g = SnapText.glance(s, bed - 3600);
+    Test.assert(g[:words] == null && g[:rec] == 72 && g[:e] == 20);
     return true;
 }
 
@@ -1508,25 +1505,6 @@ function appARestartDoesNotCountAnActivityTwice(logger as Test.Logger) as Boolea
     return true;
 }
 
-(:test)
-function appUpdatesShowOnceAndOnTime(logger as Test.Logger) as Boolean {
-    fresh();
-    var d = Clock.day(T0, TZ);
-    var dd = {"rc" => 70, "c" => 5000, "t" => 40.0};
-    var morning = {:now => Clock.start(d, TZ) + 8 * 3600, :tz => TZ, :d => d, :dd => dd};
-    Test.assert(Nav.dueUpdate(morning) == :morning);
-    dd["mu"] = 1;
-    Test.assert(Nav.dueUpdate(morning) == null);
-    // Nothing is due after midday.
-    dd.remove("mu");
-    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 13 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
-    Test.assert(Nav.dueUpdate({:now => Clock.start(d, TZ) + 19 * 3600, :tz => TZ, :d => d, :dd => dd}) == null);
-    // A morning with nothing reliable about last night skips the update.
-    var bare = {:now => Clock.start(d, TZ) + 8 * 3600, :tz => TZ, :d => d, :dd => {"c" => 5000, "t" => 40.0}};
-    Test.assert(Nav.dueUpdate(bare) == null);
-    return true;
-}
-
 // Exercise the actual app entry and onShow without letting watch catch-up run.
 (:debug)
 function showInitialPage() {
@@ -1545,7 +1523,7 @@ class PageSwipe {
 }
 
 (:test)
-function appColdOpenReviewsBeforeShowingTheMorningUpdateOnce(logger as Test.Logger) as Boolean {
+function appColdOpenSetsUpFirstThenStaysOnTodayWithAReviewDue(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 18); // Monday.
     Nav.clock = local(d, 8, 0);
@@ -1554,17 +1532,34 @@ function appColdOpenReviewsBeforeShowingTheMorningUpdateOnce(logger as Test.Logg
     var setup = app.getInitialView()[0];
     Test.assert(setup instanceof Pages.ReviewView && !setup.results);
     Goals.confirm(d - 1, Goals.settings());
+    // Monday: last week's review is due and nothing stands before Today, on the
+    // first open of the morning with last night in, or on the next one.
+    for (var i = 0; i < 2; i++) {
+        coldForeground();
+        var page = openDashboard(new PageDc());
+        Test.assert(page.id == :dashboard && page.side == 0 && page.trail.size() == 0);
+    }
+    Test.assert(Plan.morning(Nav.context()) != null && Snap.reviewOwed(d) != null);
+    fresh();
+    return true;
+}
+
+(:test)
+function directLaunchesKeepTheirDestinationsWithAReviewDue(logger as Test.Logger) as Boolean {
+    fresh();
+    var d = Calendar.civil(2027, 1, 18); // Monday.
+    var bed = local(d, 22, 10);
+    Goals.confirm(d - 1, Goals.settings());
+    var app = new RaringApp();
+    app.onStart(sentReminder(d, bed));
+    var reminded = app.getInitialView()[0] as PageView;
+    Test.assert(reminded.id == :sleep && wrote(reminded, "Put the phone down"));
     coldForeground();
-    var review = app.getInitialView()[0];
-    Test.assert(review instanceof Pages.ReviewView && review.results && Store.day(d)["mu"] == null);
-    Goals.confirm(d, Goals.settings());
-    coldForeground();
-    Test.assert(Nav.dueUpdate(Nav.context()) == :morning);
-    openDashboard(new PageDc());
-    Test.assert(Store.day(d)["mu"] == 1);
-    coldForeground();
-    openDashboard(new PageDc());
-    Test.assert(Nav.dueUpdate(Nav.context()) == null);
+    app = new RaringApp();
+    app.onStart({:launchedFromComplication => 0});
+    var held = app.getInitialView()[0] as PageView;
+    held.onShow();
+    Test.assert(held.id == :sleep && held.key() == :recovery && Snap.reviewOwed(d) != null);
     fresh();
     return true;
 }
@@ -2103,19 +2098,17 @@ function appReviewShowsLastWeekBeforeTheGoals(logger as Test.Logger) as Boolean 
 }
 
 (:test)
-function appPagesStopForTheReviewOnceTheWeekCloses(logger as Test.Logger) as Boolean {
+function appPagesCarryOnWhenTheWeekClosesAndWeekOffersTheReview(logger as Test.Logger) as Boolean {
     fresh();
     Nav.clock = T0;
     Goals.confirm(Nav.context()[:d], Goals.settings());
     var page = new PageInputView(:today);
-    // A page above another goes back for the review to take its place.
-    page.pushed = true;
     var input = new Pages.PageDelegate(page);
+    Test.assert(wrote(new PageView(:week), "Goals ›"));
     Nav.clock = T0 + 7 * 86400;
     input.onNextPage();
-    Test.assert(page.id == :dashboard && page.side == 1);
-    input.onPreviousPage();
-    Test.assert(page.id == :dashboard && page.side == 1);
+    Test.assert(page.id == :stress);
+    Test.assert(wrote(new PageView(:week), "Review ›") && Snap.reviewOwed(Nav.context()[:d]) != null);
     Nav.clock = null;
     return true;
 }
@@ -3406,7 +3399,7 @@ function manualWindDownFollowsTheEveningThroughMidnightButNotPastFour(logger as 
 }
 
 (:test)
-function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
+function manualWindDownStaysWhenTheWeekCloses(logger as Test.Logger) as Boolean {
     fresh();
     var d = Calendar.civil(2027, 1, 17);
     var bed = local(d + 1, 0, 30);
@@ -3417,10 +3410,8 @@ function manualWindDownYieldsToWeeklyReview(logger as Test.Logger) as Boolean {
     try {
         Test.assert(page.openWind(Nav.context()) && wrote(page, "Put the phone down") && page.windTimer != null);
         Nav.clock = local(d + 1, 0, 0);
-        var dc = new PageDc();
-        drawn(page, dc);
-        Test.assert(dc.text.size() == 0 && page.windTimer == null);
-        Test.assert(new RaringApp().getInitialView()[0] instanceof Pages.ReviewView);
+        Test.assert(Snap.reviewOwed(d + 1) != null && wrote(page, "Put the phone down"));
+        Test.assert(new RaringApp().getInitialView()[0] instanceof PageView);
     } finally {
         page.onHide();
         fresh();
@@ -3704,16 +3695,15 @@ function notificationOpenRejectsUnrelatedMalformedOldOrInvalidPlans(logger as Te
 }
 
 (:test)
-function keepingTheWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as Test.Logger) as Boolean {
+function keepingTheFirstWeekRevalidatesTheReminderAgainstTheRefreshedPlan(logger as Test.Logger) as Boolean {
     var d = Calendar.civil(2027, 1, 18);
     var bed = local(d, 22, 10);
     for (var i = 0; i < 4; i++) {
         fresh();
-        if (i != 0) { Goals.confirm(d - 1, Goals.settings()); }
         var app = new RaringApp();
         app.onStart(sentReminder(d, bed));
         var initial = app.getInitialView()[0];
-        Test.assert(initial instanceof Pages.ReviewView && initial.results == (i != 0));
+        Test.assert(initial instanceof Pages.ReviewView && !initial.results);
         if (i == 1) { Nav.clock = bed + 1; }
         if (i == 2) { Store.putDay(d, {}); }
         if (i == 3) { seedCue(d, bed + 300); }
@@ -3931,7 +3921,8 @@ function syncNowKeepsAFailureForTheDayAndAnySuccessClearsIt(logger as Test.Logge
     var now = Nav.clock;
     var d = Clock.day(now, Clock.offset(now));
     var cases = [[Communications.BLE_CONNECTION_UNAVAILABLE, "Waiting for phone"], [500, "Couldn't sync"],
-        [Communications.NETWORK_RESPONSE_TOO_LARGE, "Couldn't sync"], [Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE, "Waiting for phone"]];
+        [Communications.NETWORK_RESPONSE_TOO_LARGE, "Couldn't sync"], [Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE, "Couldn't sync"],
+        [Communications.UNSUPPORTED_CONTENT_TYPE_IN_RESPONSE, "Couldn't sync"], [Communications.NETWORK_REQUEST_TIMED_OUT, "Couldn't sync"]];
     for (var i = 0; i < cases.size(); i++) {
         var t = now + 100 * (i + 1);
         gateAt(t);
@@ -4685,11 +4676,7 @@ function sickGlanceBeforeAnyExertionSaysSickOverTheBand(logger as Test.Logger) a
     s["e"] = 18;
     var other = SnapText.glance(s, T0 + 3 * 86400);
     Test.assert(other[:words][0].equals("Sick") && other[:words][1].equals("Open for today"));
-    // The weekly review still comes first.
-    s["rv"] = true;
-    Test.assert(SnapText.glance(s, T0)[:words][0].equals("Weekly review"));
     // Not sick it asks to open the app.
-    s["rv"] = false;
     s["sk"] = false;
     s["e"] = null;
     Test.assert(SnapText.glance(s, T0)[:words][0].equals("Raring"));

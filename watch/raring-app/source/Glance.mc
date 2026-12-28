@@ -7,7 +7,7 @@ import Toybox.Time;
 import Toybox.WatchUi;
 
 // The glance: Recovery and today's Exertion against its aim, or two lines
-// of words when a summary is unavailable or the weekly review is owed.
+// of words when a summary is unavailable.
 // It reads only the summary the app keeps (Snap), so the glance
 // process loads almost nothing. One press from the face, so it's the
 // cheapest look.

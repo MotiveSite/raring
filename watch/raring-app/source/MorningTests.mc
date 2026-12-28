@@ -159,6 +159,9 @@ function thisMorningKeepsThreeDaysAndSaysWhatHappened(logger as Test.Logger) as 
     Test.assertEqual("Asked 2×, first 06:00", lines[1]);
     Test.assertEqual("Answered 06:11", lines[2]);
     Test.assertEqual("Earlier: No phone", lines[3]);
+    Test.assertEqual("No phone", MorningPage.result(Communications.BLE_HOST_TIMEOUT));
+    Test.assertEqual("Failed -300", MorningPage.result(Communications.NETWORK_REQUEST_TIMED_OUT));
+    Test.assertEqual("Failed -1002", MorningPage.result(Communications.UNSUPPORTED_CONTENT_TYPE_IN_RESPONSE));
     Test.assert(lines.indexOf("Recovery not ready") >= 0 && lines.indexOf("Exertion blank") >= 0);
     return true;
 }

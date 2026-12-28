@@ -17,7 +17,7 @@ If Garmin rejects a replacement key, Raring keeps the old one. Check what you pa
 ## Use Raring
 
 - **Today:** Use Recovery to understand how you came into the day and Effort against your daily aim to decide what more is reasonable. See which workouts and everyday movement added it up, and how the last two weeks fit their aims.
-- **This week:** Choose attainable Strength, Zone 2 and Zone 4–5 goals. See what counts and what is left, then review the week before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
+- **This week:** Choose attainable Strength, Zone 2 and Zone 4–5 goals. See what counts and what is left, then review the week, when you choose, before keeping or adjusting your goals. A missed or unmeasured day is not a reason to chase a target.
 - **Over time:** Use longer trends such as resting heart rate, HRV, VO₂ max, weight and Garmin's Fitness Age when available to notice change, not to judge a single day.
 
 Raring opens on Today. Up and Down move between five topics: Raring, Stress, Recovery, Week and Bigger picture. Swipe left for a topic's next page and tap a number or anything marked › to open what is behind it. Start opens the menu on Today, and elsewhere the page's own action or a list of its pages. Back returns to where you came from, then to Today, and leaves from there. The app is black day and night; only Raring Face has a light theme. Raring uses Garmin's sleep window and overnight HRV, and estimates resting heart rate from the lowest qualifying 30-minute stretch inside that window. Missing readings are unavailable, not zero.

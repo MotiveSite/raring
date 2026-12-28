@@ -29,11 +29,10 @@ module Snap {
         if (!(rec instanceof Number)) { rec = null; }
         var ill = sick();
         var tg = aim(d, dd, e, rec, ill);
-        var owed = reviewOwed(d) != null;
         var s = {"t" => now, "d" => d,
             "e" => e == null ? null : e.toNumber(),
             "lo" => tg == null ? null : tg[0], "hi" => tg == null ? null : tg[1], "pv" => tg == null ? null : tg[2],
-            "r" => rec, "rv" => owed, "sk" => ill,
+            "r" => rec, "sk" => ill,
             "w" => PersonalReads.record() != null && !PersonalReads.stopped() && !Connect.hasRecoveryInputs(dd)};
         Store.put("sn", s);
         publish(s);
@@ -160,7 +159,7 @@ module SnapText {
         return [(e - hi).toString(), "past"];
     }
 
-    // The weekly review comes first. Otherwise a summary from
+    // A summary from
     // another day, or without Exertion, says nothing about today: two lines
     // of words ask to open the app. Otherwise Recovery with its word, and
     // Exertion with what is left to its aim; while the aim is still being
@@ -168,7 +167,6 @@ module SnapText {
     // I'm sick it says "Sick" instead, with the usual band as the box,
     // learned or not, and in words "Usual 14–22" when the day has no Exertion yet.
     function glance(s, now) {
-        if (s != null && s["rv"] == true) { return {:words => ["Weekly review", "Keep or edit your week"]}; }
         var today = s != null && s["d"] == Clock.day(now, Clock.offset(now));
         var sick = s != null && s["sk"] == true;
         if (!today || s["e"] == null) {

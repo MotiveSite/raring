@@ -75,9 +75,8 @@ module Nav {
         return c;
     }
 
-    // The first screen: a due weekly review before anything else, whatever
-    // the route into the app (launcher, glance, face shortcut). Back leaves
-    // the app from it; keeping the goals moves on to the dashboard.
+    // The first screen. Only the first goal setup comes before it, whatever the
+    // route into the app; a due weekly review waits in Week.
     function first() {
         if (DEMO != null) {
             Pages.Demo.start();
@@ -101,12 +100,11 @@ module Nav {
             }
             if (open != null) { return page(open); }
         }
-        var c = context();
-        if (Snap.reviewOwed(c[:d]) != null) { return reviewScreen(); }
-        return entry(c);
+        if (Goals.closedSettings() == null) { return reviewScreen(); }
+        return entry(context());
     }
 
-    // Called after the setup/review gate, using the current snapshot and time.
+    // Called after the setup gate, using the current snapshot and time.
     function entry(c) {
         var route = takeRoute();
         if (route != null) {
@@ -192,16 +190,6 @@ module Nav {
     // Pushes a screen and keeps the one underneath for Back.
     function open(view, delegate) {
         WatchUi.pushView(view, delegate, WatchUi.SLIDE_LEFT);
-    }
-
-    // The first open of a morning with something to say about last night shows
-    // that update once. Mornings are before noon; the update is marked shown
-    // when it opens, so the second open goes straight to Raring Today.
-    function dueUpdate(c) {
-        var dd = c[:dd];
-        if (dd == null) { return null; }
-        if (Clock.secondOf(c[:now], c[:tz]) < 12 * 3600 && dd["mu"] != 1 && Plan.morning(c) != null) { return :morning; }
-        return null;
     }
 
     // The view can paint saved data while this catches up. On the foreground VM,

@@ -310,6 +310,22 @@ def overlay(name, source, case=None):
         adapter = 'PersonalServiceTransport' if case in CLOSED else 'PersonalPassiveTransport'
         patch('function getServiceDelegate() { return [new RaringService()]; }',
               f'function getServiceDelegate() {{ Connect.transport = new {adapter}(); return [new RaringService()]; }}')
+        if case == 'app-publication':
+            # The first pass, before the app has opened and with the weekly review due, reads the synthetic day.
+            patch('    function collectTemporal(now) {\n        Collect.run(now);\n    }',
+                  '''    function collectTemporal(now) {
+        Source.feed = method(:noPulse);
+        Source.activityFeed = method(:noActivities);
+        Source.stepsFeed = 0;
+        Source.scheduleFeed = [null, null];
+        if (Store.get("sn") == null) {
+            Store.putDay(Clock.day(now, Clock.offset(now)), {"c" => 10000, "t" => 6.0, "s" => 0, "rc" => 72, "mu" => 1, "eu" => 1});
+        }
+        Collect.run(now);
+    }
+
+    function noPulse(from, now) { return null; }
+    function noActivities() { return null; }''')
         if case not in ('app-publication', 'closed-stop-and-settings'):
             patch('function getGlanceView() { return [new RaringGlance()]; }',
                   'function getGlanceView() { Connect.transport = new PersonalPassiveTransport(); return [new RaringGlance()]; }')
@@ -377,7 +393,9 @@ def overlay(name, source, case=None):
         patch('        var w = dc.getWidth();', '        System.println("APP glance-passive");\n        var w = dc.getWidth();')
     elif name == 'Glance.mc' and case == 'app-publication':
         patch('        var w = dc.getWidth();', '''        if (g[:rec] == 72 && g[:e] == 31) { System.println("APP glance-fresh"); }
-        else if (g[:words] != null) { System.println("APP glance-empty"); }
+        else if (g[:rec] == 72 && g[:e] == 28) { System.println("APP glance-pass"); }
+        // The first pass races this draw; draw again until it has stored its summary.
+        else if (SnapText.get() == null) { WatchUi.requestUpdate(); }
         var w = dc.getWidth();''')
     elif name == 'Snap.mc' and case == 'app-publication':
         source = 'import Toybox.StringUtil;\nimport Toybox.System;\n' + source
@@ -766,7 +784,7 @@ def walk(runner, root, prg, server, theme, phase_name, steps, cold):
         with key_check.process(['monkeydo', str(prg), runner.DEVICE], env=env,
                                cwd=prg.parent, stdout=subprocess.PIPE) as app:
             if glance_phase:
-                expected = {'publication': 'glance-empty', 'publication-glance': 'glance-fresh'}.get(phase_name, 'glance-passive')
+                expected = {'publication': 'glance-pass', 'publication-glance': 'glance-fresh'}.get(phase_name, 'glance-passive')
                 result = subprocess.run([os.environ['WATCH_SIM_WAIT_FOR'], '--log', str(glance_log), '--until',
                                          f'APP {expected}|{runner.FAILURE}', '--pid', str(sim.pid), '--timeout', '20'],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
