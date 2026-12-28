@@ -31,7 +31,7 @@ module WeightTestData {
     function seed(now, revision) {
         var day = PersonalReads.today(now);
         Store.put(PersonalReads.KEY, {"version" => 1, "revision" => revision, "key" => "synthetic-weight-key"});
-        Store.put(PersonalReads.IMPORTED, {"revision" => revision, "end" => day});
+        Store.put(PersonalForegroundReads.IMPORTED, {"revision" => revision, "end" => day});
         Store.put("ga", now);
         return day;
     }
@@ -890,7 +890,7 @@ function weightVisitWaitsForTheSlotAndEssentialReads(logger as Test.Logger) as B
     Menu.syncing = true;
     biggerPage(topic, Nav.context(), :weight);
     Menu.syncing = false;
-    Store.drop(PersonalReads.IMPORTED);
+    Store.drop(PersonalForegroundReads.IMPORTED);
     biggerPage(topic, Nav.context(), :weight);
     Test.assert(net.count == 0);
     WeightTestData.seed(T0, 1);
@@ -1186,7 +1186,7 @@ function weightTransportUsesTheSharedForegroundGateAndOfficialReads(logger as Te
     var net = new WeightTestTransport();
     Connect.transport = net;
     var tail = Weight.tail(d);
-    Store.drop(PersonalReads.IMPORTED);
+    Store.drop(PersonalForegroundReads.IMPORTED);
     Test.assert(!Weight.start(T0, tail, net.method(:done)) && net.count == 0);
     WeightTestData.seed(T0, 1);
     Store.drop("ga");
@@ -1425,7 +1425,7 @@ function weightIsPartOfTheImportsProgressAndItsFailureLeavesTheNightsDone(logger
             Test.assert(Weight.unread(saved, d) && saved["days"].size() == 0 && saved["failed"] == true);
             Test.assert(status.indexOf("Weight not all read") > 0);
         } else {
-            var q = Store.get(PersonalReads.CURSOR);
+            var q = Store.get(PersonalForegroundReads.CURSOR);
             Test.assert(actions.historyRetry() && q["phase"] == 5 && q["next"] == 0);
         }
     }

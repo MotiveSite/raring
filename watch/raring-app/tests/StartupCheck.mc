@@ -34,7 +34,7 @@ module StartupCheck {
             Goals.confirm(d, [[1, 2], [1, 135], [1, 25]]);
             Store.put("cs", {"at" => NOW - (STARTUP_STRESS ? Collect.LOOKBACK : 300)});
             Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "synthetic-startup"});
-            Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
+            Store.put(PersonalForegroundReads.IMPORTED, {"revision" => 1, "end" => d});
             Store.put("fx", NOW);
             Snap.refresh(NOW, false);
             Store.drop(Store.USUAL);

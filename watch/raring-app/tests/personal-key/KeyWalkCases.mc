@@ -360,7 +360,7 @@ module KeyWalkData {
         if (!"new".equals(seed)) {
             Store.put("gz", [today, 7 * 3600 + 15 * 60]);
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => REVISION, "key" => PersonalKeyInput.oldKey});
-            Store.put(PersonalReads.IMPORTED, {"end" => today, "revision" => REVISION});
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => today, "revision" => REVISION});
             if ("stopped".equals(seed)) { Store.put(PersonalReads.STOPPED, REVISION); }
         }
         Store.put("fx", KeyWalk.NOW);

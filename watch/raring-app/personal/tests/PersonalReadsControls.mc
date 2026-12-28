@@ -201,7 +201,7 @@ class PersonalReadsControlRun {
         _net.deliver(-402, null);
         if (!check(sleepWindow(first, 1), "incorrect single-day retry window")) { return; }
         _net.deliver(-402, null);
-        var q = Store.get(PersonalReads.CURSOR);
+        var q = Store.get(PersonalForegroundReads.CURSOR);
         if (!check(_code == -402 && q["next"] == first && q["width"] == 1 && Store.day(first) == null,
                 "oversized single night advanced cursor")) { return; }
         tick(60);
@@ -237,7 +237,7 @@ class PersonalReadsControlRun {
 
     function throttled(code, nights) as Void {
         if (!check(code == 429 && nights == 1, "wrong history throttle completion")) { return; }
-        var q = Store.get(PersonalReads.CURSOR);
+        var q = Store.get(PersonalForegroundReads.CURSOR);
         var first = _day - 59;
         if (!check(q["next"] == first + 1 && q["end"] == _day && Store.day(first)["sl"] == 420,
                 "throttled history lost its durable boundary")) { return; }
@@ -248,7 +248,7 @@ class PersonalReadsControlRun {
         var requests = _net.count;
         tick(60);
         if (!check(PersonalReads.stopped() && nothing(Connect.clock) && _net.count == requests &&
-                Store.get(PersonalReads.CURSOR)["next"] == first + 1 && Store.get(PersonalReads.KEY)["revision"] == 2,
+                Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 1 && Store.get(PersonalReads.KEY)["revision"] == 2,
                 "definitive denial did not retain history and stop all reads")) { return; }
         // Record the journal image between the day write and the cursor advance.
         var day = _day - 1;
@@ -268,7 +268,7 @@ class PersonalReadsControlRun {
         if (!check(oldTime instanceof Number, "cold restart did not load the test clock")) { return; }
         if (!check(Connect.backedOff(oldTime - 61) && !Connect.backedOff(oldTime - 60), "cold restart lost shared throttle")) { return; }
         Connect.clock = oldTime + Clock.DAY * 3;
-        var q = Store.get(PersonalReads.CURSOR);
+        var q = Store.get(PersonalForegroundReads.CURSOR);
         var first = _day - 59;
         var saved = Store.day(first);
         if (!check(PersonalReads.stopped() && nothing(Connect.clock) && _net.count == 0 && q instanceof Dictionary &&
@@ -277,13 +277,13 @@ class PersonalReadsControlRun {
         seed(3);
         if (!check(!PersonalReads.stopped() && PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false),
                 "verified revision did not unblock history")) { return; }
-        q = Store.get(PersonalReads.CURSOR);
+        q = Store.get(PersonalForegroundReads.CURSOR);
         if (!check(q["end"] == _day && q["revision"] == 3 && Store.get(PersonalReads.STOPPED) == null,
                 "renewal did not rebind the original cursor")) { return; }
         _net.deliver(200, PersonalFixture.token());
         if (!check(sleepWindow(first + 3, 1), "rolling retention used expired dates")) { return; }
         _net.deliver(-403, null);
-        if (!check(_code == -403 && Store.get(PersonalReads.CURSOR)["next"] == first + 3 && !PersonalReads.stopped(),
+        if (!check(_code == -403 && Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 3 && !PersonalReads.stopped(),
                 "failed renewal read advanced cursor or stopped sync")) { return; }
         tick(60);
         var now = Connect.clock;
@@ -305,7 +305,7 @@ class PersonalReadsControlRun {
         tick(60);
         var cut = Store.get("personalControlCut");
         if (!check(cut instanceof Dictionary, "missing interrupted journal on disk")) { return; }
-        Store.put(PersonalReads.CURSOR, cut);
+        Store.put(PersonalForegroundReads.CURSOR, cut);
         Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:journalStopped), null, false, true, false),
                 "interrupted day did not resume")) { return; }
@@ -317,7 +317,7 @@ class PersonalReadsControlRun {
     }
 
     function journalStopped(code, nights) {
-        if (!check(code == Communications.BLE_CONNECTION_UNAVAILABLE && Store.get(PersonalReads.CURSOR)["next"] == _day,
+        if (!check(code == Communications.BLE_CONNECTION_UNAVAILABLE && Store.get(PersonalForegroundReads.CURSOR)["next"] == _day,
                 "journal did not advance after the committed day")) { return; }
         fitnessResume();
     }
@@ -329,7 +329,7 @@ class PersonalReadsControlRun {
         Reads.put("vo", month - 1, 43, Reads.KEEP_VO2);
         // A cold cursor can have the decoded reply and the destination write,
         // but not the next-work write. Neither requires another month request.
-        Store.put(PersonalReads.CURSOR, {"end" => end, "first" => end - 59, "next" => month - 1,
+        Store.put(PersonalForegroundReads.CURSOR, {"end" => end, "first" => end - 59, "next" => month - 1,
             "revision" => 3, "phase" => 4, "width" => 1, "dirty" => null, "fitness" => 54});
         Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "journaled month not resumed")) { return; }
@@ -340,7 +340,7 @@ class PersonalReadsControlRun {
         _net.deliver(200, [{"generic" => {"calendarDate" => Clock.iso(first), "vo2MaxValue" => 48}}]);
         var vo = Store.get("vo");
         if (!check(_code == 200 && vo.size() == 2 && vo[0][1] == 43 && vo[1][1] == 48 &&
-                Store.get(PersonalReads.CURSOR) == null, "running import overwrote a native point")) { return; }
+                Store.get(PersonalForegroundReads.CURSOR) == null, "running import overwrote a native point")) { return; }
         tick(60);
         Store.drop(PersonalReads.BEARER);
         if (!check(!PersonalForegroundReads.history(Connect.clock, null, null, false, true, false) &&
@@ -349,9 +349,9 @@ class PersonalReadsControlRun {
         if (!check(sleepWindow(end - 59, 5), "Read again did not reset the import range")) { return; }
         _net.deliver(Communications.BLE_CONNECTION_UNAVAILABLE, null);
         // Clipped windows must shrink by the size that was actually requested.
-        var q = Store.get(PersonalReads.CURSOR);
+        var q = Store.get(PersonalForegroundReads.CURSOR);
         q["next"] = end - 1;
-        Store.put(PersonalReads.CURSOR, q);
+        Store.put(PersonalForegroundReads.CURSOR, q);
         tick(60);
         Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "last two nights retry refused")) { return; }
@@ -360,17 +360,17 @@ class PersonalReadsControlRun {
         _net.deliver(-402, null);
         if (!check(sleepWindow(end - 1, 1), "history repeated a clipped two-date window")) { return; }
         _net.deliver(-402, null);
-        q = Store.get(PersonalReads.CURSOR);
+        q = Store.get(PersonalForegroundReads.CURSOR);
         q["width"] = 5;
         q["next"] = end;
-        Store.put(PersonalReads.CURSOR, q);
+        Store.put(PersonalForegroundReads.CURSOR, q);
         tick(60);
         Store.drop(PersonalReads.BEARER);
         if (!check(PersonalForegroundReads.history(Connect.clock, method(:done), null, false, true, false), "last night retry refused")) { return; }
         _net.deliver(200, PersonalFixture.token());
         if (!check(sleepWindow(end, 1), "history did not clip its last window")) { return; }
         _net.deliver(-402, null);
-        if (!check(_code == -402 && _net.reply == null && Store.get(PersonalReads.CURSOR)["next"] == end,
+        if (!check(_code == -402 && _net.reply == null && Store.get(PersonalForegroundReads.CURSOR)["next"] == end,
                 "history retried a clipped single-date response")) { return; }
         recoveryAcrossRetention();
     }
@@ -404,7 +404,7 @@ class PersonalReadsControlRun {
         if (!check(Store.day(yesterday)["rc"] == _recovery, "unchanged morning reply rewrote saved Recovery")) { return; }
         // History was interrupted after writing today's inputs but before settling them.
         Store.putDay(_day, {"hv" => 64, "rh" => 52, "sl" => 420, "nd" => 420, "nb" => 480});
-        Store.put(PersonalReads.CURSOR, {"end" => _day, "first" => _day - 59, "next" => _day + 1,
+        Store.put(PersonalForegroundReads.CURSOR, {"end" => _day, "first" => _day - 59, "next" => _day + 1,
             "revision" => 3, "phase" => 2, "width" => 5, "dirty" => _day, "recovery" => _day});
         tick(60);
         Store.drop(PersonalReads.BEARER);

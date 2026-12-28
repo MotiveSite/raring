@@ -42,7 +42,7 @@ function heldMorning(h, m) {
     var now = local(PersonalReads.today(T0), h, m);
     connected(now);
     // The first import of past nights is done.
-    Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => PersonalReads.today(now)});
+    Store.put(PersonalForegroundReads.IMPORTED, {"revision" => 1, "end" => PersonalReads.today(now)});
     var server = new PersonalTestReads();
     server.emptyToday = true;
     var net = new HeldNet(server);

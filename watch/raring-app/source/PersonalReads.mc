@@ -190,14 +190,10 @@ module PersonalReads {
 
 }
 
-// What only the open app reads, outside the temporal image.
-module PersonalReads {
-    const CURSOR = "personalHistory";
-    const IMPORTED = "personalThrough";
-}
-
 // Only the foreground opens these jobs; the temporal image needs the morning reader alone.
 module PersonalForegroundReads {
+    const CURSOR = "personalHistory";
+    const IMPORTED = "personalThrough";
     // Where the steps of a job's own work are scheduled, for tests: an object with invoke(callback).
     // Null means a timer.
     var pace = null;
@@ -458,8 +454,8 @@ module PersonalForegroundReads {
     function historyDue(now) {
         var r = PersonalReads.record();
         if (r == null || PersonalReads.stopped()) { return false; }
-        if (Store.get(PersonalReads.CURSOR) instanceof Dictionary) { return true; }
-        var imported = Store.get(PersonalReads.IMPORTED);
+        if (Store.get(PersonalForegroundReads.CURSOR) instanceof Dictionary) { return true; }
+        var imported = Store.get(PersonalForegroundReads.IMPORTED);
         return !(imported instanceof Dictionary) ||
             (imported["revision"] != r["revision"] && imported["end"] < PersonalReads.today(now));
     }
@@ -470,12 +466,12 @@ module PersonalForegroundReads {
     // History and manual sync report a discarded job with a null code.
     function history(now, done, progress, held, own, again) {
         var d = PersonalReads.today(now);
-        var q = Store.get(PersonalReads.CURSOR);
+        var q = Store.get(PersonalForegroundReads.CURSOR);
         var r = PersonalReads.record();
         if (r == null) { return false; }
         if (again || !(q instanceof Dictionary)) {
             var first = d - Store.KEEP_DAYS + 1;
-            var imported = Store.get(PersonalReads.IMPORTED);
+            var imported = Store.get(PersonalForegroundReads.IMPORTED);
             if (!again && imported instanceof Dictionary) {
                 if (imported["revision"] == r["revision"] || imported["end"] >= d) { return false; }
                 var through = imported["end"];
@@ -874,7 +870,7 @@ class PersonalHistory extends PersonalReadJob {
         saveCursor();
     }
 
-    private function saveCursor() { Store.put(PersonalReads.CURSOR, _q); }
+    private function saveCursor() { Store.put(PersonalForegroundReads.CURSOR, _q); }
 
     // Tells the account screen where the import is: its phase and how far through the 60 days it has read.
     private function report() {
@@ -1123,8 +1119,8 @@ class PersonalHistory extends PersonalReadJob {
         if (_status == 200 && current()) {
             var end = _q["end"];
             var revision = _q["rebound"] == true && end < PersonalReads.today(_now) ? null : _revision;
-            Store.put(PersonalReads.IMPORTED, {"end" => end, "revision" => revision, "days" => _q["days"], "nights" => _nights});
-            Store.drop(PersonalReads.CURSOR);
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => end, "revision" => revision, "days" => _q["days"], "nights" => _nights});
+            Store.drop(PersonalForegroundReads.CURSOR);
             Connect.heard();
         }
         var done = finish();

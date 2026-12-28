@@ -67,7 +67,7 @@ module MorningPage {
         var d = r[0];
         var dd = Store.readDay(Store.dayKey(d));
         var sleep = r[7] != null || (dd != null && dd["sl"] != null);
-        var hrv = r[8] != null || Connect.hasHrv(dd);
+        var hrv = r[8] != null || Plan.hasHrv(dd);
         var ready = r[9] != null || (dd != null && dd["rc"] != null);
         var out = {:head => ready ? "Recovery ready" : d == today ? "No Recovery yet" : "No Recovery",
             :why => null, :asked => null, :at => time(r[9]),

@@ -113,7 +113,3 @@ module Connect {
         Store.put("sc", (c instanceof Number ? c : 0) + 1);
     }
 }
-
-module Connect {
-    function hasHrv(dd) { return dd != null && dd["hv"] != null; }
-}

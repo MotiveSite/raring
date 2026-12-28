@@ -4156,7 +4156,7 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     }
     var before = PersonalRanges.sleepRows([empty], d, d);
     Test.assert(before[key].size() == 1 && before[key]["nb"] == 480);
-    Test.assert(!Connect.hasNight(before[key]) && !Connect.hasHrv(before[key]));
+    Test.assert(!Connect.hasNight(before[key]) && !Plan.hasHrv(before[key]));
     return true;
 }
 
@@ -4812,7 +4812,7 @@ function lastNightSuggestsSickWhenBothReadingsAreWellOut(logger as Test.Logger) 
     Test.assert(!suggested(d, 56, 46));
     // Exactly 1.5 spreads counts: the resting heart rate at 51.5 against a spread of 1.
     var nights = Score.nights(d, new Lang.Method(Store, :day));
-    Test.assert(Score.unwell(47, 51.5, nights) && !Score.unwell(47, 51.4, nights));
+    Test.assert(Plan.unwell(47, 51.5, nights) && !Plan.unwell(47, 51.4, nights));
     return true;
 }
 
@@ -5785,7 +5785,7 @@ function importWithADateThatFails(code, body) {
     for (var i = 1; i <= 4; i++) { server.heart[Clock.iso(d - i)] = dayHeart(d - i, tz, 52); }
     server.heartCode = code;
     if (body == null) { server.heartFails = Clock.iso(d - 4); } else { server.heartBad = Clock.iso(d - 4); }
-    Store.put(PersonalReads.CURSOR, {"end" => d, "first" => d - 4, "next" => d - 4, "phase" => 2, "width" => 5, "revision" => 1});
+    Store.put(PersonalForegroundReads.CURSOR, {"end" => d, "first" => d - 4, "next" => d - 4, "phase" => 2, "width" => 5, "revision" => 1});
     var pace = pacing();
     Test.assert(PersonalForegroundReads.history(now, null, null, false, true, false));
     pace.drain();
@@ -5805,7 +5805,7 @@ function importMarksADateGarminWillNeverAnswerReadAndGoesOn(logger as Test.Logge
         Test.assert(!Store.day(d - 3).hasKey("rh"));
         Test.assertEqual(52, Store.day(d - 1)["rh"]);
         // The import went past phase 2, to Fitness Age.
-        var cursor = Store.get(PersonalReads.CURSOR);
+        var cursor = Store.get(PersonalForegroundReads.CURSOR);
         Test.assert(cursor == null || cursor["phase"] >= 3);
     }
     return true;
@@ -5838,7 +5838,7 @@ function importKeepsItsPlaceWhenTheFailureMayPass(logger as Test.Logger) as Bool
         var server = run[0];
         var d = run[1];
         Test.assertEqual(1, server.heartAsked.size());
-        var cursor = Store.get(PersonalReads.CURSOR);
+        var cursor = Store.get(PersonalForegroundReads.CURSOR);
         Test.assert(cursor["phase"] == 2 && cursor["next"] == d - 4);
         Test.assert(!Store.day(d - 3).hasKey("rh") && Store.get("pt") == null);
     }
@@ -5864,11 +5864,11 @@ function fillTakesALateWindowAfterAnImportThatCompletedWithoutOne(logger as Test
     personalTransport(server);
     // Garmin gave night d - 2 no window when the import read it.
     Store.putDay(d - 2, {"sl" => 420, "hv" => 50});
-    Store.put(PersonalReads.CURSOR, {"end" => d, "first" => d - 59, "next" => d - 59, "phase" => 2, "width" => 5, "revision" => 1});
+    Store.put(PersonalForegroundReads.CURSOR, {"end" => d, "first" => d - 59, "next" => d - 59, "phase" => 2, "width" => 5, "revision" => 1});
     var pace = pacing();
     Test.assert(PersonalForegroundReads.history(now, null, null, false, true, false));
     pace.drain();
-    Test.assert(Store.get(PersonalReads.CURSOR)["phase"] >= 3 && server.heartAsked.size() == 0 && !PersonalForegroundReads.fillDue(now + 2000));
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR)["phase"] >= 3 && server.heartAsked.size() == 0 && !PersonalForegroundReads.fillDue(now + 2000));
     // The window arrives later, and the next open takes the night.
     fillableNight(server, d - 2, tz);
     gateAt(now + 2000);
@@ -5979,7 +5979,7 @@ function openQuietly(d, now) {
     var net = new Stalled();
     Connect.transport = net;
     WeightTestData.held(d, now + 600);
-    Store.put(PersonalReads.IMPORTED, {"end" => d, "revision" => 1});
+    Store.put(PersonalForegroundReads.IMPORTED, {"end" => d, "revision" => 1});
     Store.put("personalMorning", d);
     Store.put("fx", now + 600);
     gateAt(now + 600);
@@ -6230,7 +6230,7 @@ function importCutShort(steps) {
     var pace = pacing();
     Test.assert(PersonalForegroundReads.history(now, null, null, false, true, false));
     for (var i = 0; i < steps && pace.queue.size() > 0; i++) { pace.next(); }
-    Test.assert(Store.get(PersonalReads.CURSOR) != null);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) != null);
     var kept = Store.fake;
     fresh();
     Store.fake = kept;
@@ -6267,7 +6267,7 @@ function anImportCutOffByTheAppClosingStartsAgainByItselfWhenTheGateOpens(logger
     retry.next();
     pace.drain();
     Test.assert(net.calls.size() > 0);
-    Test.assert(Store.get(PersonalReads.CURSOR) == null && Store.get(PersonalReads.IMPORTED) != null);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && Store.get(PersonalForegroundReads.IMPORTED) != null);
     Test.assert(!PersonalForegroundReads.historyDue(now + 300) && retry.queue.size() == 0);
     Test.assert(PersonalAppHost.status(now + 300) == null || !PersonalAppHost.status(now + 300).equals("Reading your nights"));
     return true;
@@ -6285,7 +6285,7 @@ function aFirstImportDoesNotWaitForTheRoutineMorningRead(logger as Test.Logger) 
     PersonalAppHost.opening(now);
     PersonalAppHost.resume();
     Test.assertEqual(1, net.calls);
-    Test.assert(Store.get(PersonalReads.CURSOR) != null && Store.get("ga") == null && PersonalReads.due(now, true));
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) != null && Store.get("ga") == null && PersonalReads.due(now, true));
     Test.assert(!PersonalForegroundReads.opening(now, null) && net.calls == 1);
     net.reply.invoke(500, null);
     Test.assert(PersonalAppHost.actions.historyRetry() && PersonalAppHost.retryPace.queue.size() == 1);
@@ -6309,7 +6309,7 @@ function importFailingForTheAccount(code) {
     server.heartCode = code;
     server.heartFails = Clock.iso(d - 4);
     server.vo2 = true;
-    Store.put(PersonalReads.CURSOR, {"end" => d, "first" => d - 4, "next" => d - 4, "phase" => 2, "width" => 5, "revision" => 1});
+    Store.put(PersonalForegroundReads.CURSOR, {"end" => d, "first" => d - 4, "next" => d - 4, "phase" => 2, "width" => 5, "revision" => 1});
     PersonalAppHost.enter();
     PersonalAppHost.retryPace = new QueuedPace();
     return [server, d, now, pacing()];
@@ -6337,7 +6337,7 @@ function anImportThatFailsMidwayStartsAgainByItself(logger as Test.Logger) as Bo
         run[3].drain();
         Test.assertEqual(52, Store.day(d - 3)["rh"]);
         Test.assertEqual(52, Store.day(d - 1)["rh"]);
-        Test.assert(Store.get(PersonalReads.CURSOR) == null && actions.historyDone());
+        Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && actions.historyDone());
     }
     return true;
 }
@@ -6359,7 +6359,7 @@ function aRetryTheGateHoldsBackGivesTheAccountItsChoicesBack(logger as Test.Logg
     gateAt(now + Connect.GAP + 1);
     retry.next();
     run[3].drain();
-    Test.assert(Store.get(PersonalReads.CURSOR) == null && actions.historyDone());
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && actions.historyDone());
     return true;
 }
 
@@ -6381,7 +6381,7 @@ function anImportThatKeepsFailingStopsStartingAgainAndLeavesItToThePerson(logger
     }
     Test.assertEqual(0, retry.queue.size());
     Test.assertEqual("Your saved data is safe.", actions.historyStatus()[1]);
-    Test.assert(actions.historyRetry() && Store.get(PersonalReads.CURSOR) != null);
+    Test.assert(actions.historyRetry() && Store.get(PersonalForegroundReads.CURSOR) != null);
     // The next open takes it up again.
     run[0].heartFails = null;
     gateAt(now + 1000);
@@ -6389,7 +6389,7 @@ function anImportThatKeepsFailingStopsStartingAgainAndLeavesItToThePerson(logger
     PersonalAppHost.opening(now + 1000);
     run[3].drain();
     Test.assertEqual(52, Store.day(run[1] - 3)["rh"]);
-    Test.assert(Store.get(PersonalReads.CURSOR) == null);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null);
     return true;
 }
 
@@ -6415,7 +6415,7 @@ function aThrottledImportWaitsOutGarminsBackoffThenStartsAgain(logger as Test.Lo
     retry.next();
     run[3].drain();
     Test.assertEqual(52, Store.day(run[1] - 3)["rh"]);
-    Test.assert(Store.get(PersonalReads.CURSOR) == null);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null);
     return true;
 }
 
@@ -6472,13 +6472,13 @@ function anImportOfSixtyDaysWithTwoEmptyShowsAllSixtyAndTheTimeItEnded(logger as
     var actions = PersonalAppHost.actions;
     Test.assert(actions.history(run[1], false));
     run[2].drain();
-    var read = Store.get(PersonalReads.IMPORTED);
+    var read = Store.get(PersonalForegroundReads.IMPORTED);
     Test.assertEqual(60, read["days"]);
     Test.assertEqual(58, read["nights"]);
     // The import reads the whole weight window too, past the 60 nights.
     var weights = Weight.load(Weight.revision());
     Test.assert(!Weight.unread(weights, d) && weights["days"].size() == Weight.DAYS);
-    Test.assert(Store.get(PersonalReads.CURSOR) == null && PersonalForegroundReads.stage == null);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && PersonalForegroundReads.stage == null);
     // Complete, with the days that had no sleep named plainly, and the time it ended, with no second sync.
     Test.assert(actions.historyVisible() && actions.historyDone() && !actions.historyRetry());
     var status = actions.historyStatus();
@@ -6502,12 +6502,12 @@ function anImportOfSixtyDaysWithTwoEmptyShowsAllSixtyAndTheTimeItEnded(logger as
 function upgradingAnOlderImportKeepsItsCursorWithoutInventingADayCount(logger as Test.Logger) as Boolean {
     var run = importCutShort(8);
     var now = run[1] + Connect.HOLD + 1;
-    var cursor = Store.get(PersonalReads.CURSOR);
+    var cursor = Store.get(PersonalForegroundReads.CURSOR);
     Test.assert(cursor["phase"] == 0 && cursor["next"] > cursor["first"]);
     var nextRequest = cursor.hasKey("batch") ? cursor["last"] + 1 : cursor["next"];
     // This was written before the app tracked how many days Garmin answered.
     cursor.remove("days");
-    Store.put(PersonalReads.CURSOR, cursor);
+    Store.put(PersonalForegroundReads.CURSOR, cursor);
     run[2].vo2 = true;
     var net = personalTransport(run[2]);
     gateAt(now);
@@ -6517,8 +6517,8 @@ function upgradingAnOlderImportKeepsItsCursorWithoutInventingADayCount(logger as
     pace.drain();
     Test.assertEqual(1, net.count("startDate=" + Clock.iso(nextRequest)));
     Test.assertEqual(0, net.count("startDate=" + Clock.iso(cursor["first"])));
-    var read = Store.get(PersonalReads.IMPORTED);
-    Test.assert(Store.get(PersonalReads.CURSOR) == null && PersonalReads.record()["revision"] == 1);
+    var read = Store.get(PersonalForegroundReads.IMPORTED);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && PersonalReads.record()["revision"] == 1);
     Test.assert(read != null && read["end"] == run[0] && read["days"] == null);
     Test.assertEqual("Up to date", PersonalAppHost.actions.historyStatus()[0]);
     return true;
@@ -6531,7 +6531,7 @@ function aResumedImportCountsTheDaysItAnsweredBeforeItWasCutOff(logger as Test.L
     var now = run[1];
     Test.assert(PersonalForegroundReads.history(now, null, null, false, true, false));
     for (var i = 0; i < 20; i++) { run[2].next(); }
-    var answered = Store.get(PersonalReads.CURSOR)["days"];
+    var answered = Store.get(PersonalForegroundReads.CURSOR)["days"];
     Test.assert(answered >= 21 && answered < 60);
     var kept = Store.fake;
     var server = new PersonalTestReads();
@@ -6549,7 +6549,7 @@ function aResumedImportCountsTheDaysItAnsweredBeforeItWasCutOff(logger as Test.L
     var pace = pacing();
     PersonalAppHost.opening(now + Connect.HOLD + 1);
     pace.drain();
-    var read = Store.get(PersonalReads.IMPORTED);
+    var read = Store.get(PersonalForegroundReads.IMPORTED);
     Test.assertEqual(60, read["days"]);
     Test.assertEqual(58, read["nights"]);
     Test.assertEqual("All 60 days read", PersonalAppHost.actions.historyStatus()[0]);

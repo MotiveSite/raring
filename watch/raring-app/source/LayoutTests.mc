@@ -847,7 +847,7 @@ module LayoutPages {
             if (name != :weightChecking) { Weight.asked(1, now); }
             if (name == :weightFailed) { Weight.failed(1); }
         }
-        Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
+        Store.put(PersonalForegroundReads.IMPORTED, {"revision" => 1, "end" => d});
         Store.put("ga", now);
         Connect.clock = now;
         Connect.transport = new WeightTestTransport();

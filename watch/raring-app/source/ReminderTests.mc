@@ -61,7 +61,7 @@ module ReminderTest {
             Store.putDay(d - i, row);
         }
         Goals.confirm(d, Goals.settings());
-        Store.put(PersonalReads.IMPORTED, {"end" => d, "revision" => 1});
+        Store.put(PersonalForegroundReads.IMPORTED, {"end" => d, "revision" => 1});
         Store.put("fx", local(d, 6, 0));
         schedule(d, 45);
     }

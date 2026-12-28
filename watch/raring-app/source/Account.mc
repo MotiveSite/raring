@@ -60,7 +60,7 @@ module PersonalAppHost {
         return view;
     }
 
-    function firstImport() { return !(Store.get(PersonalReads.IMPORTED) instanceof Dictionary); }
+    function firstImport() { return !(Store.get(PersonalForegroundReads.IMPORTED) instanceof Dictionary); }
 
     function clearPriorStop() {
         var record = PersonalReads.record();
@@ -93,7 +93,7 @@ module PersonalAppHost {
         var state = connection();
         if (state == :stopped) { return "Sync stopped"; }
         if (state == :unconnected) { return "Connect Garmin"; }
-        if (Store.get(PersonalReads.CURSOR) instanceof Dictionary) { return "Reading your nights"; }
+        if (Store.get(PersonalForegroundReads.CURSOR) instanceof Dictionary) { return "Reading your nights"; }
         var dd = Store.day(PersonalReads.today(now));
         return Connect.hasRecoveryInputs(dd) ? null : WAITING;
     }
@@ -283,7 +283,7 @@ class PersonalAccountActions {
 
     // The finished import: every day Garmin answered for, those without sleep named without alarm, and when it ended.
     private function done() {
-        var read = Store.get(PersonalReads.IMPORTED);
+        var read = Store.get(PersonalForegroundReads.IMPORTED);
         var days = read instanceof Dictionary && read["days"] instanceof Number ? read["days"] : 0;
         var empty = read instanceof Dictionary && read["nights"] instanceof Number ? days - read["nights"] : 0;
         var out = [days > 1 ? "All " + days + " days read" : "Up to date"];

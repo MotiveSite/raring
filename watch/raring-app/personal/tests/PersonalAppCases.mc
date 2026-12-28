@@ -149,7 +149,7 @@ module PersonalAppCases {
         if (Snap.reviewOwed(day) != null && !freshInstall()) { Goals.confirm(day, [[1, 3], [1, 135], [0, 25]]); }
         if (!closed()) { Store.put("cs", {"at" => NOW}); }
         if (history(1)) {
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(cursor["dirty"] != null && PersonalReads.record()["revision"] == 1,
                 "cold restart lost owed history settlement or accepted key");
             require(cursor["nights"] == 5, "cold restart lost reported history progress");
@@ -163,7 +163,7 @@ module PersonalAppCases {
         }
         if (missed()) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
-            Store.put(PersonalReads.IMPORTED, {"end" => day - 1, "revision" => 17});
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => day - 1, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
             Store.putDay(day, {"hv" => 51, "sl" => 420, "nd" => 480, "mu" => 1});
@@ -173,7 +173,7 @@ module PersonalAppCases {
         }
         if (syncStopRenewal()) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
-            Store.put(PersonalReads.CURSOR, {"end" => day, "first" => day - 59, "next" => day - 54,
+            Store.put(PersonalForegroundReads.CURSOR, {"end" => day, "first" => day - 59, "next" => day - 54,
                 "phase" => 0, "width" => 5, "revision" => 17, "nights" => 5});
             Store.put("gr", NOW - 59);
             Store.putDay(day, {"rh" => 51, "mu" => 1});
@@ -181,20 +181,20 @@ module PersonalAppCases {
         if ((midnight() || fill()) && _phase == 0) { prepareHeart(day); }
         if (midnight() && _phase == 1) {
             // The first date of the last night and the first night's estimate were saved before the kill.
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(cursor != null && cursor["phase"] == 2 && cursor["next"] == day && Store.day(day - 1)["rh"] == PersonalExpected.heart(58) &&
                 !Store.day(day).hasKey("rh"), "cold restart lost the all-day heart rate progress");
         }
         if (weekly()) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.renewal()});
-            Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW - Reads.WEEK);
             Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "mu" => 1});
         }
         if (gate(0)) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
-            Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
             Store.put("gr", NOW - 59);
@@ -232,12 +232,12 @@ module PersonalAppCases {
         for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
         if (midnight()) {
             // The import is at the heart-rate phase for the last two nights, the last one crossing midnight.
-            Store.put(PersonalReads.CURSOR, {"end" => day, "first" => day - 1, "next" => day - 1, "phase" => 2, "width" => 5,
+            Store.put(PersonalForegroundReads.CURSOR, {"end" => day, "first" => day - 1, "next" => day - 1, "phase" => 2, "width" => 5,
                 "revision" => 17});
             Store.putDay(day - 1, night(58));
             Store.putDay(day, night(59));
         } else {
-            Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
+            Store.put(PersonalForegroundReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             // The last request was 59 seconds ago.
             Store.put("gr", NOW - 59);
@@ -259,7 +259,7 @@ module PersonalAppCases {
             Store.put("cs", {"at" => PersonalFixture.previousCollection()});
             if (!scenario.equals("closed-no-key")) {
                 Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
-                Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
+                Store.put(PersonalForegroundReads.IMPORTED, {"end" => day, "revision" => 17});
             }
             Store.put("fx", NOW);
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
@@ -518,26 +518,26 @@ module PersonalAppCases {
             var wanted = PersonalExpected.day(59);
             var today = Store.day(last);
             var prior = Store.day(last - 1);
-            require(Store.get(PersonalReads.IMPORTED)["revision"] == 18 && Store.get(PersonalReads.IMPORTED)["end"] == last &&
+            require(Store.get(PersonalForegroundReads.IMPORTED)["revision"] == 18 && Store.get(PersonalForegroundReads.IMPORTED)["end"] == last &&
                 posts == 2 && gets == 6 && today["sl"] == wanted["sl"] && today["hv"] == wanted["hv"] && today["rh"] == PersonalExpected.heart(59) &&
                 prior["rh"] == 69 && prior["hv"] == 50 && prior["sl"] == 420,
                 "renewal did not fill only the missed night and keep saved history");
             mark("caught-up");
         } else if (_stage == 4 && firstSetup() && view instanceof PersonalAppHost.KeyView && view.showFirstImport() && PersonalAppHost.actions.historyVisible()) {
             _stage = 5;
-            require(Store.get(PersonalReads.CURSOR) != null && posts == 2 && gets <= 1, "first import did not show progress on its own");
+            require(Store.get(PersonalForegroundReads.CURSOR) != null && posts == 2 && gets <= 1, "first import did not show progress on its own");
             mark("progress");
         } else if (_stage == 5 && !_progressCount && !history(0) && gets == 2) {
             _progressCount = true;
             require("5 of 60 days".equals(PersonalAppHost.actions.historyStatus()[1]), "history progress copy or count differs");
             mark("history-count");
-        } else if (_stage == 5 && view instanceof PageView && Store.get(PersonalReads.IMPORTED) != null &&
+        } else if (_stage == 5 && view instanceof PageView && Store.get(PersonalForegroundReads.IMPORTED) != null &&
                 Store.get("gh") == null && PersonalAppHost.actions.historyDone()) {
             _stage = 6;
             require(flow.state == :idle && view.id == :dashboard && Menu._menu == null,
                 "first import did not return directly to the dashboard");
             require(posts == 2 && PersonalReads.record()["revision"] == 1, "duplicate save started another check or import");
-            require(Store.get(PersonalReads.CURSOR) == null && Store.get(PersonalReads.IMPORTED)["end"] == PersonalReads.today(NOW),
+            require(Store.get(PersonalForegroundReads.CURSOR) == null && Store.get(PersonalForegroundReads.IMPORTED)["end"] == PersonalReads.today(NOW),
                 "full history did not complete");
             checkHistory();
             require(PersonalAppHost.actions.historyVisible() && "All 60 days read".equals(PersonalAppHost.actions.historyStatus()[0]),
@@ -548,10 +548,10 @@ module PersonalAppCases {
 
     function observeMidnight() {
         var day = PersonalReads.today(NOW);
-        if (_stage == 0 && _phase == 1 && Store.get(PersonalReads.IMPORTED) != null && Store.get("gh") == null) {
+        if (_stage == 0 && _phase == 1 && Store.get(PersonalForegroundReads.IMPORTED) != null && Store.get("gh") == null) {
             _stage = 1;
             // The cursor said the date before the last one was done, and the night that crosses midnight read it again.
-            require(posts == 0 && gets == 4 && Store.get(PersonalReads.CURSOR) == null && Store.get("pt") == null,
+            require(posts == 0 && gets == 4 && Store.get(PersonalForegroundReads.CURSOR) == null && Store.get("pt") == null,
                 "resumed import did not re-read exactly the date before its cursor");
             for (var i = 58; i <= 59; i++) {
                 var row = Store.day(day + i - 59);
@@ -596,7 +596,7 @@ module PersonalAppCases {
 
     function observeCompetition(view, flow) {
         if (competition(1)) {
-            if (_stage == 0 && Store.get(PersonalReads.IMPORTED) != null && Store.get("gh") == null) {
+            if (_stage == 0 && Store.get(PersonalForegroundReads.IMPORTED) != null && Store.get("gh") == null) {
                 _stage = 6;
                 checkHistory();
                 require(posts == 0 && flow.state == :idle, "cold pending import repeated validation");
@@ -618,7 +618,7 @@ module PersonalAppCases {
             _stage = 9;
         } else if (_stage == 9 && !Menu.syncing && lastReadAt() == Nav.now()) {
             _stage = 10;
-            require(posts == 2 && gets == 4 && Store.get(PersonalReads.CURSOR) == null && PersonalForegroundReads.historyDue(Nav.now()),
+            require(posts == 2 && gets == 4 && Store.get(PersonalForegroundReads.CURSOR) == null && PersonalForegroundReads.historyDue(Nav.now()),
                 "competing sync duplicated the opening chain or lost pending history");
             mark("synced");
         }
@@ -679,7 +679,7 @@ module PersonalAppCases {
         if (history(1)) {
             if (_stage == 0 && Nav.boot == null && actions.historyRetry() && view instanceof PageView && view.id == :dashboard) {
                 _stage = 1;
-                var cursor = Store.get(PersonalReads.CURSOR);
+                var cursor = Store.get(PersonalForegroundReads.CURSOR);
                 require(cursor["dirty"] == null && cursor["next"] == PersonalReads.today(NOW) - 54 && !PersonalReads.stopped(),
                     "failed resume skipped its cursor or lost settlement");
                 advance(241);
@@ -690,13 +690,13 @@ module PersonalAppCases {
                 mark("history-error");
             } else if (_stage == 2 && view instanceof PersonalAppHost.KeyView && posts == 2 && actions.historyRetry() && Store.get("gh") == null) {
                 _stage = 3;
-                require(Store.get(PersonalReads.CURSOR)["phase"] == 3 && !PersonalReads.stopped(),
+                require(Store.get(PersonalForegroundReads.CURSOR)["phase"] == 3 && !PersonalReads.stopped(),
                     "inconclusive Fitness Age reply lost its cursor or stopped the key");
                 advance(301);
                 mark("retry-age");
             } else if (_stage == 3 && view instanceof PersonalAppHost.KeyView && PersonalReads.stopped() && Store.get("gh") == null) {
                 _stage = 6;
-                require(Store.get(PersonalReads.CURSOR)["phase"] == 3 && Menu.line(Nav.now()).equals("Sync stopped") &&
+                require(Store.get(PersonalForegroundReads.CURSOR)["phase"] == 3 && Menu.line(Nav.now()).equals("Sync stopped") &&
                     Menu.account(Nav.now()).equals("Sync stopped"), "token 401 during fitness resume did not stop active sync");
                 require(Menu.sync(Nav.now(), null) == :wait && !PersonalForegroundReads.sync(Nav.now(), null, false, true),
                     "stopped key could still be read manually");
@@ -715,7 +715,7 @@ module PersonalAppCases {
             advance(460);
             checkStopped();
             mark("stopped-again");
-        } else if (_stage == 4 && flow.state == :idle && view instanceof PersonalAppHost.KeyView && Store.get(PersonalReads.IMPORTED) != null &&
+        } else if (_stage == 4 && flow.state == :idle && view instanceof PersonalAppHost.KeyView && Store.get(PersonalForegroundReads.IMPORTED) != null &&
                 Store.get("gh") == null && actions.historyDone()) {
             _stage = 5;
             checkHistory();
@@ -727,13 +727,13 @@ module PersonalAppCases {
             _stage = 6;
             var day = PersonalReads.today(NOW);
             // A persisted retry can exist without an in-memory failure on this view.
-            Store.put(PersonalReads.CURSOR, {"end" => day, "first" => day - 59, "next" => day - 54,
+            Store.put(PersonalForegroundReads.CURSOR, {"end" => day, "first" => day - 59, "next" => day - 54,
                 "phase" => 0, "width" => 5, "revision" => 2});
             advance(579);
             mark("connected");
         } else if (_stage == 6 && actions.historyRetry()) {
             _stage = 7;
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(posts == 3 && Store.get("gr") == NOW + 520 && Store.get("gh") == null &&
                 cursor["next"] == PersonalReads.today(NOW) - 54 && cursor["nights"] == null,
                 "refused Read again issued a request or replaced the old cursor");
@@ -742,7 +742,7 @@ module PersonalAppCases {
             mark("history-denied");
         } else if (_stage == 7 && actions.historyRetry() && posts == 4 && Store.get("gh") == null) {
             _stage = 8;
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(cursor["nights"] == 5 && cursor["next"] == PersonalReads.today(NOW) - 54,
                 "fresh history did not keep its progress after 429");
             require("Garmin asked to wait".equals(actions.historyStatus()[0]), "history throttle lost its retry copy");
@@ -757,7 +757,7 @@ module PersonalAppCases {
             require(false, "Back from history failure exited instead of showing Connected");
         } else if (_stage == 9 && view instanceof PersonalAppHost.KeyView && !actions.historyRetry()) {
             _stage = 11;
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(actions.connection() == :connected && cursor["nights"] == 5 && cursor["next"] == PersonalReads.today(NOW) - 54,
                 "dismissal removed progress or the active connection");
             mark("history-dismissed");
@@ -771,7 +771,7 @@ module PersonalAppCases {
             mark("connected");
         } else if (_stage == 13 && flow.state == :phone) {
             _stage = 14;
-            require(intent && posts == 5 && Store.get(PersonalReads.CURSOR)["nights"] == 5,
+            require(intent && posts == 5 && Store.get(PersonalForegroundReads.CURSOR)["nights"] == 5,
                 "Renew key could not ask for the phone from the account choices");
             mark("renew-phone");
         } else if (_stage == 14 && view instanceof PersonalAppHost.KeyView && flow.state == :idle) {
@@ -789,7 +789,7 @@ module PersonalAppCases {
     }
 
     function renewalCursorAt(revision) {
-        var cursor = Store.get(PersonalReads.CURSOR);
+        var cursor = Store.get(PersonalForegroundReads.CURSOR);
         return cursor != null && cursor["revision"] == revision && cursor["phase"] == 0 &&
             cursor["next"] == PersonalReads.today(NOW) - 54 && cursor["nights"] == 5;
     }
@@ -965,7 +965,7 @@ module PersonalAppCases {
             require(renewalCursorAt(18), "automatic import after renewal did not resume the existing history cursor");
         }
         if (history(2) && kind.equals("token") && (_stage == 7 || _stage == 8)) {
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             var day = PersonalReads.today(NOW);
             if (_stage == 7) {
                 require(cursor["next"] == day - 59 && cursor["nights"] == null,
@@ -977,7 +977,7 @@ module PersonalAppCases {
         }
         if (midnight() && _phase == 0 && kind.equals("hr") && gets == 3) {
             // The first of the two nights is done; the request for the date after midnight never leaves.
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             var day = PersonalReads.today(NOW);
             require(cursor["next"] == day && Store.day(day - 1)["rh"] == PersonalExpected.heart(58) && !Store.day(day).hasKey("rh"),
                 "the night before midnight was not committed with its cursor");
@@ -986,7 +986,7 @@ module PersonalAppCases {
             return false;
         }
         if (history(0) && kind.equals("sleep") && gets == 2) {
-            var cursor = Store.get(PersonalReads.CURSOR);
+            var cursor = Store.get(PersonalForegroundReads.CURSOR);
             require(cursor["dirty"] != null && cursor["next"] == PersonalReads.today(NOW) - 54,
                 "history interruption lost first saved batch or owed settlement");
             Store.put("fixturePhase", 1);

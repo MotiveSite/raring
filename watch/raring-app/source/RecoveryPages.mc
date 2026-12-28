@@ -53,8 +53,8 @@ module RecoveryPages {
             nights = Score.nights(c[:d], new Lang.Method(Store, :day));
             b = Score.baseline(nights);
         }
-        out[:hrvLevel] = level(hrvWorse, hrvWorse == true && b[:hrv] && (Math.ln(hrv) - b[:base][0]) / b[:base][1] <= -Score.UNWELL_SPREADS);
-        out[:rhrLevel] = level(rhrWorse, rhrWorse == true && b[:rhr] && (rhr - b[:base][2]) / b[:base][3] >= Score.UNWELL_SPREADS);
+        out[:hrvLevel] = level(hrvWorse, hrvWorse == true && b[:hrv] && (Math.ln(hrv) - b[:base][0]) / b[:base][1] <= -Plan.UNWELL_SPREADS);
+        out[:rhrLevel] = level(rhrWorse, rhrWorse == true && b[:rhr] && (rhr - b[:base][2]) / b[:base][3] >= Plan.UNWELL_SPREADS);
         out[:sleptLevel] = slept == null || need == null ? null : level(slept < need, slept < need * WELL_SHORT);
         if (rec == null) {
             var status = PersonalAppHost.status(c[:now]);
@@ -160,7 +160,7 @@ module RecoveryPages {
     function nightNote(c, p) {
         if (p[:checked] != null) { return p[:checked]; }
         var out = p[:hrvLevel] != null && p[:rhrLevel] != null && !Snap.sick() &&
-            Score.unwell(p[:hrv], p[:rhr], Score.nights(c[:d], new Lang.Method(Store, :day)));
+            Plan.unwell(p[:hrv], p[:rhr], Score.nights(c[:d], new Lang.Method(Store, :day)));
         return out ? "Unwell? Menu › I'm sick" : null;
     }
 

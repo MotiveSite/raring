@@ -84,7 +84,7 @@ class MenuCheck extends RaringApp {
         Store.putDay(d, {"c" => 50000, "t" => 6.0, "rh" => NIGHT_RHR, "hv" => NIGHT_HRV, "sl" => 420, "nd" => 480, "mu" => 1, "eu" => 1});
         if (!BUILD_ID.equals("menu-check-unconnected")) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => PersonalFixture.key()});
-            Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
+            Store.put(PersonalForegroundReads.IMPORTED, {"revision" => 1, "end" => d});
             Store.put("personalMorning", d);
             // A finished weight backfill: opening asks for nothing, so Sync now is the only reader.
             var rows = new [Weight.DAYS];

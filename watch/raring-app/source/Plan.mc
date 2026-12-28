@@ -1,10 +1,28 @@
 import Toybox.Lang;
+import Toybox.Math;
 
 // What each screen says (design: wrist-week-2026-12-08), as plain data built
 // from the day summaries and the goals. The views only paint it, so the
 // tests read the same words the watch shows. A value the watch could not
 // read is absent here, never zero, and a screen leaves its row out.
 module Plan {
+    function hasHrv(dd) { return dd != null && dd["hv"] != null; }
+
+    // How far out each reading must be for Last night to suggest I'm sick.
+    const UNWELL_SPREADS = 1.5;
+
+    // Whether last night's resting heart rate and HRV are both well out from
+    // the usual: UNWELL_SPREADS or more on their worse side of the median
+    // (resting heart rate up, HRV down), by Recovery's own baseline. False
+    // while either part of the baseline is still short of nights.
+    function unwell(hrv, rhr, nights) {
+        if (hrv == null || hrv <= 0 || rhr == null) { return false; }
+        var b = Score.baseline(nights);
+        if (!b[:hrv] || !b[:rhr]) { return false; }
+        var base = b[:base];
+        return (rhr - base[2]) / base[3] >= UNWELL_SPREADS && (Math.ln(hrv) - base[0]) / base[1] <= -UNWELL_SPREADS;
+    }
+
     // A day's context: the time, the local offset, the day number and its summary.
     function ctx(now, tz) {
         var d = Clock.day(now, tz);
@@ -353,7 +371,7 @@ module Plan {
 
     function missingNight(dd) {
         var sleep = dd == null || dd["sl"] == null;
-        var hrv = !Connect.hasHrv(dd);
+        var hrv = !Plan.hasHrv(dd);
         if (sleep && hrv) { return "Sleep + HRV due"; }
         if (sleep) { return "Sleep due"; }
         if (hrv) { return "HRV due"; }
@@ -423,7 +441,7 @@ module Plan {
             rows.add(["Est. sleep debt", dur(debt), SleepStory.direction(SleepStory.change(c[:d])), :debt, SnapText.debtLevel(debt)]);
         }
         // Both readings well out from the usual: offer the switch, never turn it on.
-        if (rows.size() > 0 && !Snap.sick() && Score.unwell(dd["hv"], dd["rh"], Score.nights(c[:d], new Lang.Method(Store, :day)))) {
+        if (rows.size() > 0 && !Snap.sick() && Plan.unwell(dd["hv"], dd["rh"], Score.nights(c[:d], new Lang.Method(Store, :day)))) {
             rows.add(["Unwell? Menu › I'm sick", null, null, :suggest]);
         }
         return rows.size() == 0 ? null : rows;

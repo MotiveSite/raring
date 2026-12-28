@@ -185,8 +185,6 @@ module Score {
     const W_SLEEP = 0.20;
     // How many nights a personal baseline needs.
     const CALIBRATING = 14;
-    // How far out each reading must be for Last night to suggest I'm sick.
-    const UNWELL_SPREADS = 1.5;
     // The nights' summaries Recovery reads are the last HISTORY before today.
 
     // The weighted score R of one night against baseline medians and
@@ -284,19 +282,4 @@ module Score {
 
     // Recovery's words and band: 67-100 green, 34-66 amber, 0-33 red.
     function band(r) { return r >= 67 ? 2 : r >= 34 ? 1 : 0; }
-}
-
-// Foreground only.
-module Score {
-    // Whether last night's resting heart rate and HRV are both well out from
-    // the usual: UNWELL_SPREADS or more on their worse side of the median
-    // (resting heart rate up, HRV down), by Recovery's own baseline. False
-    // while either part of the baseline is still short of nights.
-    function unwell(hrv, rhr, nights) {
-        if (hrv == null || hrv <= 0 || rhr == null) { return false; }
-        var b = baseline(nights);
-        if (!b[:hrv] || !b[:rhr]) { return false; }
-        var base = b[:base];
-        return (rhr - base[2]) / base[3] >= UNWELL_SPREADS && (Math.ln(hrv) - base[0]) / base[1] <= -UNWELL_SPREADS;
-    }
 }
