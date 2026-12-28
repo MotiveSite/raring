@@ -68,6 +68,7 @@ class BrokenActivityIter {
 (:debug)
 function fresh() {
     Nav.clock = null;
+    Nav.failed = false;
     Nav._pendingReminder = null;
     Nav._openedReminder = null;
     RaringApp.launchState = null;

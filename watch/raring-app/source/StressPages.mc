@@ -145,12 +145,12 @@ module Stress {
         var supported = supportsLive() || supportsHistory();
         // No value yet and nothing read: not yet "no reading".
         out[:waiting] = value == null && !recording && s.pending && result == null;
-        // A pause is advised only once catch-up has collected any workout just saved.
+        // Until catch-up has collected any workout just saved, a trend carries no advice.
+        var unchecked = pending || Nav.boot != null || Nav.failed;
         out[:lead] = !supported ? "Stress unavailable" : wind != null ? "Start winding down" : moving ? "Look again later" :
             value == null ? (out[:waiting] ? "Reading stress" : "Check back later") :
-            direction == :rising ? (Nav.boot != null ? "Checking activity" : "Try a quiet pause") :
-            direction == :easing ? "Easing. Carry on" : direction == :steady ? "No clear change" :
-            pending ? "Reading trend" : "Too soon to tell";
+            unchecked ? null : direction == :rising ? "Try a quiet pause" : direction == :easing ? "Easing. Carry on" :
+            direction == :steady ? "No clear change" : "Too soon to tell";
         if (value != null) {
             out[:band] = band(value);
             out[:trend] = stale ? "As of " + clock(read) : direction == :rising ? "Rising" : direction == :easing ? "Easing" :
