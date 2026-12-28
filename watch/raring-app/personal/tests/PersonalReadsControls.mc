@@ -338,6 +338,11 @@ class PersonalReadsControlRun {
         if (!check(_net.url.equals(PersonalReads.HOST + "/metrics-service/metrics/maxmet/daily/" + Clock.iso(first) +
                 "/" + Clock.iso(end) + "?sport=RUNNING"), "replayed a completed month or used non-calendar bounds")) { return; }
         _net.deliver(200, [{"generic" => {"calendarDate" => Clock.iso(first), "vo2MaxValue" => 48}}]);
+        if (!check(_net.url.equals(PersonalReads.HOST + Weight.PATH + Clock.iso(end - Weight.CHUNK + 1) + "/" + Clock.iso(end) +
+                "?includeAll=false"), "weight did not follow VO2 max")) { return; }
+        var weighed = 0;
+        for (; _net.reply != null && weighed < 9; weighed++) { _net.deliver(200, {"dailyWeightSummaries" => []}); }
+        if (!check(weighed == 8, "weight import did not cover its window once")) { return; }
         var vo = Store.get("vo");
         if (!check(_code == 200 && vo.size() == 2 && vo[0][1] == 43 && vo[1][1] == 48 &&
                 Store.get(PersonalForegroundReads.CURSOR) == null, "running import overwrote a native point")) { return; }
@@ -397,6 +402,9 @@ class PersonalReadsControlRun {
         _net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(_day), "lastNightAvg" => 64}]});
         _net.deliver(200, repeatSleep(yesterday));
         _net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(yesterday), "lastNightAvg" => 64}]});
+        if (!check(_net.url.equals(PersonalReads.HOST + Weight.PATH + Clock.iso(_day - Weight.CHUNK) + "/" + Clock.iso(_day) +
+                "?includeAll=false"), "Sync now did not read weight after the nights")) { return; }
+        _net.deliver(200, {"dailyWeightSummaries" => []});
         var recomputed = {"hv" => 64, "sl" => 420, "nd" => 420, "nb" => 420};
         Collect.settle(yesterday, recomputed, true);
         if (!check(_code == 200 && Store.day(_day)["hv"] == 64 && !Store.day(_day).hasKey("rh") && Store.day(_day - 60) == null &&
