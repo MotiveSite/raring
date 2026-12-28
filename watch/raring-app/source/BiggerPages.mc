@@ -650,7 +650,7 @@ module Pages {
         WeekPages.right(dc, 214, 196, Weight.date(w[:today]), 18, Draw.ink);
     }
 
-    // The existing Weight pages: changes, the scale entry, units, reminders and reading older days.
+    // The existing Weight pages: changes, the scale entry, units, reminders and reading older weights.
     function openWeight(metric) {
         if (metric == Weight.WEIGHT && Weight.openCheck()) { return; }
         var view = new Weight.Chart();

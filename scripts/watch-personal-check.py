@@ -56,6 +56,7 @@ def read_request(source, first, last, *, today=fixture.WATCH_TODAY):
         'hr': f'/wellness-service/wellness/dailyHeartRate?date={start}',
         'age': f'/fitnessage-service/fitnessage/v2/{end}',
         'vo2': f'/metrics-service/metrics/maxmet/daily/{start}/{end}?sport=RUNNING',
+        'weight': f'/weight-service/weight/range/{start}/{end}?includeAll=false',
     }
     return Request(source, 'GET', paths[source], 'Bearer ' + fixture.WATCH_TOKEN, first, last)
 
@@ -74,7 +75,8 @@ def requests(mode, *, today=fixture.WATCH_TODAY):
             read_request('hrv', n, n + 29) for n in (0, 30)] + [
             read_request('hr', n, n) for n in fixture.watch_heart_dates()] + [
             read_request('age', n, n) for n in (LAST, LAST - 30)] + [
-            read_request('vo2', first, last) for first, last in months]
+            read_request('vo2', first, last) for first, last in months] + [
+            read_request('weight', max(LAST - back - 13, LAST - 99), LAST - back) for back in range(0, 100, 14)]
     # Check both independent inputs for today. If sleep hasn't arrived, skip yesterday.
     if mode == 'morning-recommendation':
         return [token, *[read_request(kind, LAST, LAST, today=today) for kind in ('sleep', 'hrv')]]
@@ -82,6 +84,9 @@ def requests(mode, *, today=fixture.WATCH_TODAY):
                         for i in (LAST, LAST - 1) for kind in ('sleep', 'hrv')]
     if mode == 'opening':
         result.append(read_request('age', LAST, LAST))
+    elif mode == 'mismatch':
+        # Sync now reads the recent weights after the nights.
+        result.append(read_request('weight', LAST - 14, LAST, today=today))
     return result
 
 

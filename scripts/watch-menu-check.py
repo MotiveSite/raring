@@ -39,7 +39,8 @@ PACKAGES = ("RARING-APP.prg", "RARING-FACE.prg")
 class MenuServer(personal.PersonalServer):
     def __init__(self, case):
         self.case = case
-        morning = personal.requests("morning")
+        # Sync now reads both nights and then the recent weights.
+        morning = personal.requests("mismatch")
         expected = {"connected": morning, "unconnected": [], "revoked": morning[:1]}[case]
         super().__init__("morning", PORT, expected=expected)
 

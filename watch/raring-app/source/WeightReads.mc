@@ -11,7 +11,7 @@ module Weight {
     // A view that found a read already out, told when it ends.
     var follow = null;
     var retry = null;
-    // Between a visit's own asks while today's reading is still missing.
+    // Between automatic asks while today's reading is missing or after a failure.
     const AGAIN = 60 * 60;
 
     // A request without a callback can hold the slot for this whole window.
@@ -61,21 +61,32 @@ module Weight {
 
     function reading() { return job != null && job.current(); }
 
-    function due(now) {
+    function lately(at, now) { return at instanceof Number && at <= now && now - at < AGAIN; }
+
+    // The dates an automatic read would ask for now, or null: the recent ones first, then the newest
+    // unread ones of the window.
+    function wanted(now) {
         var revision = Weight.revision();
-        if (revision == null || PersonalReads.stopped() || Connect.backedOff(now)) { return false; }
+        if (revision == null || PersonalReads.stopped() || Connect.backedOff(now)) { return null; }
         var saved = Weight.load(revision);
         var today = PersonalReads.today(now);
-        var held = Weight.row(saved, today);
-        if (Weight.fresh(saved, now) && held != null && held.size() > 0) { return false; }
         var tried = saved["tried"];
-        return !(tried instanceof Number && tried <= now && now - tried < AGAIN && PersonalReads.today(tried) == today);
+        var asked = lately(tried, now) && PersonalReads.today(tried) == today;
+        var held = Weight.row(saved, today);
+        // Today's reading is checked again as a finished night is: Garmin may have a later one.
+        var current = Weight.fresh(saved, now) && held != null && held.size() > 0 && now - saved["checked"] < PersonalReads.RECHECK_GAP;
+        if (!current && !asked) { return Weight.tail(today); }
+        if ((asked && saved["failed"] == true) || lately(saved["back"], now)) { return null; }
+        return Weight.next(saved, today, Weight.DAYS - 10);
     }
 
-    // Called as a page that shows weight is drawn. A refused read waits for a later redraw.
+    // Called when the app opens and as a page that shows weight is drawn.
     function visit(now) {
-        if (DEMO != null || reading() || !due(now)) { return; }
-        if (!admit(now, Weight.tail(PersonalReads.today(now)), new Lang.Method(Weight, :arrived), true)) { later(now); }
+        if (DEMO != null || reading()) { return; }
+        var range = wanted(now);
+        if (range != null && !admit(now, range, new Lang.Method(Weight, :arrived), true)) {
+            PersonalForegroundReads.wakeWeight(now);
+        }
     }
 
     // A held gate brings no redraw of its own when it opens.
@@ -96,8 +107,7 @@ module Weight {
         if (told != null) { told.invoke(code); }
     }
 
-    // Reads come from a Weight action or a visit, never the background. Each one
-    // starts the gate's GAP, so essential work is checked first.
+    // Each read starts the gate's GAP, so essential work is checked first.
     function start(now, range, done) { return admit(now, range, done, false); }
 
     // The wearer's own read of the recent dates counts as failed until it is saved. A visit's
@@ -177,7 +187,16 @@ module Weight {
             var now = Connect.stamp();
             var saved = Weight.save(_revision, _today, _range[0], _rows, now);
             if (_range[1] == _today) { Weight.observe(saved, now); }
-            ended(200);
+            // An automatic read goes on through the unread dates, saving each chunk as it arrives.
+            var older = _visiting ? Weight.next(saved, _today, Weight.DAYS - 10) : null;
+            if (older == null) { ended(200); return; }
+            Weight.tell(200);
+            WatchUi.requestUpdate();
+            _range = older;
+            _rows = [];
+            _width = older[1] - older[0] + 1;
+            _queries = 0;
+            next();
         }
 
         function ended(code) {
@@ -192,17 +211,19 @@ module Weight {
             }
         }
 
-        // A visit that gave way may ask again; one that Garmin left unanswered has failed.
+        // An automatic read that gave way may ask again; one Garmin left unanswered has failed.
         private function unanswered() {
             if (!_visiting || Weight.revision() != _revision) { return; }
-            if (_yielded) { Weight.asked(_revision, null); }
-            else { Weight.failed(_revision); }
+            var recent = _range[1] == _today;
+            if (!_yielded) { Weight.gaveUp(_revision, recent, Connect.stamp()); return; }
+            if (recent) { Weight.asked(_revision, null); }
+            PersonalForegroundReads.wakeWeight(Connect.stamp());
         }
 
         // Leaving cancels a visit's request: hand back its slot and let the next look ask again.
         function leave() {
             if (!_visiting || !current()) { return; }
-            Weight.asked(_revision, null);
+            if (_range[1] == _today) { Weight.asked(_revision, null); }
             Connect.free();
             Store.drop("gr");
             // A reply that still arrives finds nothing to finish.

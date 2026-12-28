@@ -226,7 +226,7 @@ def case_requests(runner, phase):
     if phase == 'renew-import':
         renewed = [new_token, new_token, new_token, *ordered[age:]]
         reads = [new_token, ordered[1], ordered[2], new_token, ordered[2]]
-        return [*renewed, *reads, new_token, *runner.requests('morning')[1:]], {
+        return [*renewed, *reads, new_token, *runner.requests('mismatch')[1:]], {
             0: (401, None), len(renewed) + 2: (429, None), len(renewed) + 4: (500, None)}
     if phase == 'sync-stop-renewal':
         return [token, new_token, new_token, ordered[2]], {0: (401, None), 3: (500, None)}
@@ -252,7 +252,7 @@ def case_requests(runner, phase):
     if phase == 'gate-reopen':
         return [new_token] * 4, {0: (500, None), 1: (403, None), 3: (403, None)}
     if phase == 'competition':
-        return [token, *runner.requests('morning')], {}
+        return [token, *runner.requests('mismatch')], {}
     if phase == 'competition-reopen':
         return ordered[1:], {}
     return [token, *ordered], {}

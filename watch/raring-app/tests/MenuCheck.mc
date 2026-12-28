@@ -86,6 +86,11 @@ class MenuCheck extends RaringApp {
             Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => PersonalFixture.key()});
             Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
             Store.put("personalMorning", d);
+            // A finished weight backfill: opening asks for nothing, so Sync now is the only reader.
+            var rows = new [Weight.DAYS];
+            for (var i = 0; i < rows.size(); i++) { rows[i] = []; }
+            Weight.save(1, d, d - Weight.DAYS + 1, rows, now);
+            Weight.asked(1, now);
         }
         Store.put("fx", now);
         Goals.confirm(d, Goals.settings());

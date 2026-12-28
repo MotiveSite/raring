@@ -26,6 +26,7 @@ class PersonalCheckTransport {
     const TOKEN = "/personalapitoken-service/personal-api/personal-api-key/token";
     const SLEEP = "/sleep-service/sleep/dailySleepSummariesByDate?startDate=";
     const HRV = "/hrv-service/hrv/daily/";
+    const WEIGHT = "/weight-service/weight/range/";
     const AGE = "/fitnessage-service/fitnessage/v2/";
     const HEART = "/wellness-service/wellness/dailyHeartRate?date=";
     // The service's morning job asks for sleep as text; foreground jobs ask for JSON.
@@ -53,6 +54,7 @@ class PersonalCheckTransport {
         if (path.equals(TOKEN)) { return "token"; }
         if (path.find(SLEEP) == 0 && pair(path, SLEEP, "&endDate=", "")) { return "sleep"; }
         if (path.find(HRV) == 0 && pair(path, HRV, "/", "")) { return "hrv"; }
+        if (path.find(WEIGHT) == 0 && pair(path, WEIGHT, "/", "?includeAll=false")) { return "weight"; }
         if (path.find(AGE) == 0 && single(path, AGE)) { return "age"; }
         if (path.find(HEART) == 0 && single(path, HEART)) { return "hr"; }
         if (path.find(RUNNING) == 0 && pair(path, RUNNING, "/", "?sport=RUNNING")) { return "vo2"; }

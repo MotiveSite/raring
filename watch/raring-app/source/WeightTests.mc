@@ -13,6 +13,21 @@ module WeightTestData {
 
     function reply(rows) { return {"dailyWeightSummaries" => rows}; }
 
+    // Marks the dates older than the recent read as checked and empty, as a finished backfill does.
+    function older(day) {
+        var saved = Weight.load(Weight.revision());
+        for (var d = day - Weight.DAYS + 1; d < day - Weight.CHUNK; d++) { saved["days"][d.toString()] = []; }
+        Store.put(Weight.HISTORY_KEY, saved);
+    }
+
+    // The whole window checked at `at`: nothing for an automatic read to do.
+    function held(day, at) {
+        var rows = new [Weight.DAYS];
+        for (var i = 0; i < rows.size(); i++) { rows[i] = []; }
+        Weight.save(Weight.revision(), day, day - Weight.DAYS + 1, rows, at);
+        Weight.asked(Weight.revision(), at);
+    }
+
     function seed(now, revision) {
         var day = PersonalReads.today(now);
         Store.put(PersonalReads.KEY, {"version" => 1, "revision" => revision, "key" => "synthetic-weight-key"});
@@ -316,7 +331,8 @@ function dashboardWeightCheckNeverTakesTheSyncNowSlot(logger as Test.Logger) as 
     Test.assert(Menu.syncing);
     Test.assert(!Weight.start(now, Weight.tail(day), null));
     catchUpTicks();
-    Test.assert(net.calls.size() == 5 && net.count(Weight.PATH) == 0 && !Menu.syncing);
+    // Sync now reads the recent weights itself.
+    Test.assert(net.calls.size() == 6 && net.count(Weight.PATH) == 1 && !Menu.syncing);
     fresh();
     return true;
 }
@@ -713,6 +729,7 @@ function weightVisitor() {
     Connect.transport = net;
     Weight.setUnit("kg");
     weightVisitAt(T0);
+    WeightTestData.older(PersonalReads.today(T0));
     return net;
 }
 
@@ -784,8 +801,8 @@ function weightVisitKeepsStaleReadingsUpWhileItAsksOnce(logger as Test.Logger) a
     weightAnswer(net, [WeightTestData.summary(day, 70500, null, 420)]);
     page = biggerPage(topic, Nav.context(), :weight);
     Test.assert(page.indexOf("70.5 kg") >= 0 && page.indexOf("Checking Garmin") < 0);
-    // Today's reading is held, so there is nothing more to ask for today.
-    weightVisitAt(T0 + 2 * Weight.AGAIN);
+    // Today's reading is held: it is asked about again only after two hours.
+    weightVisitAt(T0 + Weight.AGAIN);
     biggerPage(topic, Nav.context(), :weight);
     Test.assert(net.count == 2);
     // Other Bigger picture pages ask for nothing.
@@ -807,7 +824,7 @@ function weightVisitSaysWhenThereIsNothingOrTheCheckFailed(logger as Test.Logger
     Test.assert(page.indexOf("No Garmin weight") >= 0 && page.indexOf("Checking Garmin") >= 0);
     weightAnswer(net, []);
     page = biggerPage(topic, Nav.context(), :weight);
-    Test.assert(page.indexOf("in the last 15 days") >= 0 && page.indexOf("0.0 kg") < 0);
+    Test.assert(page.indexOf("in the last 100 days") >= 0 && page.indexOf("0.0 kg") < 0);
 
     weightVisitAt(T0 + Weight.AGAIN);
     biggerPage(topic, Nav.context(), :weight);
@@ -819,7 +836,7 @@ function weightVisitSaysWhenThereIsNothingOrTheCheckFailed(logger as Test.Logger
     weightVisitAt(T0 + 2 * Weight.AGAIN - 1);
     biggerPage(new Pages.BiggerTopic(), Nav.context(), :longer);
     drawn(new Weight.Chart(), new WeekDc());
-    Test.assert(net.count == 3 && Weight.retry == null);
+    Test.assert(net.count == 3 && PersonalForegroundReads._weightAt == null);
     weightVisitAt(T0 + 2 * Weight.AGAIN);
     biggerPage(topic, Nav.context(), :weight);
     Test.assert(net.count == 4);
@@ -841,7 +858,7 @@ function weightVisitNeedsAKeyGarminStillTakes(logger as Test.Logger) as Boolean 
     WeightTestData.seed(T0, 1);
     Store.put("gb", T0);
     biggerPage(topic, Nav.context(), :weight);
-    Test.assert(net.count == 0 && Weight.retry == null);
+    Test.assert(net.count == 0 && PersonalForegroundReads._weightAt == null);
     Store.drop("gb");
 
     biggerPage(topic, Nav.context(), :weight);
@@ -863,7 +880,7 @@ function weightVisitWaitsForTheSlotAndEssentialReads(logger as Test.Logger) as B
     Store.put("gr", T0 - 10);
     var page = biggerPage(topic, Nav.context(), :weight);
     Test.assert(net.count == 0 && page.indexOf("Checking Garmin") < 0 && page.indexOf("Not checked yet") >= 0);
-    Test.assert(Weight.retry != null && Store.get(Weight.HISTORY_KEY) == null);
+    Test.assert(PersonalForegroundReads._weightAt != null && Weight.load(1)["tried"] == null);
 
     weightVisitAt(T0 + Connect.GAP);
     Store.put("gh", Connect.clock);
@@ -897,7 +914,7 @@ function checkGarminStillWorksBesideAVisitsRead(logger as Test.Logger) as Boolea
     var day = PersonalReads.today(T0);
     var topic = new Pages.BiggerTopic();
     var chart = new Weight.Chart();
-    chart.check(:check);
+    chart.check();
     chart.onShow();
     Test.assert(net.count == 1);
     weightAnswer(net, []);
@@ -911,7 +928,7 @@ function checkGarminStillWorksBesideAVisitsRead(logger as Test.Logger) as Boolea
     weightVisitAt(t);
     biggerPage(topic, Nav.context(), :longer);
     Test.assert(net.count == 3);
-    chart.check(:check);
+    chart.check();
     chart.onShow();
     var dc = new WeekDc();
     drawn(chart, dc);
@@ -983,7 +1000,7 @@ function weightVisitThatGivesWayAsksAgain(logger as Test.Logger) as Boolean {
     net.deliver(200, "header.payload.signature");
     Menu.syncing = false;
     var page = biggerPage(topic, Nav.context(), :weight);
-    Test.assert(net.count == 1 && page.indexOf("Couldn't check Garmin") < 0 && Weight.retry != null);
+    Test.assert(net.count == 1 && page.indexOf("Couldn't check Garmin") < 0 && PersonalForegroundReads._weightAt != null);
     weightVisitAt(T0 + Connect.GAP);
     biggerPage(topic, Nav.context(), :weight);
     Test.assert(net.count == 2 && net.request.find(Weight.PATH) != null);
@@ -1101,6 +1118,7 @@ function weightReopenOnPendingNight(answered) {
     Connect.transport = net;
     Nav.clock = base + 60;
     Connect.clock = base + 60;
+    WeightTestData.older(PersonalReads.today(base));
     Weight.visit(base + 60);
     Test.assert(net.count == 1);
     if (answered) { net.deliver(200, WeightTestData.reply([])); }
@@ -1197,4 +1215,243 @@ function weightTransportUsesTheSharedForegroundGateAndOfficialReads(logger as Te
     Test.assert(Weight.row(Weight.load(1), d)[0] == 78500);
     fresh();
     return true;
+}
+// Every date a request asks for, as "first/last".
+(:debug)
+function weightDates(net) {
+    var from = net.request.find(Weight.PATH) + Weight.PATH.length();
+    return net.request.substring(from, from + 21);
+}
+
+(:debug)
+function weightRange(first, last) { return Clock.iso(first) + "/" + Clock.iso(last); }
+
+(:test)
+function weightBackfillsTheWindowOnOpeningNewestFirstWithoutRepeating(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    Weight.visit(T0);
+    net.deliver(200, "header.payload.signature");
+    var expected = [[day - 14, day], [day - 28, day - 15], [day - 42, day - 29], [day - 56, day - 43],
+        [day - 70, day - 57], [day - 84, day - 71], [day - 98, day - 85], [day - 99, day - 99]];
+    for (var i = 0; i < expected.size(); i++) {
+        Test.assertEqual(weightRange(expected[i][0], expected[i][1]), weightDates(net));
+        net.deliver(200, WeightTestData.reply(i == 2 ? [WeightTestData.summary(day - 30, 70000, null, 420)] : []));
+    }
+    Test.assert(net.count == 9 && !Weight.reading() && Store.get("gh") == null);
+    var saved = Weight.load(1);
+    Test.assert(!Weight.unread(saved, day) && saved["days"].size() == Weight.DAYS);
+    Test.assert(Weight.row(saved, day - 30)[0] == 70000 && Weight.row(saved, day - 31).size() == 0);
+    Test.assert(Weight.fresh(saved, T0) && Weight.wanted(T0 + Connect.GAP) == null);
+    fresh();
+    return true;
+}
+
+// A 0.4.2 install holds only what its pages and "Read older entries" fetched.
+(:test)
+function weightBackfillKeepsAPartialHistoryAndReadsOnlyTheRest(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    weightChecked(day, T0 - 60, {0 => 71000, 14 => 71500});
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    Weight.visit(T0);
+    net.deliver(200, "header.payload.signature");
+    Test.assertEqual(weightRange(day - 28, day - 15), weightDates(net));
+    net.deliver(200, WeightTestData.reply([]));
+    Test.assertEqual(weightRange(day - 42, day - 29), weightDates(net));
+    var saved = Weight.load(1);
+    Test.assert(Weight.row(saved, day)[0] == 71000 && Weight.row(saved, day - 14)[0] == 71500 &&
+        Weight.row(saved, day - 28).size() == 0 && Weight.row(saved, day - 29) == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightBackfillResumesAfterAFailureOrALeftApp(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    Weight.visit(T0);
+    net.deliver(200, "header.payload.signature");
+    net.deliver(200, WeightTestData.reply([]));
+    net.deliver(500, null);
+    var saved = Weight.load(1);
+    // The recent dates stay good; the failed older ones stay unread, not empty, and wait an hour.
+    Test.assert(Weight.fresh(saved, T0) && saved["failed"] == false && Weight.row(saved, day - 15) == null);
+    Test.assert(Store.get("gh") == null && Weight.wanted(T0 + Connect.GAP) == null);
+    weightVisitAt(T0 + Weight.AGAIN);
+    var range = Weight.wanted(T0 + Weight.AGAIN);
+    Test.assert(range[0] == day - 14 && range[1] == day);
+    Weight.visit(T0 + Weight.AGAIN);
+    net.deliver(200, WeightTestData.reply([]));
+    Test.assertEqual(weightRange(day - 28, day - 15), weightDates(net));
+
+    // Left with that chunk out: its late reply changes nothing and the next open asks for it again.
+    var late = net.reply;
+    weightLeaveAt(T0 + Weight.AGAIN + 2);
+    Test.assert(Store.get("gh") == null);
+    late.invoke(200, WeightTestData.reply([]));
+    saved = Weight.load(1);
+    Test.assert(Weight.row(saved, day - 15) == null && saved["tried"] == T0 + Weight.AGAIN);
+    net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0 + Weight.AGAIN + 4);
+    Weight.visit(T0 + Weight.AGAIN + 4);
+    Test.assert(net.count == 1);
+    Test.assertEqual(weightRange(day - 28, day - 15), weightDates(net));
+    fresh();
+    return true;
+}
+
+(:test)
+function weightBackfillGivesWayToSyncNowAndComesBack(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    Weight.visit(T0);
+    net.deliver(200, "header.payload.signature");
+    Menu.syncing = true;
+    net.deliver(200, WeightTestData.reply([]));
+    Menu.syncing = false;
+    Test.assert(net.count == 2 && !Weight.reading() && Store.get("gh") == null);
+    Test.assert(PersonalForegroundReads._weightAt == T0 + Connect.GAP && Weight.load(1)["back"] == null);
+    weightVisitAt(T0 + Connect.GAP);
+    PersonalForegroundReads.expire();
+    Test.assert(net.count == 3);
+    Test.assertEqual(weightRange(day - 28, day - 15), weightDates(net));
+    fresh();
+    return true;
+}
+
+// Sync now picks up a second weigh-in the same day, through the same request slot.
+(:test)
+function weightSyncNowReadsTheRecentDatesWithTheNights(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    weightChecked(day, T0 - 60, {0 => 71000});
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    Connect.clock = T0;
+    Nav.clock = T0;
+    var told = new SyncTold();
+    Test.assert(PersonalForegroundReads.sync(T0, new Lang.Method(told, :note), false, true));
+    net.deliver(200, "header.payload.signature");
+    weightNightReplies(net, day);
+    Test.assert(told.code == null && Store.get("gh") != null);
+    Test.assertEqual(weightRange(day - 14, day), weightDates(net));
+    net.deliver(200, WeightTestData.reply([WeightTestData.summary(day, 70200, null, 1200)]));
+    Test.assert(told.code == 200 && Store.get("gh") == null && net.count == 6);
+    Test.assert(Weight.row(Weight.load(1), day)[0] == 70200 && Weight.fresh(Weight.load(1), T0));
+
+    // A failed weight read fails the sync and keeps what was held.
+    Connect.clock = T0 + Connect.GAP;
+    Nav.clock = Connect.clock;
+    told = new SyncTold();
+    Test.assert(PersonalForegroundReads.sync(Connect.clock, new Lang.Method(told, :note), false, true));
+    weightNightReplies(net, day);
+    net.deliver(500, null);
+    var saved = Weight.load(1);
+    Test.assert(told.code == 500 && saved["failed"] == true && Weight.row(saved, day)[0] == 70200);
+    fresh();
+    return true;
+}
+
+(:debug)
+class SyncTold {
+    var code = null;
+    function note(code, nights) as Void { self.code = code; }
+}
+
+(:debug)
+function weightNightReplies(net, day) {
+    for (var d = day; d >= day - 1; d--) {
+        net.deliver(200, [{"calendarDate" => Clock.iso(d), "sleepEndTimestampLocal" => (d.toLong() * 86400 + 24447) * 1000l}]);
+        net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+    }
+}
+
+// The service's memory has no room for weight: a closed morning leaves it to the app's next opening.
+(:test)
+function weightMorningReadStaysWithTheNightWhileClosed(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    var at = local(day, 7, 0);
+    Connect.clock = at;
+    Nav.clock = at;
+    Store.put("ga", at - Clock.DAY);
+    Test.assert(PersonalReads.morning(at, null, false, true));
+    net.deliver(200, "header.payload.signature");
+    for (var d = day; d >= day - 1; d--) {
+        net.deliver(200, "[{\"calendarDate\":\"" + Clock.iso(d) + "\",\"sleepTimeSeconds\":27000,\"sleepNeed\":{\"actual\":480}}]");
+        net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+    }
+    Test.assert(Store.get("gh") == null && net.count == 5);
+    Test.assertEqual(day - Weight.CHUNK, Weight.wanted(at + Connect.GAP)[0]);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightIsPartOfTheImportsProgressAndItsFailureLeavesTheNightsDone(logger as Test.Logger) as Boolean {
+    var codes = [null, 500, 429];
+    for (var i = 0; i < codes.size(); i++) {
+        var run = importOfSixtyDaysWithTwoEmpty();
+        var d = run[0];
+        var server = run[3];
+        var actions = PersonalAppHost.actions;
+        server.weightCode = codes[i];
+        Test.assert(actions.history(run[1], false));
+        run[2].drain();
+        var status = actions.historyStatus();
+        var saved = Weight.load(Weight.revision());
+        Test.assertEqual("Reading your weight", server.shown[0][0]);
+        Test.assertEqual("0 of 100 days", server.shown[0][1]);
+        if (codes[i] == null) { Test.assertEqual("14 of 100 days", server.shown[1][1]); }
+        if (codes[i] == null) {
+            Test.assert(actions.historyDone() && !Weight.unread(saved, d) && status.indexOf("Weight not all read") < 0);
+        } else if (codes[i] == 500) {
+            Test.assert(actions.historyDone() && !PersonalForegroundReads.historyDue(run[1]));
+            Test.assert(Weight.unread(saved, d) && saved["days"].size() == 0 && saved["failed"] == true);
+            Test.assert(status.indexOf("Weight not all read") > 0);
+        } else {
+            var q = Store.get(PersonalReads.CURSOR);
+            Test.assert(actions.historyRetry() && q["phase"] == 5 && q["next"] == 0);
+        }
+    }
+    fresh();
+    return true;
+}
+
+(:test)
+function weightOpeningPicksUpALaterReadingFromTheSameDay(logger as Test.Logger) as Boolean {
+    var net = weightVisitor();
+    var day = PersonalReads.today(T0);
+    weightChecked(day, T0, {0 => 71000});
+    weightVisitAt(T0 + PersonalReads.RECHECK_GAP - 1);
+    Weight.visit(Connect.clock);
+    Test.assert(net.count == 0);
+    weightVisitAt(T0 + PersonalReads.RECHECK_GAP);
+    Weight.visit(Connect.clock);
+    Test.assertEqual(Clock.iso(day - 14), weightDatesAfterToken(net));
+    net.deliver(200, WeightTestData.reply([WeightTestData.summary(day, 70600, null, 1200)]));
+    Test.assert(Weight.row(Weight.load(1), day)[0] == 70600);
+    fresh();
+    return true;
+}
+
+(:debug)
+function weightDatesAfterToken(net) {
+    if (net.request.find(PersonalReads.TOKEN) != null) { net.deliver(200, "header.payload.signature"); }
+    return weightDates(net).substring(0, 10);
 }

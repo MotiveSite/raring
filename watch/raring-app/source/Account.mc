@@ -118,7 +118,10 @@ module PersonalAppHost {
         PersonalForegroundReads.keepAsking(now);
         var due = historyDue || PersonalReads.due(now, true) ||
             (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
-        if (!due) { return; }
+        if (!due) {
+            Weight.visit(now);
+            return;
+        }
         if (!flow.deferOpening(new Lang.Method(PersonalAppHost, :continueOpening))) { continueOpening(); }
         else if (historyDue && firstImport()) { resumeSoon(); }
     }
@@ -151,6 +154,8 @@ module PersonalAppHost {
                 PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
             }
         }
+        // Last: it waits behind everything above.
+        Weight.visit(now);
         WatchUi.requestUpdate();
     }
 
@@ -269,7 +274,8 @@ class PersonalAccountActions {
         }
         if (stage[0] == 1) { return ["Reading your nights", "Adding HRV."]; }
         if (stage[0] == 2) { return ["Reading heart rate", "Day " + (stage[1] < stage[2] ? stage[1] + 1 : stage[2]) + " of " + stage[2] + "."]; }
-        if (stage[0] == 5) { return ["Finishing up", "Working out Recovery."]; }
+        if (stage[0] == 5) { return ["Reading your weight", stage[1] + " of " + stage[2] + " days"]; }
+        if (stage[0] == 6) { return ["Finishing up", "Working out Recovery."]; }
         return ["Reading your fitness", "Nearly there."];
     }
 
@@ -280,8 +286,9 @@ class PersonalAccountActions {
         var empty = read instanceof Dictionary && read["nights"] instanceof Number ? days - read["nights"] : 0;
         var out = [days > 1 ? "All " + days + " days read" : "Up to date"];
         if (empty > 0) { out.add(empty + " without sleep"); }
-        var z = Store.get("gz");
         var t = Nav.now();
+        if (Weight.unread(Weight.load(Weight.revision()), PersonalReads.today(t))) { out.add("Weight not all read"); }
+        var z = Store.get("gz");
         if (z instanceof Array && z[0] == Clock.day(t, Clock.offset(t))) { out.add("Last " + Calendar.hhmm(z[1])); }
         return out;
     }

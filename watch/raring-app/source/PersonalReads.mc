@@ -220,6 +220,7 @@ module PersonalForegroundReads {
     var _morningAt = null;
     var _deadlineTimer = null;
     var _morning = null;
+    var _weightAt = null;
     // The last morning read this app started, whose gate is handed back if the app is left.
     var _reading = null;
 
@@ -285,6 +286,16 @@ module PersonalForegroundReads {
         var now = Connect.stamp();
         if (_syncAt != null && now >= _syncAt) { resumePriority(); }
         else if (_morningAt != null && now >= _morningAt) { resumeMorning(now); }
+        if (_weightAt != null && now >= _weightAt) {
+            _weightAt = null;
+            Weight.visit(now);
+        }
+        scheduleDeadline();
+    }
+
+    function wakeWeight(now) {
+        var at = Weight.gateAt(now);
+        _weightAt = at > now ? at : now + Connect.GAP;
         scheduleDeadline();
     }
 
@@ -343,6 +354,7 @@ module PersonalForegroundReads {
         _reading = null;
         clearMorning();
         _syncAt = null;
+        _weightAt = null;
         _watchedJob = null;
         if (_deadlineTimer != null) { _deadlineTimer.stop(); _deadlineTimer = null; }
     }
@@ -353,6 +365,7 @@ module PersonalForegroundReads {
         if (Connect.clock != null) { return; }
         var at = _syncAt;
         if (_morningAt != null && (at == null || _morningAt < at)) { at = _morningAt; }
+        if (_weightAt != null && (at == null || _weightAt < at)) { at = _weightAt; }
         if (_watchedJob != null) {
             var expires = _watchedJob.expiresAt();
             if (at == null || expires < at) { at = expires; }
@@ -747,7 +760,23 @@ class PersonalMorning extends PersonalReadJob {
 }
 
 class PersonalSync extends PersonalMorning {
+    private var _weighing = false;
+
     function initialize(now, r, done, own) { PersonalMorning.initialize(now, r, done, own, false, false); }
+
+    // Sync now reads the recent weights after the nights.
+    function morningDone(code) {
+        if (_weighing || code != 200) { PersonalMorning.morningDone(code); return; }
+        _weighing = true;
+        var today = PersonalReads.today(_now);
+        get(:weight, Weight.PATH + Clock.iso(today - Weight.CHUNK) + "/" + Clock.iso(today) + "?includeAll=false");
+    }
+
+    function received(kind, code, body) {
+        if (kind != :weight) { PersonalMorning.received(kind, code, body); return; }
+        Weight.take(_revision, _now, body);
+        PersonalMorning.morningDone(code);
+    }
 
     function discard() {
         PersonalForegroundReads.unwatchExpiry(self);
@@ -827,15 +856,16 @@ class PersonalHistory extends PersonalReadJob {
 
     // Tells the account screen where the import is: its phase and how far through the 60 days it has read.
     private function report() {
-        var days = _q["end"] - _q["first"] + 1;
-        var read = _q["next"] - _q["first"];
+        var weight = _q["phase"] == 5;
+        var days = weight ? Weight.DAYS : _q["end"] - _q["first"] + 1;
+        var read = weight ? _q["next"] : _q["next"] - _q["first"];
         PersonalForegroundReads.stage = [_q["phase"], read < 0 ? 0 : read > days ? days : read, days];
         if (_progress != null) { _progress.invoke(_nights); }
     }
 
     function start(key) {
         report();
-        if (_q["phase"] == 4 && _q["next"] > Clock.month(_q["end"])) { ended(200); }
+        if (_q["phase"] == 5 && _q["next"] >= Weight.DAYS) { ended(200); }
         else { PersonalReadJob.start(key); }
     }
 
@@ -872,16 +902,56 @@ class PersonalHistory extends PersonalReadJob {
             _from = _q["next"] == 0 ? end : end - Reads.AGE_SPAN;
             if (_q.hasKey("fitness")) { commitFitness(); }
             else { PersonalForegroundReads.age(self, _from); }
-        } else {
+        } else if (phase == 4) {
             var currentMonth = Clock.month(end);
             _from = _q["next"];
             if (_q.hasKey("fitness")) { commitFitness(); return; }
             while (_from <= currentMonth && Reads.kept("vo", _from)) { _from++; }
-            if (_from > currentMonth) { ended(200); return; }
+            if (_from > currentMonth) {
+                _q["phase"] = 5;
+                _q["next"] = 0;
+                saveCursor();
+                report();
+                next();
+                return;
+            }
             if (_q["next"] != _from) { _q["next"] = _from; saveCursor(); }
             _to = _from == currentMonth ? end : Calendar.firstOf(_from + 1) - 1;
             PersonalForegroundReads.running(self, Calendar.firstOf(_from), _to);
+        } else {
+            // Newest first: the cursor counts the dates read back from the end.
+            var first = end - Weight.DAYS + 1;
+            _to = end - _q["next"];
+            if (_to < first) { ended(200); return; }
+            _from = _to - (_q.hasKey("span") ? _q["span"] : Weight.CHUNK) + 1;
+            if (_from < first) { _from = first; }
+            get(:weight, Weight.PATH + Clock.iso(_from) + "/" + Clock.iso(_to) + "?includeAll=false");
         }
+    }
+
+    // A failed weight read ends the phase without failing the nights: the app asks for the rest later.
+    private function weighed(code, body) {
+        if ((code == Communications.NETWORK_RESPONSE_TOO_LARGE || code == Communications.NETWORK_RESPONSE_OUT_OF_MEMORY) && _to > _from) {
+            _q["span"] = (_to - _from + 1) / 2;
+            saveCursor();
+            next();
+            return;
+        }
+        if (code == 429) { ended(code); return; }
+        var rows = code == 200 ? Weight.decode(body, _from, _to) : null;
+        var now = Connect.stamp();
+        var today = PersonalReads.today(now);
+        if (rows == null) {
+            Weight.gaveUp(_revision, _to == today, now);
+            ended(200);
+            return;
+        }
+        if (_to == today) { Weight.asked(_revision, now); }
+        Weight.observe(Weight.save(_revision, today, _from, rows, now), now);
+        _q["next"] += _to - _from + 1;
+        saveCursor();
+        report();
+        next();
     }
 
     function received(kind, code, body) {
@@ -898,6 +968,7 @@ class PersonalHistory extends PersonalReadJob {
             next();
             return;
         }
+        if (kind == :weight) { weighed(code, body); return; }
         if (code != 200) { ended(code); return; }
         if (kind == :age) {
             _q["fitness"] = PersonalFitness.age(body, _from);
@@ -994,7 +1065,7 @@ class PersonalHistory extends PersonalReadJob {
         if (!current()) { discard(); return; }
         _status = code;
         if (_q["dirty"] != null) {
-            PersonalForegroundReads.stage = [5, 0, 0];
+            PersonalForegroundReads.stage = [6, 0, 0];
             Store.flush();
             _from = _q["dirty"] > _floor ? _q["dirty"] : _floor;
             settleNext();

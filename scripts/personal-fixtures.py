@@ -284,6 +284,25 @@ def structured_sleep(row, day):
     return row
 
 
+def weight_entry(day, grams):
+    stamp = (day - EPOCH).days * 86_400_000 + 25_200_000
+    return {'samplePk': stamp, 'date': stamp, 'calendarDate': str(day), 'weight': grams, 'bmi': 24.7, 'bodyFat': 21.4,
+            'bodyWater': 55.2, 'boneMass': 3200, 'muscleMass': 34800, 'physiqueRating': None, 'visceralFat': None,
+            'metabolicAge': None, 'sourceType': 'INDEX_SCALE', 'timestampGMT': stamp, 'weightDelta': -200.0}
+
+
+def weight_range(first, last):
+    """Garmin's daily weight range in full: the two newest dates weighed, the totals and the neighbouring entries."""
+    days = list(dates(first, last))[-2:]
+    summaries = [{'summaryDate': str(day), 'numOfWeightEntries': 1, 'minWeight': 78000.0 + 100 * i,
+                  'maxWeight': 78000.0 + 100 * i, 'latestWeight': weight_entry(day, 78000.0 + 100 * i),
+                  'allWeightMetrics': [weight_entry(day, 78000.0 + 100 * i)]} for i, day in enumerate(days)]
+    average = weight_entry(days[-1], 78050.0)
+    average.update({'from': average['date'], 'until': average['date']})
+    return {'dailyWeightSummaries': summaries, 'totalAverage': average,
+            'previousDateWeight': weight_entry(first - DAY, 78200.0), 'nextDateWeight': weight_entry(last + DAY, None)}
+
+
 def watch_payload(source, first, last, mismatch=False, recommendation=False, structured=False, *, origin=WATCH_ORIGIN):
     # Different gaps across the reversed collections catch a positional join.
     if source == 'token':
@@ -314,6 +333,8 @@ def watch_payload(source, first, last, mismatch=False, recommendation=False, str
                                readingEndTimestampLocal=f'{watch_day(i, origin=origin)}T06:51:27.000', validSampleCount=2940)
                 summaries.append(row)
         return {'hrvSummaries': summaries}
+    if source == 'weight':
+        return weight_range(watch_day(first, origin=origin), watch_day(last, origin=origin))
     day = watch_day(last, origin=origin)
     if source == 'age':
         return fitness_age(day, origin)

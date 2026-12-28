@@ -2623,6 +2623,9 @@ class PersonalTestReads {
     // Garmin's all-day heart rate by date ("2026-12-10" => [[ms, bpm], ...]); a date without one has none.
     var heart = {};
     var heartAsked = [];
+    var weightCode = null;
+    // What the account screen said as each weight request went out.
+    var shown = [] as Array;
     var heartFails = null;
     var heartCode = 500;
     var heartBad = null;
@@ -2704,6 +2707,10 @@ class PersonalTestReads {
         }
         if (url.find("fitnessage") != null) { return [200, [{"lastUpdated" => date, "fitnessAge" => 41.4}]]; }
         if (url.find("maxmet") != null) { return vo2 ? [200, []] : [404, null]; }
+        if (url.find(Weight.PATH) != null) {
+            if (PersonalAppHost.actions != null) { shown.add(PersonalAppHost.actions.historyStatus()); }
+            return weightCode == null ? [200, {"dailyWeightSummaries" => []}] : [weightCode, null];
+        }
         if (url.find("hrv-service") != null) {
             if (hrvCode != null && Clock.iso(day).equals(date)) { return [hrvCode, null]; }
             if (hrvBefore != null && Clock.iso(day - 1).equals(date)) { return [hrvBefore, null]; }
@@ -3822,7 +3829,8 @@ function syncNowCatchesUpOnePassATickThenAsksForTheLastTwoNights(logger as Test.
         ticks++;
     }
     Test.assert(ticks > 1 && ticks < 50);
-    Test.assert(net.calls.size() == 5 && net.count(PersonalReads.TOKEN) == 1);
+    Test.assert(net.calls.size() == 6 && net.count(PersonalReads.TOKEN) == 1);
+    Test.assert(net.count(Weight.PATH + Clock.iso(d - 14) + "/" + Clock.iso(d) + "?includeAll=false") == 1);
     Test.assert(net.count("startDate=" + Clock.iso(d - 1) + "&endDate=" + Clock.iso(d - 1)) == 1);
     Test.assert(net.count("startDate=" + Clock.iso(d) + "&endDate=" + Clock.iso(d)) == 1);
     Test.assert(told.code == 200 && !Menu.syncing && Store.get("gh") == null);
@@ -3844,7 +3852,7 @@ function syncNowWaitsForTheOpeningCatchUpAndCountsAsAnAttempt(logger as Test.Log
     Test.assert(timer != null && Nav.after == null);
     Test.assert(Menu.sync(now, null) == :syncing && Nav.boot == timer && Nav.after != null);
     catchUpTicks();
-    Test.assert(Connect.transport.calls.size() == 5);
+    Test.assert(Connect.transport.calls.size() == 6);
     Test.assert(Store.get("ga") == now && !PersonalReads.due(now, true));
     Test.assert(!Connect.hasNight(Store.day(d)) && Store.day(d - 1)["hv"] != null);
     Test.assert(Store.get("gz")[0] == d);
@@ -3860,7 +3868,7 @@ function syncNowAsksEvenWhenTheNightIsAlreadyInAndKeepsRecovery(logger as Test.L
     Store.putDay(d, {"hv" => 46, "rc" => 72});
     Test.assertEqual(:syncing, Menu.sync(now, null));
     catchUpTicks();
-    Test.assertEqual(5, Connect.transport.calls.size());
+    Test.assertEqual(6, Connect.transport.calls.size());
     Test.assertEqual(72, Store.day(d)["rc"]);
     Source.feed = null;
     return true;
@@ -3876,21 +3884,21 @@ function syncNowAsksAtMostOnceAMinute(logger as Test.Logger) as Boolean {
     Test.assert(Menu.sync(now + 5, null) == :syncing);
     Test.assert(Menu.line(now + 5).equals("Syncing…"));
     catchUpTicks();
-    Test.assert(Connect.transport.calls.size() == 5);
-    now += 4;
+    Test.assert(Connect.transport.calls.size() == 6);
+    now += 5;
     Test.assertEqual(now, Store.get("gr"));
-    for (var i = 0; i < 5; i++) { Test.assertEqual(now - 4 + i, server.stamps[i]); }
+    for (var i = 0; i < 6; i++) { Test.assertEqual(now - 5 + i, server.stamps[i]); }
     server.stamps = null;
     // Within a minute of the last request it queues, says so, and runs when the gate opens.
     gateAt(now + 59);
     Test.assert(Menu.line(now + 59).equals("Not in 07:00"));
     Test.assert(Menu.sync(now + 59, null) == :syncing && Menu.line(now + 59).equals("Sync queued"));
-    Test.assert(Connect.transport.calls.size() == 5);
+    Test.assert(Connect.transport.calls.size() == 6);
     gateAt(now + 60);
     PersonalForegroundReads.expire();
     catchUpTicks();
-    // On the token kept from the first: four reads, no second token.
-    Test.assert(Connect.transport.calls.size() == 9 && Connect.transport.count(PersonalReads.TOKEN) == 1);
+    // On the token kept from the first: four night reads and the weight, no second token.
+    Test.assert(Connect.transport.calls.size() == 11 && Connect.transport.count(PersonalReads.TOKEN) == 1);
     Source.feed = null;
     return true;
 }
@@ -5970,6 +5978,7 @@ function fillCutShort(done) {
 function openQuietly(d, now) {
     var net = new Stalled();
     Connect.transport = net;
+    WeightTestData.held(d, now + 600);
     Store.put(PersonalReads.IMPORTED, {"end" => d, "revision" => 1});
     Store.put("personalMorning", d);
     Store.put("fx", now + 600);
@@ -6439,7 +6448,7 @@ function importOfSixtyDaysWithTwoEmpty() {
     personalTransport(server);
     PersonalAppHost.enter();
     PersonalAppHost.retryPace = new QueuedPace();
-    return [d, now, pacing()];
+    return [d, now, pacing(), server];
 }
 
 (:test)
@@ -6466,6 +6475,9 @@ function anImportOfSixtyDaysWithTwoEmptyShowsAllSixtyAndTheTimeItEnded(logger as
     var read = Store.get(PersonalReads.IMPORTED);
     Test.assertEqual(60, read["days"]);
     Test.assertEqual(58, read["nights"]);
+    // The import reads the whole weight window too, past the 60 nights.
+    var weights = Weight.load(Weight.revision());
+    Test.assert(!Weight.unread(weights, d) && weights["days"].size() == Weight.DAYS);
     Test.assert(Store.get(PersonalReads.CURSOR) == null && PersonalForegroundReads.stage == null);
     // Complete, with the days that had no sleep named plainly, and the time it ended, with no second sync.
     Test.assert(actions.historyVisible() && actions.historyDone() && !actions.historyRetry());

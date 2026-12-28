@@ -15,6 +15,30 @@ module Weight {
         return {"revision" => revision, "days" => {}};
     }
 
+    // Garmin's reply for the recent dates, read beside the night's.
+    function take(revision, at, body) {
+        asked(revision, at);
+        var today = PersonalReads.today(at);
+        var rows = decode(body, today - CHUNK, today);
+        if (rows == null) { failed(revision); return; }
+        observe(save(revision, today, today - CHUNK, rows, at), at);
+    }
+
+    // Whether any date of the window has not been read.
+    function unread(saved, today) { return next(saved, today, DAYS - 10) != null; }
+
+    // Garmin didn't answer for these dates: ask again after AGAIN.
+    function gaveUp(revision, recent, now) {
+        if (recent) {
+            asked(revision, now);
+            failed(revision);
+            return;
+        }
+        var saved = load(revision);
+        saved["back"] = now;
+        Store.put(HISTORY_KEY, saved);
+    }
+
     function revision() {
         var record = PersonalReads.record();
         return record == null ? null : record["revision"];

@@ -45,7 +45,6 @@ module Weight {
             m.addItem(new WatchUi.MenuItem("Weight units", null, :units, null));
             m.addItem(new WatchUi.MenuItem("Weight reminders", null, :interval, null));
             m.addItem(new WatchUi.MenuItem("Check Garmin", null, :check, null));
-            if (view.hasOlder()) { m.addItem(new WatchUi.MenuItem("Read older entries", null, :older, null)); }
         }
         Nav.open(m, new Weight.OptionsDelegate(view, page));
         if (DEMO != null) { System.println("Raring demo weight options " + (page == :interval ? "interval" : page == :units ? "units" : "options")); }
@@ -71,8 +70,8 @@ module Weight {
                 _view.selectMetric();
             } else if (id == :reading) {
                 _view.screen = :reading;
-            } else if (id == :check || id == :older) {
-                _view.check(id);
+            } else if (id == :check) {
+                _view.check();
             }
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
@@ -95,7 +94,7 @@ module Weight {
         private var _range = 1;
         private var _live = false;
         private var _loading = false;
-        private var _requested = null;
+        private var _requested = false;
         private var _openedAt = null;
         private var _version;
 
@@ -122,14 +121,13 @@ module Weight {
             ask();
         }
 
-        // A refused check or older read stays asked for until the gate lets it through.
+        // A refused check stays asked for until the gate lets it through.
         private function ask() {
-            if (_requested == null) { return; }
-            var range = _requested == :check ? Weight.tail(_today) : Weight.next(_saved, _today, SPANS[_range]);
-            if (_loading || range == null) { _requested = null; return; }
+            if (!_requested) { return; }
+            if (_loading) { _requested = false; return; }
             var now = Nav.now();
             _loading = true;
-            if (Weight.start(now, range, method(:done))) { _requested = null; }
+            if (Weight.start(now, Weight.tail(_today), method(:done))) { _requested = false; }
             else {
                 _loading = false;
                 Weight.later(now);
@@ -143,12 +141,10 @@ module Weight {
             if (_live) { reload(); WatchUi.requestUpdate(); }
         }
 
-        function check(action) {
+        function check() {
             screen = :trend;
-            _requested = action;
+            _requested = true;
         }
-
-        function hasOlder() { return _older && Weight.row(_saved, _today) != null; }
 
         function selectMetric() {
             metric = metric == Weight.WEIGHT ? Weight.FAT : Weight.WEIGHT;
@@ -227,7 +223,7 @@ module Weight {
             return Weight.staleText(_saved);
         }
 
-        function historyText() { return _loading ? "Reading older weights" : "Older weights not loaded"; }
+        function historyText() { return Weight.reading() ? "Reading older weights" : "Older weights not loaded"; }
 
         function trend(dc) {
             Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight trend" : "Body fat trend");
@@ -369,7 +365,7 @@ module Weight {
                 var checked = _saved["checked"];
                 var why = !verified ? (checked == null ? null : "Checked " + Weight.date(PersonalReads.today(checked))) :
                     last == null ? "No Garmin reading yet" : _today - last[0] > 3 ? "No recent readings" :
-                    Weight.next(_saved, _today, 30) == null ? "Not enough readings" : "Older weights not loaded";
+                    Weight.next(_saved, _today, 30) == null ? "Not enough readings" : historyText();
                 Draw.centre(dc, 130, why, 20, Draw.ink);
                 if (verified && last != null) {
                     Draw.centre(dc, 156, (last[2] == null ? "Last reading " : "Trend through ") + Weight.date(last[0]), 18, Draw.ink);
