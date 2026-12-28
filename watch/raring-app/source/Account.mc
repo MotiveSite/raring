@@ -24,6 +24,7 @@ module PersonalAppHost {
         flow = new KeyFlow(port());
         flow.accepted = new Lang.Method(PersonalAppHost, :saved);
         clearPriorStop();
+        Weight.collect();
         // Left by earlier versions.
         Store.drop("personalBearer");
         Store.drop("gk");

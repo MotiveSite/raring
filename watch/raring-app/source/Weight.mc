@@ -24,6 +24,24 @@ module Weight {
         observe(save(revision, today, today - CHUNK, rows, at), at);
     }
 
+    // The day the closed app read. It fills that date only, not the record of what has been checked,
+    // so the open app still reads the recent dates for late corrections.
+    function collect() {
+        var seen = Store.get("weightSeen");
+        if (seen == null) { return; }
+        var revision = Weight.revision();
+        var saved = load(revision);
+        var checked = saved["checked"];
+        var day = PersonalReads.today(seen[1]);
+        var rows = decode(seen[2], day, day);
+        if (seen[0] == revision && rows != null && (checked == null || checked < seen[1])) {
+            saved["days"][day.toString()] = rows[0];
+            Store.put(HISTORY_KEY, saved);
+        }
+        // Dropped last: a run cut short takes it in again.
+        Store.drop("weightSeen");
+    }
+
     // Whether any date of the window has not been read.
     function unread(saved, today) { return next(saved, today, DAYS - 10) != null; }
 

@@ -665,7 +665,7 @@ function stressGivesNoAdviceAfterCatchUpFails(logger as Test.Logger) as Boolean 
         screen.s.recent = 80;
         screen.paint();
         screen.settle();
-        Nav.boot = new ForegroundTimers.Timer();
+        Nav.boot = new Pages.ForegroundTimers.Timer();
         Nav._collection = new StressBrokenCollection();
         Nav.step();
         screen.paint();

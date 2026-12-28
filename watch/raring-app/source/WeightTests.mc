@@ -13,6 +13,12 @@ module WeightTestData {
 
     function reply(rows) { return {"dailyWeightSummaries" => rows}; }
 
+    // Garmin's reply for one date as the closed app takes it, as text.
+    function closed(d, grams, fat) {
+        return "{\"dailyWeightSummaries\":[{\"summaryDate\":\"" + Clock.iso(d) + "\",\"numOfWeightEntries\":1," +
+            "\"latestWeight\":{\"calendarDate\":\"" + Clock.iso(d) + "\",\"weight\":" + grams + ",\"bodyFat\":" + fat + "}}]}";
+    }
+
     // Marks the dates older than the recent read as checked and empty, as a finished backfill does.
     function older(day) {
         var saved = Weight.load(Weight.revision());
@@ -1381,7 +1387,7 @@ function weightNightReplies(net, day) {
 
 // The service's memory has no room for weight: a closed morning leaves it to the app's next opening.
 (:test)
-function weightMorningReadStaysWithTheNightWhileClosed(logger as Test.Logger) as Boolean {
+function weightClosedReadWaitsForTheNightAndIsTakenInOnOpening(logger as Test.Logger) as Boolean {
     fresh();
     var day = WeightTestData.seed(T0, 1);
     var net = new WeightTestTransport();
@@ -1396,8 +1402,97 @@ function weightMorningReadStaysWithTheNightWhileClosed(logger as Test.Logger) as
         net.deliver(200, "[{\"calendarDate\":\"" + Clock.iso(d) + "\",\"sleepTimeSeconds\":27000,\"sleepNeed\":{\"actual\":480}}]");
         net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
     }
-    Test.assert(Store.get("gh") == null && net.count == 5);
+    // The night is kept before today's weight is asked for, once.
+    Test.assert(net.count == 6 && Store.get("personalMorning") == day && Store.get("weightSeen") == null);
+    Test.assert(net.request.find("/weight-service/weight/range/" + Clock.iso(day) + "/" + Clock.iso(day)) != null);
+    net.deliver(200, WeightTestData.closed(day, "81500.0", "null"));
+    Test.assert(Store.get("gh") == null && net.count == 6 && Store.get("weightSeen") != null);
+    PersonalAppHost.enter();
+    var saved = Weight.load(1);
+    Test.assert(Store.get("weightSeen") == null);
+    Test.assertEqual(81500, Weight.actual(saved, day, Weight.WEIGHT));
+    Test.assert(Weight.actual(saved, day, Weight.FAT) == null && saved["checked"] == null);
+    // The open app still reads the recent dates.
     Test.assertEqual(day - Weight.CHUNK, Weight.wanted(at + Connect.GAP)[0]);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightFailedClosedReadLeavesTheNightAlone(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    var at = local(day, 7, 0);
+    Connect.clock = at;
+    Nav.clock = at;
+    Store.put("ga", at - Clock.DAY);
+    Test.assert(PersonalReads.morning(at, null, false, true));
+    net.deliver(200, "header.payload.signature");
+    for (var d = day; d >= day - 1; d--) {
+        net.deliver(200, "[{\"calendarDate\":\"" + Clock.iso(d) + "\",\"sleepTimeSeconds\":27000,\"sleepNeed\":{\"actual\":480}}]");
+        net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+    }
+    var reply = net.reply;
+    net.deliver(500, null);
+    Test.assert(Store.get("gh") == null && Store.get("weightSeen") == null);
+    Test.assert(Store.get("personalMorning") == day && net.count == 6);
+    // A second callback for the same request changes nothing.
+    reply.invoke(200, WeightTestData.closed(day, "81500.0", "21.4"));
+    Test.assert(Store.get("weightSeen") == null && net.count == 6);
+    fresh();
+    return true;
+}
+
+(:test)
+function weightClosedDayNeverReplacesANewerReadOrAnotherKey(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var at = local(day, 7, 0);
+    var body = {"dailyWeightSummaries" => [WeightTestData.summary(day, 81500, 21.4, null)]};
+    var newer = {"dailyWeightSummaries" => [WeightTestData.summary(day, 80000, 20.0, null)]};
+
+    // Body fat is kept in tenths, and taking the same record in twice changes nothing.
+    Store.put("weightSeen", [1, at, body]);
+    Weight.collect();
+    Store.put("weightSeen", [1, at, body]);
+    Weight.collect();
+    Test.assertEqual(214, Weight.actual(Weight.load(1), day, Weight.FAT));
+
+    // The app read after the closed app did: its value stays.
+    Weight.take(1, at + 60, newer);
+    Store.put("weightSeen", [1, at, body]);
+    Weight.collect();
+    Test.assert(Store.get("weightSeen") == null);
+    Test.assertEqual(80000, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
+
+    // A later correction read closed replaces it; a reply that can't be trusted does not.
+    Store.put("weightSeen", [1, at + 120, body]);
+    Weight.collect();
+    Store.put("weightSeen", [1, at + 180, null]);
+    Weight.collect();
+    Test.assert(Store.get("weightSeen") == null);
+    Test.assertEqual(81500, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
+
+    // A date with no weigh-in is held as checked and empty.
+    Store.put("weightSeen", [1, at + 240, {"dailyWeightSummaries" => []}]);
+    Weight.collect();
+    Test.assertEqual(0, Weight.row(Weight.load(1), day).size());
+
+    // Past midnight the record still belongs to the date it was read for.
+    Store.put("weightSeen", [1, at + 300, body]);
+    Connect.clock = at + Clock.DAY;
+    Nav.clock = at + Clock.DAY;
+    Weight.collect();
+    Test.assertEqual(81500, Weight.actual(Weight.load(1), day, Weight.WEIGHT));
+    Test.assert(Weight.row(Weight.load(1), day + 1) == null);
+
+    // Another key: dropped unread.
+    WeightTestData.seed(T0, 2);
+    Store.put("weightSeen", [1, at + 360, newer]);
+    Weight.collect();
+    Test.assert(Store.get("weightSeen") == null && Weight.load(2)["days"].size() == 0);
     fresh();
     return true;
 }

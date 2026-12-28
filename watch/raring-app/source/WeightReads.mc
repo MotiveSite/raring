@@ -82,7 +82,9 @@ module Weight {
 
     // Called when the app opens and as a page that shows weight is drawn.
     function visit(now) {
-        if (DEMO != null || reading()) { return; }
+        if (DEMO != null) { return; }
+        Weight.collect();
+        if (reading()) { return; }
         var range = wanted(now);
         if (range != null && !admit(now, range, new Lang.Method(Weight, :arrived), true)) {
             PersonalForegroundReads.wakeWeight(now);
