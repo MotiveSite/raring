@@ -110,7 +110,7 @@ module SleepFixture {
             if (evening) { today["eu"] = 1; }
             Store.putDay(d, today);
         }
-        Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => PersonalFixture.key()});
+        Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => PersonalFixture.key()});
         Store.put(PersonalReads.IMPORTED, {"revision" => 1, "end" => d});
         Store.put("fx", now);
         Goals.confirm(d, Goals.settings());

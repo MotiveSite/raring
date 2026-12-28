@@ -87,15 +87,13 @@ module Bed {
     }
 }
 
-module Bed {
+module BedPlan {
     // A Garmin entry can date the night differently from where it ended.
     function wakeOf(dd) {
         var s = dd == null ? null : dd["be"];
         return s == null ? null : (s % Clock.DAY + Clock.DAY) % Clock.DAY;
     }
-}
 
-module BedPlan {
     function inputs(now, tz, schedule) {
         var d = Bed.evening(now, tz);
         var dd = Store.day(d);
@@ -157,7 +155,7 @@ module BedPlan {
             if ((Clock.weekday(d - i) >= 5) != (Clock.weekday(d) >= 5)) { continue; }
             var night = Store.day(d - i);
             if (!Bed.sameZone(d - i, tz, night) || night["lt"] == null || night["lt"] <= 0) { continue; }
-            var w = Bed.wakeOf(night);
+            var w = wakeOf(night);
             wakes.add(w);
             if (w < lo) { lo = w; }
             if (w > hi) { hi = w; }

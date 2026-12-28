@@ -28,7 +28,7 @@ class KeyWalkCases {
 
     function initialize() {
         _port = new KeyWalkPort(method(:notice));
-        flow = new KeyFlow(_port);
+        flow = new PersonalAppHost.KeyFlow(_port);
         _actions = new KeyWalkActions();
         _transport = new KeyWalkTransport(_port, method(:onReply));
     }
@@ -63,7 +63,7 @@ class KeyWalkCases {
 
     private function showAccount() {
         _opened = true;
-        return KeyView.open(flow, _actions);
+        return PersonalAppHost.KeyView.open(flow, _actions);
     }
 
     function arbitrate() {
@@ -132,7 +132,7 @@ class KeyWalkCases {
     }
 
     private function submit() {
-        Properties.setValue(KeyStorage.PROPERTY, PersonalKeyInput.candidate);
+        Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, PersonalKeyInput.candidate);
         Application.getApp().onSettingsChanged();
         KeyCheckAssert.that("".equals(_port.readSubmission()), "simulated settings event clears its submission");
     }
@@ -199,7 +199,7 @@ class KeyWalkCases {
         }
         if (!_opened) { return; }
         if ("read-and-sync".equals(PersonalKeyInput.phase)) { manualReads(view); }
-        if (!(view instanceof KeyView)) { return; }
+        if (!(view instanceof PersonalAppHost.KeyView)) { return; }
         if (!_account) {
             _account = true;
             if (flow.state == :idle) {
@@ -345,7 +345,7 @@ module KeyWalkData {
     function noActivities() { return null; }
 
     function seed() {
-        Properties.setValue(KeyStorage.PROPERTY, "");
+        Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, "");
         var today = day();
         var seed = KeyWalkInput.seed;
         for (var i = 1; i <= Score.CALIBRATING; i++) {
@@ -359,7 +359,7 @@ module KeyWalkData {
         Goals.confirm(today, [[1, 3], [1, 135], [0, 25]]);
         if (!"new".equals(seed)) {
             Store.put("gz", [today, 7 * 3600 + 15 * 60]);
-            Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => REVISION, "key" => PersonalKeyInput.oldKey});
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => REVISION, "key" => PersonalKeyInput.oldKey});
             Store.put(PersonalReads.IMPORTED, {"end" => today, "revision" => REVISION});
             if ("stopped".equals(seed)) { Store.put(PersonalReads.STOPPED, REVISION); }
         }
@@ -393,7 +393,7 @@ class KeyWalkTransport {
 
     function invoke(url, params, options, callback) {
         var headers = options[:headers];
-        if (KeyFlow.URL.equals(url)) {
+        if (PersonalAppHost.KeyFlow.URL.equals(url)) {
             if (("ApiKey " + PersonalKeyInput.candidate).equals(headers["Authorization"]) &&
                     KeyWalk.current.flow.state == :checking) {
                 _token.invoke(url, params, options, callback);

@@ -17,7 +17,7 @@ class KeyScenarios {
 
     function initialize(port) {
         _port = port;
-        _flow = new KeyFlow(port);
+        _flow = new PersonalAppHost.KeyFlow(port);
         _transport = new KeyCheckTransport(port, method(:onReply));
         _phase = PersonalKeyInput.phase;
         Connect.transport = _transport;
@@ -35,7 +35,7 @@ class KeyScenarios {
         _flow.enter();
     }
 
-    function set(text) { Properties.setValue(KeyStorage.PROPERTY, text); }
+    function set(text) { Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, text); }
 
     function save(text) {
         set(text);
@@ -47,7 +47,7 @@ class KeyScenarios {
     }
 
     function seedOld() {
-        Store.put(KeyStorage.ACCEPTED, oldRecord(OLD_REVISION));
+        Store.put(PersonalAppHost.KeyStorage.ACCEPTED, oldRecord(OLD_REVISION));
         expectAccepted(PersonalKeyInput.oldKey, OLD_REVISION);
     }
 
@@ -326,7 +326,7 @@ class KeyScenarios {
             _flow.start();
         } else {
             revision++;
-            Store.put(KeyStorage.ACCEPTED, oldRecord(revision));
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, oldRecord(revision));
         }
         var now = Connect.stamp();
         callback.invoke(newerJob ? 429 : 200, newerJob ? null : PersonalKeyInput.token);

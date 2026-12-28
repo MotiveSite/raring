@@ -584,7 +584,7 @@ module LayoutPages {
             setup(variant, 7, 20, :empty, {});
             var state = name == :accountPhone ? :phone : name == :accountBusy ? :busy : :idle;
             var connection = name == :accountStopped ? :stopped : name == :accountOff ? :off : :connected;
-            return new KeyView(new LayoutFlow(state), new LayoutAccount(connection));
+            return new PersonalAppHost.KeyView(new LayoutFlow(state), new LayoutAccount(connection));
         }
         if (name == :todayNight) { recoveryDays(variant, 21, 25); return topic(:dashboard, :raring); }
         if (name == :effort) {

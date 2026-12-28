@@ -2606,7 +2606,7 @@ class Probe {
 
 (:debug)
 function connected(now) {
-    Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => "invented-personal-key"});
+    Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 1, "key" => "invented-personal-key"});
     gateAt(now);
 }
 
@@ -3183,7 +3183,7 @@ function stressComplicationOpensDuringCatchUpWithoutAKey(logger as Test.Logger) 
         var page = app.getInitialView()[0] as PageView;
         page.onShow();
         Test.assertEqual(:stress, page.id);
-        Test.assert(Nav.boot != null && Store.get(KeyStorage.ACCEPTED) == null);
+        Test.assert(Nav.boot != null && Store.get(PersonalAppHost.KeyStorage.ACCEPTED) == null);
         Test.assert(page.side == 0 && page.selectSide(1));
         Test.assert(page.back() && page.id == :stress && page.side == 0);
 
@@ -3220,7 +3220,7 @@ function appFreshInstallShowsConnectGarminAndAsksNothing(logger as Test.Logger) 
     Test.assert(Snap.exertionValue(snap).find("|R:—|") != null);
     PersonalAppHost.enter();
     // An empty store opens the initial goals, not the dashboard; keeping them leads to the dashboard.
-    Test.assert(Store.get("rv") == null && Store.get(KeyStorage.ACCEPTED) == null);
+    Test.assert(Store.get("rv") == null && Store.get(PersonalAppHost.KeyStorage.ACCEPTED) == null);
     Test.assert(Nav.first()[0] instanceof Pages.ReviewView);
     Goals.confirm(Nav.context()[:d], Goals.settings());
     Snap.refresh(Nav.now(), false);
@@ -3244,7 +3244,7 @@ function menuGarminAccountOpensTheKeyFlow(logger as Test.Logger) as Boolean {
     var menu = Menu.build(T0);
     var account = Menu.choose(menu.getItem(menu.findItemById(:garmin)));
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-    Test.assert(account instanceof KeyView);
+    Test.assert(account instanceof PersonalAppHost.KeyView);
     return true;
 }
 
@@ -6112,7 +6112,7 @@ function allDayFollowsLocalDatesAtNonZeroOffsets(logger as Test.Logger) as Boole
         var start = Clock.start(d, tz);
         // 23:00 on the evening before to 07:00: two local dates, whatever the dates are in UTC.
         Store.putDay(d, {"ws" => start - 3600, "we" => start + 25200});
-        var nights = new PersonalAllDay(d, d, tz);
+        var nights = new PersonalForegroundReads.PersonalAllDay(d, d, tz);
         Test.assertEqual(d - 1, nights.wanted(0));
         var evening = takeNight(nights, d - 1, heartPairs(start - 86400, start, start - 3600, start - 1800, 55), 0);
         Test.assertEqual(0, evening[0][0].size());
@@ -6124,7 +6124,7 @@ function allDayFollowsLocalDatesAtNonZeroOffsets(logger as Test.Logger) as Boole
         Test.assertEqual(51, morning[0][0][0][1]);
         // 00:30 to 07:30 is one local date, though two in UTC when the offset is east of +07:30 or west of -00:30.
         Store.putDay(d, {"ws" => start + 1800, "we" => start + 27000});
-        var single = new PersonalAllDay(d, d, tz);
+        var single = new PersonalForegroundReads.PersonalAllDay(d, d, tz);
         Test.assertEqual(d, single.wanted(0));
         var only = takeNight(single, d, heartPairs(start, start + 86400, start + 7200, start + 9000, 49), 0);
         Test.assertEqual(49, only[0][0][0][1]);
@@ -6145,7 +6145,7 @@ function allDayEstimatesTheLongestWindowsInStepsEachOfWhichIsSmall(logger as Tes
         var we = (start + 25200) / 120 * 120;
         var ws = we - cases[i][0];
         Store.putDay(d, {"ws" => ws, "we" => we});
-        var nights = new PersonalAllDay(d, d, tz);
+        var nights = new PersonalForegroundReads.PersonalAllDay(d, d, tz);
         // The dip is 30 minutes inside the window, on the first date for the 24 h window and the second for the 12 h.
         var dip = i == 0 ? start + 3600 : ws + cases[i][1];
         var first = takeNight(nights, d - 1, heartPairs(start - 86400, start, dip, dip + 1800, cases[i][2]), 0);
@@ -6171,7 +6171,7 @@ function allDayTrimsAWindowToItsWholeBinsWhateverItsOffset(logger as Test.Logger
         var we = start + 25200 + cases[i][0];
         var ws = we - cases[i][1];
         Store.putDay(d, {"ws" => ws, "we" => we});
-        var nights = new PersonalAllDay(d, d, 0);
+        var nights = new PersonalForegroundReads.PersonalAllDay(d, d, 0);
         var first = takeNight(nights, d - 1, heartPairs(start - 86400, start, start + 3600, start + 5400, 50), 0);
         Test.assertEqual(0, first[0][0].size());
         var second = takeNight(nights, d, heartPairs(start, start + 86400, start + 3600, start + 5400, 50), 0);
@@ -6207,11 +6207,11 @@ function aReadingAtTheStartOfAWindowCountsAndOneAtItsEndDoesNotOnEitherPath(logg
     var pairs = [[ws.toLong() * 1000, 40]];
     for (var i = 1; i < 15; i++) { pairs.add([(ws + i * 120).toLong() * 1000, 60]); }
     pairs.add([we.toLong() * 1000, 30]);
-    var night = takeNight(new PersonalAllDay(d, d, 0), d, pairs, 0);
+    var night = takeNight(new PersonalForegroundReads.PersonalAllDay(d, d, 0), d, pairs, 0);
     Test.assertEqual(1, night[0][0].size());
     Test.assertEqual(59, night[0][0][0][1]);
     Store.putDay(d, {"ws" => ws + 120, "we" => we + 120});
-    night = takeNight(new PersonalAllDay(d, d, 0), d, pairs, 0);
+    night = takeNight(new PersonalForegroundReads.PersonalAllDay(d, d, 0), d, pairs, 0);
     Test.assertEqual(58, night[0][0][0][1]);
     return true;
 }

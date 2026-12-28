@@ -120,11 +120,11 @@ module SleepStory {
             series[i] = debt(d);
             starts[i] = startOf(row, d, c[:tz]);
             if (starts[i] == null) { continue; }
-            if (wake == null) { wake = Bed.wakeOf(row); }
-            if ((Bed.wakeOf(row) - wake).abs() > 45 * 60) { continue; }
+            if (wake == null) { wake = BedPlan.wakeOf(row); }
+            if ((BedPlan.wakeOf(row) - wake).abs() > 45 * 60) { continue; }
             var other = Store.day(d - 7);
             var start = startOf(other, d - 7, c[:tz]);
-            if (start != null && (Bed.wakeOf(other) - Bed.wakeOf(row)).abs() <= 45 * 60) {
+            if (start != null && (BedPlan.wakeOf(other) - BedPlan.wakeOf(row)).abs() <= 45 * 60) {
                 prior[i] = start;
                 pairs++;
             }

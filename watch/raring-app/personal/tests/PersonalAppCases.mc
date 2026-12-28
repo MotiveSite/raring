@@ -18,15 +18,15 @@ function lastReadAt() {
     return last == null ? null : Clock.start(last[0], Clock.offset(Nav.now())) + last[1];
 }
 
-class PersonalFixturePort extends PersonalAppPort {
+class PersonalFixturePort extends PersonalAppHost.PersonalAppPort {
     private var _badReadback = false;
 
-    function initialize() { PersonalAppPort.initialize(); }
+    function initialize() { PersonalAppHost.PersonalAppPort.initialize(); }
 
-    function requestPhone() { PersonalAppCases.phoneIntent(KeyFlow.KEY_PAGE); }
+    function requestPhone() { PersonalAppCases.phoneIntent(PersonalAppHost.KeyFlow.KEY_PAGE); }
 
     function writeAccepted(record) {
-        var written = KeyStorage.writeAccepted(record);
+        var written = PersonalAppHost.KeyStorage.writeAccepted(record);
         _badReadback = PersonalAppCases.gate(1) && PersonalAppCases._gateRound == 3;
         return written;
     }
@@ -36,7 +36,7 @@ class PersonalFixturePort extends PersonalAppPort {
             _badReadback = false;
             throw new Lang.Exception();
         }
-        return KeyStorage.readAccepted();
+        return PersonalAppHost.KeyStorage.readAccepted();
     }
 
 }
@@ -120,12 +120,12 @@ module PersonalAppCases {
         if (_phase == null) {
             _phase = 0;
             // A closed turn can leave a save for the foreground to find.
-            if (Store.get("fixtureTurn") == null) { Properties.setValue(KeyStorage.PROPERTY, ""); }
+            if (Store.get("fixtureTurn") == null) { Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, ""); }
         }
         // The first launch of turn 5 finds the closed save; the service launch after it finds it cleared.
         if (PersonalFixture.scenario().equals("closed-stop-and-settings") && Store.get("fixtureTurn") == 5) {
             var expected = Store.get("fixtureCleared") == null ? PersonalReads.record()["key"] : "";
-            require(expected.equals(Properties.getValue(KeyStorage.PROPERTY)),
+            require(expected.equals(Properties.getValue(PersonalAppHost.KeyStorage.PROPERTY)),
                 "the foreground launch did not find the setting it expected");
         }
         advance(history(1) ? 181 : history(2) ? 400 : gate(1) ? 1800 : competition(1) ? 121 :
@@ -134,7 +134,7 @@ module PersonalAppCases {
         // on a real timer, so it is held here; the unit tests drive it.
         if (history(1) || history(2) || syncStopRenewal()) { PersonalAppHost.retryPace = new PersonalHeldRetry(); }
         if (coldSave()) {
-            require(PersonalFixture.key().equals(Properties.getValue(KeyStorage.PROPERTY)),
+            require(PersonalFixture.key().equals(Properties.getValue(PersonalAppHost.KeyStorage.PROPERTY)),
                 "closed save did not arrive in preserved settings");
             _stage = 3;
         }
@@ -162,7 +162,7 @@ module PersonalAppCases {
             Store.putDay(day, kept);
         }
         if (missed()) {
-            Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
             Store.put(PersonalReads.IMPORTED, {"end" => day - 1, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
@@ -172,7 +172,7 @@ module PersonalAppCases {
             for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
         }
         if (syncStopRenewal()) {
-            Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
             Store.put(PersonalReads.CURSOR, {"end" => day, "first" => day - 59, "next" => day - 54,
                 "phase" => 0, "width" => 5, "revision" => 17, "nights" => 5});
             Store.put("gr", NOW - 59);
@@ -186,14 +186,14 @@ module PersonalAppCases {
                 !Store.day(day).hasKey("rh"), "cold restart lost the all-day heart rate progress");
         }
         if (weekly()) {
-            Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.renewal()});
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.renewal()});
             Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW - Reads.WEEK);
             Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "mu" => 1});
         }
         if (gate(0)) {
-            Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
+            Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
             Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
@@ -226,7 +226,7 @@ module PersonalAppCases {
 
     // A connected, up-to-date app with nights that have a sleep window and no estimate.
     function prepareHeart(day) {
-        Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
+        Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
         Store.put("fx", NOW);
         var month = Clock.month(day);
         for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
@@ -258,7 +258,7 @@ module PersonalAppCases {
         if (turn == null) {
             Store.put("cs", {"at" => PersonalFixture.previousCollection()});
             if (!scenario.equals("closed-no-key")) {
-                Store.put(KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
+                Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
                 Store.put(PersonalReads.IMPORTED, {"end" => day, "revision" => 17});
             }
             Store.put("fx", NOW);
@@ -446,7 +446,7 @@ module PersonalAppCases {
         }
         if (PersonalFixture.scenario().equals("closed-stop-and-settings") && Store.get("fixtureTurn") == 5) {
             if (_stage == 0 && Nav.boot == null) {
-                require("".equals(Properties.getValue(KeyStorage.PROPERTY)) && posts == 0 && gets == 0 &&
+                require("".equals(Properties.getValue(PersonalAppHost.KeyStorage.PROPERTY)) && posts == 0 && gets == 0 &&
                     PersonalReads.stopped(), "foreground clear revalidated or altered the stopped revision");
                 _stage = 1;
                 Store.put("fixtureCleared", true);
@@ -495,7 +495,7 @@ module PersonalAppCases {
                     "watch-only goals and Exertion unavailable");
             }
             mark("dashboard");
-        } else if (_stage == 1 && view instanceof KeyView && flow.state == :idle) {
+        } else if (_stage == 1 && view instanceof PersonalAppHost.KeyView && flow.state == :idle) {
             _stage = 2;
             require(posts == 0 && gets == 0, "request before phone intent");
             if (freshInstall()) {
@@ -508,7 +508,7 @@ module PersonalAppCases {
             _stage = 3;
             require(posts == (_failedReplacement ? 1 : 0) && gets == 0, "request before settings save");
             mark("phone");
-        } else if (_stage == 3 && coldSave() && view instanceof KeyView && flow.state == :checking) {
+        } else if (_stage == 3 && coldSave() && view instanceof PersonalAppHost.KeyView && flow.state == :checking) {
             _stage = 4;
             require(Nav.boot == null && !intent && posts == 1 && gets == 0, "cold save must lead the opening chain");
             mark("checking");
@@ -523,7 +523,7 @@ module PersonalAppCases {
                 prior["rh"] == 69 && prior["hv"] == 50 && prior["sl"] == 420,
                 "renewal did not fill only the missed night and keep saved history");
             mark("caught-up");
-        } else if (_stage == 4 && firstSetup() && view instanceof KeyView && view.showFirstImport() && PersonalAppHost.actions.historyVisible()) {
+        } else if (_stage == 4 && firstSetup() && view instanceof PersonalAppHost.KeyView && view.showFirstImport() && PersonalAppHost.actions.historyVisible()) {
             _stage = 5;
             require(Store.get(PersonalReads.CURSOR) != null && posts == 2 && gets <= 1, "first import did not show progress on its own");
             mark("progress");
@@ -605,7 +605,7 @@ module PersonalAppCases {
             return true;
         }
         if (!competition(0) || _stage < 4) { return false; }
-        if (_stage == 4 && flow.state == :idle && view instanceof KeyView) {
+        if (_stage == 4 && flow.state == :idle && view instanceof PersonalAppHost.KeyView) {
             _stage = 7;
             mark("connected");
         } else if (_stage == 7 && view instanceof WatchUi.Menu2) {
@@ -642,7 +642,7 @@ module PersonalAppCases {
                 require(posts == 0 && gets == 0, "unrequested read through held gap or backoff");
                 mark("dashboard");
             }
-        } else if (view instanceof KeyView && flow.state != _gateState) {
+        } else if (view instanceof PersonalAppHost.KeyView && flow.state != _gateState) {
             var previous = _gateState;
             _gateState = flow.state;
             if (flow.state == :idle) {
@@ -684,17 +684,17 @@ module PersonalAppCases {
                     "failed resume skipped its cursor or lost settlement");
                 advance(241);
                 mark("dashboard");
-            } else if (_stage == 1 && view instanceof KeyView) {
+            } else if (_stage == 1 && view instanceof PersonalAppHost.KeyView) {
                 _stage = 2;
                 require(!view.move(0), "account entry masked the pending history retry");
                 mark("history-error");
-            } else if (_stage == 2 && view instanceof KeyView && posts == 2 && actions.historyRetry() && Store.get("gh") == null) {
+            } else if (_stage == 2 && view instanceof PersonalAppHost.KeyView && posts == 2 && actions.historyRetry() && Store.get("gh") == null) {
                 _stage = 3;
                 require(Store.get(PersonalReads.CURSOR)["phase"] == 3 && !PersonalReads.stopped(),
                     "inconclusive Fitness Age reply lost its cursor or stopped the key");
                 advance(301);
                 mark("retry-age");
-            } else if (_stage == 3 && view instanceof KeyView && PersonalReads.stopped() && Store.get("gh") == null) {
+            } else if (_stage == 3 && view instanceof PersonalAppHost.KeyView && PersonalReads.stopped() && Store.get("gh") == null) {
                 _stage = 6;
                 require(Store.get(PersonalReads.CURSOR)["phase"] == 3 && Menu.line(Nav.now()).equals("Sync stopped") &&
                     Menu.account(Nav.now()).equals("Sync stopped"), "token 401 during fitness resume did not stop active sync");
@@ -710,12 +710,12 @@ module PersonalAppCases {
             _failedReplacement = true;
             checkStopped();
             mark("rejected");
-        } else if (_stage == 10 && flow.state == :idle && view instanceof KeyView) {
+        } else if (_stage == 10 && flow.state == :idle && view instanceof PersonalAppHost.KeyView) {
             _stage = 2;
             advance(460);
             checkStopped();
             mark("stopped-again");
-        } else if (_stage == 4 && flow.state == :idle && view instanceof KeyView && Store.get(PersonalReads.IMPORTED) != null &&
+        } else if (_stage == 4 && flow.state == :idle && view instanceof PersonalAppHost.KeyView && Store.get(PersonalReads.IMPORTED) != null &&
                 Store.get("gh") == null && actions.historyDone()) {
             _stage = 5;
             checkHistory();
@@ -723,7 +723,7 @@ module PersonalAppCases {
                 PersonalReads.record()["revision"] == 2, "verified renewal did not replace stopped revision");
             require("All 60 days read".equals(actions.historyStatus()[0]), "renewed import did not say it read all 60 days");
             mark("all-read");
-        } else if (_stage == 5 && flow.state == :idle && view instanceof KeyView && !actions.historyVisible()) {
+        } else if (_stage == 5 && flow.state == :idle && view instanceof PersonalAppHost.KeyView && !actions.historyVisible()) {
             _stage = 6;
             var day = PersonalReads.today(NOW);
             // A persisted retry can exist without an in-memory failure on this view.
@@ -755,7 +755,7 @@ module PersonalAppCases {
             mark("history-error");
         } else if (_stage == 9 && view instanceof WatchUi.Menu2) {
             require(false, "Back from history failure exited instead of showing Connected");
-        } else if (_stage == 9 && view instanceof KeyView && !actions.historyRetry()) {
+        } else if (_stage == 9 && view instanceof PersonalAppHost.KeyView && !actions.historyRetry()) {
             _stage = 11;
             var cursor = Store.get(PersonalReads.CURSOR);
             require(actions.connection() == :connected && cursor["nights"] == 5 && cursor["next"] == PersonalReads.today(NOW) - 54,
@@ -764,7 +764,7 @@ module PersonalAppCases {
         } else if (_stage == 11 && view instanceof WatchUi.Menu2) {
             _stage = 12;
             mark("menu");
-        } else if (_stage == 12 && view instanceof KeyView) {
+        } else if (_stage == 12 && view instanceof PersonalAppHost.KeyView) {
             _stage = 13;
             require(!actions.historyRetry(), "reopening the account restored a dismissed failure");
             intent = false;
@@ -774,7 +774,7 @@ module PersonalAppCases {
             require(intent && posts == 5 && Store.get(PersonalReads.CURSOR)["nights"] == 5,
                 "Renew key could not ask for the phone from the account choices");
             mark("renew-phone");
-        } else if (_stage == 14 && view instanceof KeyView && flow.state == :idle) {
+        } else if (_stage == 14 && view instanceof PersonalAppHost.KeyView && flow.state == :idle) {
             _stage = 15;
             mark("renew-cancelled");
         } else if (_stage == 15 && view instanceof WatchUi.Menu2) {
@@ -804,7 +804,7 @@ module PersonalAppCases {
         } else if (_stage == 1 && Menu.syncing && posts == 1) {
             _stage = 2;
             mark("sync-held");
-        } else if (_stage == 2 && view instanceof KeyView) {
+        } else if (_stage == 2 && view instanceof PersonalAppHost.KeyView) {
             _stage = 5;
             require(actions.connection() == :connected && !actions.historyVisible(), "in-flight Sync now masked the account choices");
             mark("connected");
@@ -816,7 +816,7 @@ module PersonalAppCases {
             mark("history-denied");
         } else if (_stage == 6 && !Menu.syncing && PersonalReads.stopped()) {
             _stage = 7;
-            require(view instanceof KeyView && Store.get(PersonalReads.STOPPED) == 17 && posts == 1,
+            require(view instanceof PersonalAppHost.KeyView && Store.get(PersonalReads.STOPPED) == 17 && posts == 1,
                 "Sync now token 401 did not stop the old revision");
             advance(61);
             mark("history-stopped");
@@ -884,9 +884,9 @@ module PersonalAppCases {
             else if (_gateRound == 2) { advance(1); }
             // The first round saves the key already in use: no request, and the phone screen stays.
             var same = gate(0) && _gateRound == 0;
-            Properties.setValue(KeyStorage.PROPERTY, same ? PersonalFixture.key() : PersonalFixture.renewal());
+            Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, same ? PersonalFixture.key() : PersonalFixture.renewal());
             Application.getApp().onSettingsChanged();
-            require("".equals(Properties.getValue(KeyStorage.PROPERTY)), "gate case left a delivered setting");
+            require("".equals(Properties.getValue(PersonalAppHost.KeyStorage.PROPERTY)), "gate case left a delivered setting");
             if (same) {
                 require(posts == 0 && PersonalAppHost.flow.state == :phone, "a save of the key in use made a request");
                 checkGateRecord();
@@ -898,14 +898,14 @@ module PersonalAppCases {
         _stage = 4;
         var key = history(2) || missed() || syncStopRenewal() ? PersonalFixture.renewal() : PersonalFixture.key();
         if (firstSetup()) {
-            Properties.setValue(KeyStorage.PROPERTY, "");
+            Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, "");
             Application.getApp().onSettingsChanged();
             require(posts == 0 && PersonalAppHost.flow.state == :phone, "an empty save started a check or left setup");
         }
-        Properties.setValue(KeyStorage.PROPERTY, key);
+        Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, key);
         Application.getApp().onSettingsChanged();
         if (firstSetup()) { Application.getApp().onSettingsChanged(); }
-        require("".equals(Properties.getValue(KeyStorage.PROPERTY)) && PersonalAppHost.flow.state == :checking,
+        require("".equals(Properties.getValue(PersonalAppHost.KeyStorage.PROPERTY)) && PersonalAppHost.flow.state == :checking,
             "save did not clear setting and begin validation");
         mark("checking");
         return true;
@@ -921,9 +921,9 @@ module PersonalAppCases {
             require(flow.state == :saved && posts == saves && gets == 0, "validation did not commit before reads");
             if (firstSetup()) {
                 var view = WatchUi.getCurrentView()[0];
-                require(view instanceof KeyView && view.showFirstImport() &&
+                require(view instanceof PersonalAppHost.KeyView && view.showFirstImport() &&
                     PersonalAppHost.actions.historyStatus()[0].equals("Waiting to read"), "first key did not advance to automatic import");
-                Properties.setValue(KeyStorage.PROPERTY, PersonalFixture.key());
+                Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, PersonalFixture.key());
                 Application.getApp().onSettingsChanged();
                 require(posts == saves && flow.revision() == 1, "resaving the accepted key started a check");
                 mark("key-accepted");
@@ -937,7 +937,7 @@ module PersonalAppCases {
             flow.tick();
             flow.tick();
             require(posts == saves + 1, "no history import after verified save at 60 seconds");
-            require(flow.state == :saved && WatchUi.getCurrentView()[0] instanceof KeyView, "import changed the account view before completing");
+            require(flow.state == :saved && WatchUi.getCurrentView()[0] instanceof PersonalAppHost.KeyView, "import changed the account view before completing");
             if (!history(2) && !firstSetup()) { mark("import"); }
         }
     }
@@ -1008,7 +1008,7 @@ module PersonalAppCases {
         }
         if (PersonalFixture.scenario().equals("closed-stop-and-settings") && Store.get("fixtureTurn") == 4) {
             // A copy of the key in use: the glance and service leave it, and the foreground clears it with no request.
-            Properties.setValue(KeyStorage.PROPERTY, PersonalReads.record()["key"]);
+            Properties.setValue(PersonalAppHost.KeyStorage.PROPERTY, PersonalReads.record()["key"]);
         }
         if (freshInstall()) {
             require(_stage == 2 && posts == 0 && gets == 0 && !intent, "fresh install made an unsolicited request");

@@ -4,6 +4,8 @@ import Toybox.Lang;
 using ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalAppHost {
 // Foreground persistence. Hosts supply the phone request; simulator drivers
 // can substitute individual I/O calls without changing the flow or gate.
 class KeyStorage {
@@ -325,4 +327,5 @@ class KeyValidation {
         _flow = null;
         if (flow != null) { flow.reply(self, code, body); }
     }
+}
 }

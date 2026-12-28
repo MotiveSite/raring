@@ -194,10 +194,6 @@ module PersonalReads {
 module PersonalReads {
     const CURSOR = "personalHistory";
     const IMPORTED = "personalThrough";
-
-    function admitMorning(now, opened) {
-        return due(now, opened) ? ready(now, false) : null;
-    }
 }
 
 // Only the foreground opens these jobs; the temporal image needs the morning reader alone.
@@ -384,9 +380,13 @@ module PersonalForegroundReads {
         _deadlineTimer.start(new Lang.Method(PersonalForegroundReads, :expire), delay > 0 ? delay : 50, false);
     }
 
+    function admitMorning(now, opened) {
+        return PersonalReads.due(now, opened) ? PersonalReads.ready(now, false) : null;
+    }
+
     // The opening chain may add one due Fitness Age read without a second token.
     function opening(now, done) {
-        var r = PersonalReads.admitMorning(now, true);
+        var r = admitMorning(now, true);
         if (r == null) { return false; }
         if (_morning != null) { clearMorning(); scheduleDeadline(); }
         _reading = new PersonalOpening(now, r, done);
@@ -779,6 +779,8 @@ class PersonalMorning extends PersonalReadJob {
     }
 }
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalForegroundReads {
 class PersonalSync extends PersonalMorning {
     private var _weighing = false;
 
@@ -1413,4 +1415,5 @@ class PersonalFill extends PersonalReadJob {
         var done = finish();
         if (done != null) { done.invoke(_status); }
     }
+}
 }

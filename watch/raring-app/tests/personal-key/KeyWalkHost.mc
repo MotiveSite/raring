@@ -51,7 +51,7 @@ class KeyWalkPort extends KeyCheckPort {
 
     function requestPhone() {
         KeyCheckPort.requestPhone();
-        _notice.invoke(KeyFlow.KEY_PAGE);
+        _notice.invoke(PersonalAppHost.KeyFlow.KEY_PAGE);
     }
 }
 

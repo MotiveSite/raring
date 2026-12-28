@@ -95,18 +95,18 @@ module KeyCheckAssert {
     }
 }
 
-class KeyCheckPort extends KeyStorage {
+class KeyCheckPort extends PersonalAppHost.KeyStorage {
     var phoneRequests = 0;
     var fault = null;
     var onClear = null;
     private var _hideCommit = false;
 
-    function initialize() { KeyStorage.initialize(); }
+    function initialize() { PersonalAppHost.KeyStorage.initialize(); }
 
     function requestPhone() { phoneRequests++; }
 
     function clearSubmission() {
-        var cleared = KeyStorage.clearSubmission();
+        var cleared = PersonalAppHost.KeyStorage.clearSubmission();
         if (fault == :clearWrite) { throw new Lang.Exception(); }
         if (fault == :secondSave) {
             Application.Properties.setValue(PROPERTY, PersonalKeyInput.additionalKey);
@@ -118,17 +118,17 @@ class KeyCheckPort extends KeyStorage {
 
     function writeAccepted(record) {
         if (fault == :commitWrite) { return false; }
-        var written = KeyStorage.writeAccepted(record);
+        var written = PersonalAppHost.KeyStorage.writeAccepted(record);
         if (fault == :commitReadback) { _hideCommit = true; }
         return written;
     }
 
     function readAccepted() {
         if (_hideCommit) { throw new Lang.Exception(); }
-        return KeyStorage.readAccepted();
+        return PersonalAppHost.KeyStorage.readAccepted();
     }
 
-    function storedAccepted() { return KeyStorage.readAccepted(); }
+    function storedAccepted() { return PersonalAppHost.KeyStorage.readAccepted(); }
 }
 
 class KeyCheckTransport {

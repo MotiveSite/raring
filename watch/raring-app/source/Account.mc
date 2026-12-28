@@ -175,6 +175,8 @@ module PersonalAppHost {
     }
 }
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalAppHost {
 class PersonalAppPort extends KeyStorage {
     function initialize() { KeyStorage.initialize(); }
 
@@ -307,4 +309,5 @@ class PersonalAccountActions {
             _history = Connect.backedOff(now) ? :throttled : :wait;
         }
     }
+}
 }

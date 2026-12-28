@@ -2,6 +2,8 @@ import Toybox.Graphics;
 import Toybox.System;
 import Toybox.WatchUi;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalAppHost {
 class KeyView extends WatchUi.View {
     private var _flow;
     private var _actions;
@@ -223,4 +225,5 @@ class KeyDelegate extends WatchUi.BehaviorDelegate {
         return _view.tap(xy[0], xy[1]);
     }
     function onBack() { return _view.back(); }
+}
 }
