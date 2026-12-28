@@ -207,7 +207,7 @@ def phases(case):
 # nights 56 and 57 have windows of 12 h and 24 h, the most pairs a reply callback has to bin.
 FILL_DATES = (50, 51, 52, 54, 55, 56, 57)
 # These phases answer their token request without waiting for a key walk.
-SELF_STARTED = ('resume-import', 'weekly', 'competition-reopen', 'interrupt-midnight', 'resume-midnight', 'fill')
+SELF_STARTED = ('resume-import', 'weekly', 'competition-reopen', 'interrupt-midnight', 'resume-midnight', 'fill', 'fill-reopen')
 
 
 def case_requests(runner, phase):
@@ -234,7 +234,8 @@ def case_requests(runner, phase):
         last = runner.LAST
         # The night that ends today reads the two dates its window touches.
         return [new_token, new_token, *(runner.read_request(kind, last, last) for kind in ('sleep', 'hrv')),
-                *(runner.read_request('hr', n, n) for n in (last - 1, last)), *ordered[age:age + 2]], {}
+                *(runner.read_request('hr', n, n) for n in (last - 1, last)), *ordered[age:age + 2],
+                *(request for request in ordered if request.source == 'weight')], {}
     if phase == 'interrupt-midnight':
         return [token, *(runner.read_request('hr', n, n) for n in (runner.LAST - 2, runner.LAST - 1))], {}
     if phase == 'resume-midnight':

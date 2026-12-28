@@ -525,7 +525,7 @@ module PersonalAppCases {
             var today = Store.day(last);
             var prior = Store.day(last - 1);
             require(Store.get(PersonalForegroundReads.IMPORTED)["revision"] == 18 && Store.get(PersonalForegroundReads.IMPORTED)["end"] == last &&
-                posts == 2 && gets == 6 && today["sl"] == wanted["sl"] && today["hv"] == wanted["hv"] && today["rh"] == PersonalExpected.heart(59) &&
+                posts == 2 && gets == 6 && weighs == 8 && today["sl"] == wanted["sl"] && today["hv"] == wanted["hv"] && today["rh"] == PersonalExpected.heart(59) &&
                 prior["rh"] == 69 && prior["hv"] == 50 && prior["sl"] == 420,
                 "renewal did not fill only the missed night and keep saved history");
             mark("caught-up");
