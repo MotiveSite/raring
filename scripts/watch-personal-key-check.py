@@ -305,7 +305,10 @@ def ordinary_wire(walk):
         'history-read': [(f'/sleep-service/sleep/dailySleepSummariesByDate?startDate={today - timedelta(days=59)}'
                           f'&endDate={today - timedelta(days=55)}', 500, b'{}')],
         # Opening checks both of today's inputs before deciding whether to catch up yesterday.
-        'sync-read': days(today) + days(yesterday),
+        # Sync now reads the recent weights after the nights.
+        'sync-read': days(today) + days(yesterday) + [(
+            f'/weight-service/weight/range/{today - timedelta(days=14)}/{today}?includeAll=false',
+            200, b'{"dailyWeightSummaries":[]}')],
         'opening-read': days(today),
     }
     return [(label, *request) for label in walk['ordinary'] for request in routes[label]]
