@@ -37,6 +37,9 @@ class SleepServer(personal.PersonalServer):
     def __init__(self, case):
         self.case = case
         expected = [] if case in EVENING_CASES else personal.requests("morning", today=TODAY)
+        if case == "morning":
+            # The open app's night, which asks for no weight with it; the service's does.
+            expected.pop()
         super().__init__("morning", PORT, expected=expected)
 
     def payload(self, request, position):

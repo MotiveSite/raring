@@ -233,7 +233,8 @@ class KeyWalkCases {
             _readBack = true;
             KeyWalk.mark("menu");
         }
-        if (_readBack && !_syncDone && _transport.ordinary == 5 && !Menu.syncing) {
+        // The history read, then Sync now's four night reads and the recent weights.
+        if (_readBack && !_syncDone && _transport.ordinary == 6 && !Menu.syncing) {
             _syncDone = true;
             KeyCheckAssert.that(_actions.lastReadAt() == Nav.now(), "latest read updates its own last read status");
             KeyWalk.mark("sync-done");
