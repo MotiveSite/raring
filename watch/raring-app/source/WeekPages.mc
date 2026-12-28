@@ -126,7 +126,7 @@ module Pages {
                 }
             }
             middle(dc, 97, 228, "By day ›", 20, Draw.link);
-            middle(dc, 165, 228, p[:due] ? "Review ›" : "Goals ›", 20, Draw.link);
+            middle(dc, p[:due] ? 172 : 165, 228, p[:due] ? "Review ›" : "Goals ›", 20, Draw.link);
         }
 
         // Strength counts its sessions one by one; minutes fill one bar.
