@@ -1668,3 +1668,23 @@ function weightClosedEmptyReplyMarksOnlyTheDateAskedFor(logger as Test.Logger) a
     fresh();
     return true;
 }
+
+// A morning read says nothing of the rest of its day: past the recent dates the app re-reads, it isn't kept.
+(:test)
+function weightClosedReadTooOldToBeReadAgainIsLeftUnread(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    var at = local(day, 7, 0);
+    var ages = [Weight.CHUNK, Weight.CHUNK + 1];
+    for (var i = 0; i < ages.size(); i++) {
+        Connect.clock = at + ages[i] * Clock.DAY;
+        Nav.clock = Connect.clock;
+        Store.drop(Weight.HISTORY_KEY);
+        Store.put("weightSeen", [1, at, {"dailyWeightSummaries" => []}, day]);
+        Weight.collect();
+        Test.assert(Store.get("weightSeen") == null);
+        Test.assertEqual(i == 0, Weight.row(Weight.load(1), day) != null);
+    }
+    fresh();
+    return true;
+}

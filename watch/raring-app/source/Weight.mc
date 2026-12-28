@@ -38,7 +38,7 @@ module Weight {
             var day = seen[3];
             var today = PersonalReads.today(Connect.stamp());
             var rows = decode(seen[2], day, day);
-            if (rows != null && day <= today && day > today - DAYS && (checked == null || checked < seen[1])) {
+            if (rows != null && day <= today && day >= today - CHUNK && (checked == null || checked < seen[1])) {
                 saved["days"][day.toString()] = rows[0];
                 Store.put(HISTORY_KEY, saved);
             }
