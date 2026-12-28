@@ -10,10 +10,11 @@ button() {
   jq -er --arg key "$1" '.keys[] | select(.id == $key) | .location |
     [(1 + .x + (.width / 2 | floor)), (26 + .y + (.height / 2 | floor))] | @tsv' "$info"
 }
-read -r down_x down_y < <(button down)
-read -r up_x up_y < <(button up)
 read -r back_x back_y < <(button esc)
-read -r screen_x screen_y < <(jq -r '.display.location | [(1 + .x), (26 + .y)] | @tsv' "$info")
+read -r screen_x screen_y screen_width < <(jq -r '.display.location | [(1 + .x), (26 + .y), .width] | @tsv' "$info")
+# Points below are on the 260 px layout.
+at_x() { echo $(( screen_x + $1 * screen_width / 260 )); }
+at_y() { echo $(( screen_y + $1 * screen_width / 260 )); }
 
 show() {
   local page=$1 x=$2 y=$3 end_x=${4:-} end_y=${5:-} first ready
@@ -31,37 +32,47 @@ show() {
 }
 
 if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; then
-  read -r start_x start_y < <(button enter)
-  show winddown "$start_x" "$start_y"
+  # Without Up and Down buttons Garmin's menu has no highlight for Start: tap the item at its top.
+  if jq -e '[.keys[].id] | index("down")' "$info" >/dev/null; then show winddown $(button enter)
+  else show winddown "$(at_x 130)" "$(at_y 35)"; fi
   echo 'Wind down opens from the foreground menu'
   exit 0
 fi
 
-# Up and Down walk the five topics and wrap; Back goes to Raring Today.
-show stress "$down_x" "$down_y"
-show "sleep" "$down_x" "$down_y"
-show week "$down_x" "$down_y"
-show bigger "$down_x" "$down_y"
-show dashboard "$down_x" "$down_y"
-show bigger "$up_x" "$up_y"
-show week "$up_x" "$up_y"
+# Next and previous walk the five topics and wrap; Back goes to Raring Today.
+# A watch without Up and Down buttons swipes instead.
+next() {
+  if jq -e '[.keys[].id] | index("down")' "$info" >/dev/null; then show "$1" $(button down)
+  else show "$1" "$(at_x 130)" "$(at_y 185)" "$(at_x 130)" "$(at_y 75)"; fi
+}
+previous() {
+  if jq -e '[.keys[].id] | index("up")' "$info" >/dev/null; then show "$1" $(button up)
+  else show "$1" "$(at_x 130)" "$(at_y 75)" "$(at_x 130)" "$(at_y 185)"; fi
+}
+next stress
+next "sleep"
+next week
+next bigger
+next dashboard
+previous bigger
+previous week
 show dashboard "$back_x" "$back_y"
 # A swipe up shows the next topic; a swipe down the one before.
-show stress "$((screen_x + 130))" "$((screen_y + 185))" "$((screen_x + 130))" "$((screen_y + 75))"
-show dashboard "$((screen_x + 130))" "$((screen_y + 75))" "$((screen_x + 130))" "$((screen_y + 185))"
+show stress "$(at_x 130)" "$(at_y 185)" "$(at_x 130)" "$(at_y 75)"
+show dashboard "$(at_x 130)" "$(at_y 75)" "$(at_x 130)" "$(at_y 185)"
 # A swipe left shows Raring's next page; Back returns a page at a time.
-show today "$((screen_x + 195))" "$((screen_y + 130))" "$((screen_x + 65))" "$((screen_y + 130))"
-show trends "$((screen_x + 195))" "$((screen_y + 130))" "$((screen_x + 65))" "$((screen_y + 130))"
+show today "$(at_x 195)" "$(at_y 130)" "$(at_x 65)" "$(at_y 130)"
+show trends "$(at_x 195)" "$(at_y 130)" "$(at_x 65)" "$(at_y 130)"
 show today "$back_x" "$back_y"
 show dashboard "$back_x" "$back_y"
 # A tap on Effort opens what added up, and a tap there its parts.
-show today "$((screen_x + 180))" "$((screen_y + 130))"
-show made "$((screen_x + 130))" "$((screen_y + 130))"
+show today "$(at_x 180)" "$(at_y 130)"
+show made "$(at_x 130)" "$(at_y 130)"
 show today "$back_x" "$back_y"
 show dashboard "$back_x" "$back_y"
 # The bottom line opens Tonight and Recovery opens Last night.
-show "sleep" "$((screen_x + 130))" "$((screen_y + 208))"
+show "sleep" "$(at_x 130)" "$(at_y 208)"
 show dashboard "$back_x" "$back_y"
-show "sleep" "$((screen_x + 80))" "$((screen_y + 130))"
+show "sleep" "$(at_x 80)" "$(at_y 130)"
 show dashboard "$back_x" "$back_y"
 echo 'Raring Today button, swipe and tap walk passed'

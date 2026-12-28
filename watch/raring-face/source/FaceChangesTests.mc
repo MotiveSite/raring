@@ -30,7 +30,7 @@ function partialUpdatesOnlyChangedInk(logger as Test.Logger) as Boolean {
     DEMO = {"cfg" => {"slots" => ["hr", "steps", "battery"], "theme" => "dark"},
         "n" => {18 => 72, "sn" => 72}};
     Config.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     var m = Face.model(dc); Face.draw(dc, m, null); Face.preparePartial(dc, m);
     var same = new PartialDrawLog(dc);
     Face.partial(same, m);
@@ -42,7 +42,8 @@ function partialUpdatesOnlyChangedInk(logger as Test.Logger) as Boolean {
         " icons=" + hr.icons + " stress cleared=" + stress.area + " calls=" + stress.calls);
     DEMO = oldDemo; Config.load();
     Test.assert(same.calls == 0);
-    Test.assert(hr.area <= 400 && hr.calls == 2 && hr.icons == 0);
+    // 18 rows of digits, plus Live's native pixel either side on a scaled screen.
+    Test.assert(hr.area <= (Ui.k == 1.0 ? 400 : 400 * 20 / 18) && hr.calls == 2 && hr.icons == 0);
     Test.assert(stress.area == 0 && stress.calls == 1 && m[:level] == 76);
     return true;
 }
@@ -67,7 +68,7 @@ function columnAppendsAConfigurableSlotWithoutMovingOldSlots(logger as Test.Logg
     var old = Config.cfg;
     Config.cfg = Config.normalize({"slots" => ["weather", "hr", "none"]});
     Data.cfg = Config.cfg; Style.use(); Style.r.load();
-    Fit.measure(Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc());
+    Fit.measure(TestDc.layout(1));
     var actual = Config.slots().slice(0, null);
     var zone = Style.r.zoneAt(195, 55);
     var options = zone < 0 ? [] : Config.optionsFor(zone, false);

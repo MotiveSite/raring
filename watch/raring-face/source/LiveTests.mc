@@ -55,7 +55,7 @@ function faceSwapsAndNeverErases(logger as Test.Logger) as Boolean {
     var saved = Storage.getValue("cfg"); var old = Config.cfg;
     Config.cfg = Config.normalize({"slots" => ["hr", "bb", "battery"], "theme" => "dark"});
     Data.cfg = Config.cfg; Style.use(); Style.r.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc(); Fit.measure(dc);
+    var dc = TestDc.layout(1); Fit.measure(dc);
     Test.assert(Config.swapFrom(0, "bb") == 1 && Config.canSet(0, "bb"));
     Config.setComp(0, "bb");
     Test.assert(Config.slots()[0].equals("bb") && Config.slots()[1].equals("hr"));
@@ -66,7 +66,7 @@ function faceSwapsAndNeverErases(logger as Test.Logger) as Boolean {
 
 (:test)
 function faceWordsAndTimeFirst(logger as Test.Logger) as Boolean {
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     Ui.fonts(dc);
     var width = dc.getTextWidthInPixels("Easy ride", Ui.f21);
     Test.assert(Ui.fitWords(dc, "Easy ride with the club", Ui.f21, width).equals("Easy ride"));
@@ -89,7 +89,7 @@ function facePartialHoldsStayFixed(logger as Test.Logger) as Boolean {
             "n" => {18 => 72, 23 => 64, 2 => 8400, 8 => 0, 38 => 12, "sn" => 70},
             "snap" => {"v" => 1, "r" => 67, "e" => 68, "age" => 0}};
         Config.load(); Style.use();
-        var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+        var dc = TestDc.layout(1);
         var m = Face.model(dc); Face.draw(dc, m, null); Face.preparePartial(dc, m);
         var before = Face.placed.slice(0, null);
         var oldZone = Face.zoneAt(Style.r.cell(i)[0] + 20, Style.r.cell(i)[1] + 12)[0];
@@ -111,7 +111,7 @@ function faceStressGetsATickEvenWhenHrKeepsChanging(logger as Test.Logger) as Bo
         "n" => {18 => 72, 23 => 64, 8 => 0, 38 => 12, "sn" => 72},
         "snap" => {"v" => 1, "r" => 67, "e" => 68, "stress" => 210, "age" => 0}};
     Config.load(); Style.use();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     var m = Face.model(dc); Face.draw(dc, m, null); Face.preparePartial(dc, m);
     DEMO["n"][18] = 100; DEMO["n"]["sn"] = 90;
     Face.partial(dc, m);
@@ -133,7 +133,7 @@ function stressPartialMatchesFullBar(logger as Test.Logger) as Boolean {
     var old = Config.cfg;
     Config.cfg = {"middle" => "stress"};
     var c = new ColumnStyle();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     // From, to, and the span that needs repainting.
     var transitions = [[72, 76, 218, 4], [76, 72, 218, 4], [87, 100, 232, 12], [100, 87, 232, 12],
         [100, null, 152, 92], [null, 0, 152, 92], [null, 100, 152, 92]];
@@ -176,7 +176,7 @@ function faceNewOptionsAndRecoveryProvisional(logger as Test.Logger) as Boolean 
     DEMO = {"cfg" => {"theme" => "dark"}, "n" => {},
         "snap" => {"v" => 1, "r" => 72, "rp" => true, "age" => 0}};
     Config.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 1}).get().getDc();
+    var dc = TestDc.layout(1);
     Test.assert(Face.model(dc)[:rprov]);
     DEMO["snap"]["r"] = null;
     Test.assert(!Face.model(dc)[:rprov]);
@@ -187,7 +187,8 @@ function faceNewOptionsAndRecoveryProvisional(logger as Test.Logger) as Boolean 
 function faceThemeAndUnits(logger as Test.Logger) as Boolean {
     var old = Config.cfg;
     Config.cfg = {"theme" => "light", "temp" => "C", "batt" => "days"}; Data.cfg = Config.cfg;
-    Test.assert(Data.light({:rise => null, :set => null}));
+    // An AMOLED face stays on black paper whatever the theme.
+    Test.assert(Data.light({:rise => null, :set => null}) == !Screen.amoled());
     Config.cfg["theme"] = "dark";
     Test.assert(!Data.light({:rise => null, :set => null}));
     Test.assert(Data.deg(-0.4).equals("0"));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Venu 3 and Venu 3S, the watch app's text now fits its pages; it ran wide and some words and lines touched.
 - Stress shows your current reading as soon as it opens, from the face or in the app. It no longer says "Look again later" or "No reading now" while it is still reading.
 - Raring and Raring Face now build for 40 watches instead of two, on Connect IQ 5.2.0 or later, including AMOLED and memory-in-pixel models. A listed model is not a promise that the Store offers it or that it has been tried on that watch.
 - The watch app has a new Stress page: your stress now, the last hour and, when there are enough recent readings, whether it is rising or easing. Details shows today's estimated time in medium and high stress since 07:00 and how much of that time was measured. Movement shows the last two hours with saved workouts.

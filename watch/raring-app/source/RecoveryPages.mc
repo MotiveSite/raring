@@ -150,7 +150,7 @@ module RecoveryPages {
         if (note == null) {
             action(dc, 234, "7 nights", 22);
         } else {
-            Draw.centre(dc, 216, note, 18, p[:checked] == null ? Draw.caution : Draw.ink);
+            Draw.centre(dc, 215, note, 18, p[:checked] == null ? Draw.caution : Draw.ink);
             action(dc, 235, "7 nights", 20);
         }
     }

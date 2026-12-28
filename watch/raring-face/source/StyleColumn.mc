@@ -53,9 +53,10 @@ class ColumnStyle extends StyleBase {
     function cap(f) as Number { return 18; }
     // The top-right slot's room is its width from the furthest a top reading
     // moves it (x 164), so a reading that fits there fits whatever the top number is.
-    function room(i) as Number { return [82, 62, 100, 64][i]; }
+    function room(i) as Number { return [82, 64, 100, 64][i]; }
     function gap(i, key) as Number {
-        if (i == 1 && key.equals("solar")) { return 2; }
+        // 280 px fonts round "100%" up; the usual gap would drop Solar there.
+        if ((i == 1 || i == 3) && key.equals("solar")) { return 2; }
         return i == 2 || i == 1 ? 5 : 4;
     }
     function rich(i) as Boolean { return i == 0; }

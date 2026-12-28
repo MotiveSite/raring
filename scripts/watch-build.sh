@@ -26,6 +26,9 @@ mkdir -p "$dir/gen" "$out_dir"
 # Every build of an app writes the same gen/, so builds running side by side take turns.
 exec {gen_lock}<"$dir/gen"
 flock "$gen_lock"
+# monkeyc keeps intermediates beside its output, so the app and the face sharing a folder take turns too.
+exec {out_lock}<"$out_dir"
+flock "$out_lock"
 # BUILD_ID and DEMO are visible to the glance and the background service too: a
 # demo build can show its glance, and the service logs the build it runs.
 bash "$script_dir/watch-build-info.sh" "$build" "${WATCH_DEMO:-null}" >"$dir/gen/BuildInfo.mc"

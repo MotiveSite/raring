@@ -343,7 +343,7 @@ module Pages {
                 var y = 92 + 39 * i;
                 var colour = row[:met] ? Draw.good : Draw.ink;
                 var end = 226 - Draw.width(dc, row[:text], 22);
-                var mark = end - 20;
+                var mark = end - 19;
                 // Day by day's short name where "Zone 4–5" would run into the tick or value.
                 var short = row[:goal] == Goals.ZONE45 && 34 + Draw.width(dc, row[:name], 22) + 4 > (row[:met] ? mark : end);
                 left(dc, 34, y, short ? "Z4–5" : row[:name], 22, Draw.ink);

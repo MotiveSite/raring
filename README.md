@@ -38,7 +38,7 @@ See [Connect IQ development](docs/connect-iq.md) for the watch contracts and how
 
 On x86-64 Linux, `nix develop` (also `nix develop .#watch`) provides the pinned Connect IQ SDK. Install your target device with Garmin's SDK Manager. Use your own Connect IQ developer key for local builds, either at `~/.config/raring/ciq-developer-key.der` or at the path set in `CIQ_DEVELOPER_KEY`. Never commit it.
 
-For the fēnix 9 Pro Solar 47 mm:
+The app and face build for the same 40 watches, memory-in-pixel and AMOLED; see [Connect IQ development](docs/connect-iq.md#watch-behavior-to-preserve). For the fēnix 9 Pro Solar 47 mm, for example:
 
 ```sh
 just build fenix9prosolar47mm

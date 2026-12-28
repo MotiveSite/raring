@@ -1,6 +1,8 @@
 import Toybox.Application.Storage;
 import Toybox.Graphics;
+import Toybox.Math;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
 
@@ -74,7 +76,7 @@ function exertionAimStateAndColour(logger as Test.Logger) as Boolean {
 function columnClockAndPartialBoxes(logger as Test.Logger) as Boolean {
     Style.use();
     var c = Style.r; c.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     var old = Config.cfg;
     Config.cfg = {"slots" => ["hr", "steps", "battery", "weather"], "batt" => "days", "temp" => "C"};
     Data.cfg = Config.cfg;
@@ -135,7 +137,7 @@ function columnLowerSolarChoicesAndDrawing(logger as Test.Logger) as Boolean {
         "theme" => "dark", "batt" => "days", "temp" => "C"});
     Data.cfg = Config.cfg;
     Style.use(); var c = Style.r; c.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     Fit.measure(dc);
     try {
         var supported = Config.optionsFor(1, false);
@@ -143,8 +145,8 @@ function columnLowerSolarChoicesAndDrawing(logger as Test.Logger) as Boolean {
         Test.assert(supported.indexOf("solar") >= 0);
         Test.assert(Fit.fits(0, "solar") && Fit.fits(1, "solar") && Fit.fits(2, "solar") && Fit.fits(3, "solar"));
         DEMO["n"]["solar"] = null;
-        Test.assert(Config.equal(Config.optionsFor(1, false), ["hr", "bb", "steps", "sleep", "weather", "notif", "floors", "battery", "none"]));
-        Test.assert(Config.equal(supported, ["hr", "bb", "steps", "sleep", "weather", "solar", "notif", "floors", "battery", "none"]));
+        Test.assert(Config.equal(Config.optionsFor(1, false), TestDc.offered(["hr", "bb", "steps", "sleep", "weather", "notif", "floors", "battery", "none"])));
+        Test.assert(Config.equal(supported, TestDc.offered(["hr", "bb", "steps", "sleep", "weather", "solar", "notif", "floors", "battery", "none"])));
         for (var i = 0; i < 4; i++) { Test.assert(!Fit.fits(i, "solar")); }
 
         DEMO["n"]["solar"] = 100;
@@ -153,13 +155,14 @@ function columnLowerSolarChoicesAndDrawing(logger as Test.Logger) as Boolean {
         Config.load();
         Test.assert(Config.equal(Config.slots(), ["hr", "solar", "battery", "weather"]));
         var m = Face.model(dc);
-        Test.assert(dc.getTextWidthInPixels("100%", c.valFont) == 46);
+        Test.assert(14 + 2 + dc.getTextWidthInPixels("100%", c.valFont) <= c.room(1));
+        var icon = Screen.amoled() ? Math.round(14 * Ui.k).toNumber() : 14;
         for (var i = 0; i < 2; i++) {
             var log = new PaintLog(dc);
             Ui.ink = Theme.fg(false);
             c.slot(log, m, 1, i == 0 ? null : 1, Theme.fg(false), Theme.bg(false));
             Test.assert(log.bitmaps.size() == 1 && log.bitmaps[0][0] == 152 && log.bitmaps[0][1] == 203);
-            Test.assert(log.bitmaps[0][2].getWidth() == 14);
+            Test.assert(log.bitmaps[0][2].getWidth() == icon);
             Test.assert(log.texts.size() == 1 && log.texts[0][0] == 168 && log.texts[0][1].equals("100%"));
             Test.assert(log.texts[0][3] == c.valFont);
         }
@@ -204,7 +207,7 @@ function columnEveryOfferedOptionDraws(logger as Test.Logger) as Boolean {
         "batt" => "days", "temp" => "C", "events" => true};
     Data.cfg = Config.cfg;
     Style.use(); Style.r.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     Fit.measure(dc);
     for (var i = 0; i < Style.r.slotCount(); i++) {
         for (var k = 0; k < Opt.KEYS.size(); k++) {
@@ -235,7 +238,7 @@ function columnFieldsFormatsAndWidths(logger as Test.Logger) as Boolean {
     Config.cfg = {"slots" => ["hr", "steps", "battery", "weather"], "temp" => "C", "batt" => "days"};
     Data.cfg = Config.cfg; Style.use(); Style.r.load();
     var c = Style.r;
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     var m = {:light => true, :exe => 58, :stress => 1439, :level => 100,
         :r => {:bb => 100, :solar => 100, :steps => 999999, :imin => 99999, :hr => 244,
             :stepsGoal => 10000, :iminGoal => 150, :temp => -10, :lo => -90, :hi => 60}};
@@ -339,7 +342,7 @@ function topRightLinesUpAndMovesForAWideTopReading(logger as Test.Logger) as Boo
     Config.cfg = {"slots" => ["none", "none", "none", "steps"], "batt" => "days", "temp" => "C", "middle" => "stress", "top" => "exertion"};
     Data.cfg = Config.cfg;
     Style.use(); var c = Style.r; c.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     var m = {:light => false, :hh => "12", :mm => "34", :suffix => null, :exe => 26,
         :rec => 72, :lo => 50, :hi => 64, :prov => false, :wd => "WED", :day => 28,
         :stress => 105, :level => 28, :r => {:steps => 3800, :stepsGoal => 10000}, :s => null};
@@ -355,7 +358,7 @@ function topRightLinesUpAndMovesForAWideTopReading(logger as Test.Logger) as Boo
         var half = (c.readingWidth(dc, text, c.valFont) + 1) / 2;
         var end = c.readingX(dc, text, c.valFont) + half;
         // Clear of the reading, no further than the room's start, and its tap cell moves with it.
-        Test.assert(c.slotLeft(3) >= 152 && c.slotLeft(3) >= end + c.TOP_CLEAR && c.slotLeft(3) <= c.TOP_RIGHT_END - c.room(3));
+        Test.assert(c.slotLeft(3) >= 152 && c.slotLeft(3) >= end + c.TOP_CLEAR && c.slotLeft(3) <= c.TOP_RIGHT_END - c.room(3) + 2); // scaled widths round
         Test.assert(c.cell(3)[0] == c.slotLeft(3) && c.cell(3)[0] + c.cell(3)[2] == c.TOP_RIGHT_END);
         // Moves only as far as needed.
         Test.assert(c.slotLeft(3) == 152 || c.slotLeft(3) == end + c.TOP_CLEAR);
@@ -412,6 +415,21 @@ function topRightWeatherRangeMark(logger as Test.Logger) as Boolean {
     var c = new ColumnStyle();
     Test.assert(c.markX(170, 220, 0) == 170 && c.markX(170, 220, 100) == 220 && c.markX(170, 220, 50) == 195);
     return true;
+}
+
+// The layout dc production draws on: the screen's width, scaled from the 260 px layout.
+(:test)
+module TestDc {
+    function layout(height) {
+        var width = System.getDeviceSettings().screenWidth;
+        return Screen.canvas(Graphics.createBufferedBitmap({:width => width,
+            :height => height == 1 ? 1 : width}).get().getDc());
+    }
+    // Sleep score is missing on some firmware.
+    function offered(keys) {
+        if (!Opt.sleepAvailable()) { keys.remove("sleep"); }
+        return keys;
+    }
 }
 
 // Records the rectangles and text a full draw paints, with the real fonts' widths.
@@ -475,7 +493,7 @@ function recoveryAndStressBarsPaintTheFullSpan(logger as Test.Logger) as Boolean
     var old = Config.cfg;
     Config.cfg = {"slots" => ["none", "none", "none", "none"], "middle" => "stress"};
     Style.use(); var c = Style.r;
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     try {
         for (var theme = 0; theme < 2; theme++) {
             var light = theme == 1;
@@ -522,7 +540,7 @@ function topRightBarIsPaintedFromTheReading(logger as Test.Logger) as Boolean {
     Config.cfg = {"slots" => ["none", "none", "none", "steps"], "batt" => "days", "temp" => "C", "middle" => "stress", "top" => "exertion"};
     Data.cfg = Config.cfg;
     Style.use(); var c = Style.r; c.load();
-    var dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc();
+    var dc = TestDc.layout(260);
     for (var theme = 0; theme < 2; theme++) {
         var light = theme == 1;
         var ink = light ? 0x000000 : 0xFFFFFF; var track = light ? 0xAAAAAA : 0x555555;
@@ -565,7 +583,7 @@ function topRightBarIsPaintedFromTheReading(logger as Test.Logger) as Boolean {
         // The mark is held to the track's ends.
         m[:r][:temp] = 40;
         log = new PaintLog(dc); c.draw(log, m, null);
-        Test.assert(log.painted(ink, x1 - 2, 66, 4, 13));
+        Test.assert(log.painted(ink, c.markX(x0, x1, 100) - 2, 66, 4, 13));
         m[:r][:temp] = -40;
         log = new PaintLog(dc); c.draw(log, m, null);
         Test.assert(log.painted(ink, x0 - 2, 66, 4, 13));

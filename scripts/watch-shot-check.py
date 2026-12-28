@@ -16,8 +16,8 @@ import sys
 C = 130
 
 
-def load(path):
-    ppm = subprocess.run(["magick", path, "-depth", "8", "ppm:-"], check=True, capture_output=True).stdout
+def load(path, sample=()):
+    ppm = subprocess.run(["magick", path, *sample, "-depth", "8", "ppm:-"], check=True, capture_output=True).stdout
     parts = ppm.split(maxsplit=4)
     w, h = int(parts[1]), int(parts[2])
     data = parts[4]
@@ -104,10 +104,8 @@ def check(path, style="edge", boxes=None, cells=None):
 
 
 def check_column_pixels(path):
-    w, h, px = load(path)
-    if (w, h) != (260, 260):
-        print(f"FAIL {path}: expected a native 260 px shot")
-        return False
+    # Other screens are sampled onto the 260 px layout the face is drawn on.
+    w, h, px = load(path, ("-sample", "260x260"))
     bg = px[219 * w + 118]
     radius = [math.hypot(x - C + 0.5, y - C + 0.5)
               for y in range(h) for x in range(w)

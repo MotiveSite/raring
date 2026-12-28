@@ -17,6 +17,8 @@ class LayoutDc {
     static const NUMBER_GAP = 5;
     // Nothing drawn reaches past this radius of the screen's 130.
     static const RIM = 122;
+    // A scaled screen's font metrics round up to this far into a margin.
+    static const ROUNDING = 1;
     // Black left between a page mark and any other shape.
     static const MARK_GAP = 1.5;
 
@@ -28,6 +30,8 @@ class LayoutDc {
     private var _pen = 1;
 
     function initialize() { _dc = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get().getDc(); }
+    private function slack() { return Draw.k == 1.0 ? 0 : ROUNDING; }
+
     function getWidth() { return 260; }
     function getHeight() { return 260; }
     function setAntiAlias(on) {}
@@ -39,12 +43,12 @@ class LayoutDc {
         items = [];
         outlines = [];
     }
-    function getTextWidthInPixels(t, font) { return _dc.getTextWidthInPixels(t, font); }
+    function getTextWidthInPixels(t, font) { return _dc.getTextWidthInPixels(t, font) / Draw.k; }
 
     function drawText(x, y, font, t, just) {
         if (t.length() == 0) { return; }
         var k = Draw.k;
-        var w = _dc.getTextWidthInPixels(t, font) / k;
+        var w = getTextWidthInPixels(t, font);
         var ascent = Graphics.getFontAscent(font) / k;
         var side = just & 3;
         var x0 = side == Graphics.TEXT_JUSTIFY_CENTER ? x - w / 2.0 : side == Graphics.TEXT_JUSTIFY_RIGHT ? x - w : x;
@@ -135,22 +139,23 @@ class LayoutDc {
         // A rounded outline's corners matter only at the rim.
         if (s[0] == :corner) { return false; }
         if (s[0] == :fill) {
-            return !holds(s, t) && s[1] < t[3] + GAP && s[3] > t[1] - GAP && s[2] < t[4] + GAP && s[4] > t[2] - GAP;
+            var gap = GAP - slack();
+            return !holds(s, t) && s[1] < t[3] + gap && s[3] > t[1] - gap && s[2] < t[4] + gap && s[4] > t[2] - gap;
         }
-        if (s[0] == :dot) { return away(t, s[1], s[2]) < s[3] + GAP; }
+        if (s[0] == :dot) { return away(t, s[1], s[2]) < s[3] + GAP - slack(); }
         if (s[0] == :line) {
             var dx = s[3] - s[1];
             var dy = s[4] - s[2];
             var steps = (Math.sqrt(dx * dx + dy * dy) / 2).toNumber() + 1;
             for (var i = 0; i <= steps; i++) {
-                if (away(t, s[1] + dx * i.toFloat() / steps, s[2] + dy * i.toFloat() / steps) < s[5] / 2.0 + GAP) { return true; }
+                if (away(t, s[1] + dx * i.toFloat() / steps, s[2] + dy * i.toFloat() / steps) < s[5] / 2.0 + GAP - slack()) { return true; }
             }
             return false;
         }
         var arc = s[0] == :arc;
         var from = arc ? s[4] : 0;
         var sweep = arc ? s[5] : 360;
-        var near = (arc ? s[6] : s[4]) / 2.0 + (arc ? ARC_GAP : GAP);
+        var near = (arc ? s[6] : s[4]) / 2.0 + (arc ? ARC_GAP : GAP) - slack();
         for (var a = 0; a <= sweep; a += 2) {
             var at = Math.toRadians(from + a);
             if (away(t, s[1] + s[3] * Math.cos(at), s[2] - s[3] * Math.sin(at)) < near) { return true; }
@@ -305,7 +310,7 @@ class LayoutDc {
             }
             var dx = (t[1] - 130).abs() > (t[3] - 130).abs() ? t[1] - 130 : t[3] - 130;
             var dy = (t[2] - 130).abs() > (t[4] - 130).abs() ? t[2] - 130 : t[4] - 130;
-            if (Math.sqrt(dx * dx + dy * dy) > Draw.EDGE) {
+            if (Math.sqrt(dx * dx + dy * dy) > Draw.EDGE + slack()) {
                 System.println(say + " crosses the round edge");
                 found++;
             }
@@ -315,9 +320,10 @@ class LayoutDc {
             for (var j = cover + 1; j < items.size(); j++) {
                 if (j == i) { continue; }
                 var s = items[j];
-                var side = s[0] == :text && number(t[5]) && number(s[5]) ? NUMBER_GAP : GAP;
+                // Two numbers side by side both round up, so they give up a pixel each.
+                var side = (s[0] == :text && number(t[5]) && number(s[5]) ? NUMBER_GAP - slack() : GAP) - slack();
                 var hit = s[0] == :text ?
-                    j > i && s[1] < t[3] + side && s[3] > t[1] - side && s[2] < t[4] + 1 && s[4] > t[2] - 1 : touches(t, s);
+                    j > i && s[1] < t[3] + side && s[3] > t[1] - side && s[2] < t[4] + 1 - slack() && s[4] > t[2] - 1 + slack() : touches(t, s);
                 if (hit) {
                     System.println(say + " touches " + named(s));
                     found++;
