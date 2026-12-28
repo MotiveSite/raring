@@ -163,7 +163,7 @@ def phases(case):
                 ('resume-import', ('dashboard:start', 'menu:account', 'history-error:start', 'retry-age:start', 'history-stopped:close')),
                 ('renew-import', ('dashboard:start', 'menu:account', 'stopped:start', 'phone:deliver', 'checking:reply',
                                   'rejected:back', 'stopped-again:start', 'phone:deliver', 'checking:reply', 'saved:back',
-                                  'all-read:back', 'connected:start', 'history-denied:start', 'history-throttled:start', 'history-error:back',
+                                  'all-read:back', 'menu:start', 'all-read-again:back', 'connected:start', 'history-denied:start', 'history-throttled:start', 'history-error:back',
                                   'history-dismissed:back', 'menu:start', 'connected:renew', 'renew-phone:back',
                                   'renew-cancelled:back', 'menu:sync', 'synced:close'))]
     if case == 'sync-stop-renewal':
@@ -189,7 +189,7 @@ def phases(case):
                                  *renew, 'checking:reply', 'unfinished:back', *renew, 'busy-held:back',
                                  *renew, 'held-check:back', *renew, 'checking:reply', 'unfinished:close'))]
     if case == 'gate-competition':
-        return [('competition', (*arm[:-1], 'phone:deliver', 'checking:reply', 'saved:back', 'connected:back',
+        return [('competition', (*arm[:-1], 'phone:deliver', 'checking:reply', 'saved:back',
                                  'menu:sync', 'synced:close')),
                 ('competition-reopen', ('import-resumed:close',))]
     if case == 'isolation':

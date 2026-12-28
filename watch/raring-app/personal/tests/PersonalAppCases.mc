@@ -79,6 +79,8 @@ module PersonalAppCases {
     var weighs = 0;
     var _observer;
     var _stage = 0;
+    var _leftImport = false;
+    var _reopened = false;
     var _phase = 0;
     var _gateRound = 0;
     var _gateState = null;
@@ -611,10 +613,8 @@ module PersonalAppCases {
             return true;
         }
         if (!competition(0) || _stage < 4) { return false; }
-        if (_stage == 4 && flow.state == :idle && view instanceof PersonalAppHost.KeyView) {
-            _stage = 7;
-            mark("connected");
-        } else if (_stage == 7 && view instanceof WatchUi.Menu2) {
+        // Back leaves the import screen for the menu.
+        if (_stage == 4 && view instanceof WatchUi.Menu2) {
             _stage = 8;
             advance(60);
             mark("menu");
@@ -729,6 +729,13 @@ module PersonalAppCases {
                 PersonalReads.record()["revision"] == 2, "verified renewal did not replace stopped revision");
             require("All 60 days read".equals(actions.historyStatus()[0]), "renewed import did not say it read all 60 days");
             mark("all-read");
+        } else if (_stage == 5 && !_leftImport && view instanceof WatchUi.Menu2) {
+            // Back leaves the import screen for the menu; reopening still shows the finished read once.
+            _leftImport = true;
+            mark("menu");
+        } else if (_stage == 5 && _leftImport && !_reopened && view instanceof PersonalAppHost.KeyView && actions.historyDone()) {
+            _reopened = true;
+            mark("all-read-again");
         } else if (_stage == 5 && flow.state == :idle && view instanceof PersonalAppHost.KeyView && !actions.historyVisible()) {
             _stage = 6;
             var day = PersonalReads.today(NOW);
