@@ -71,7 +71,7 @@ fixture=$scratch/repo
 mkdir -p "$fixture/scripts"
 git -C "$fixture" init -q
 cp scripts/watch-app-shots.sh scripts/watch-face-shots.sh scripts/heavy-memory.sh "$fixture/scripts/"
-stub "$fixture/scripts/heavy" 'shift 2; exec "$@"'
+stub "$fixture/scripts/heavy" 'shift 2; exec "$@"' # heavy-memory-exempt: a stub that runs its command
 stub "$fixture/scripts/watch-build.sh" ':'
 stub "$fixture/scripts/watch-shot-check.py" ':'
 stub "$fixture/scripts/watch-sim.sh" 'echo x >>calls; read -r -a answers <<<"$ANSWERS"; exit "${answers[$(($(wc -l <calls) - 1))]:-1}"'
