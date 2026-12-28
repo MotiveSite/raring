@@ -19,8 +19,8 @@ module MorningPage {
         return null;
     }
 
-    // Communications' negative codes, but for the three that are about the reply itself.
-    function phone(code) { return code < 0 && code != -400 && code != -402 && code != -403; }
+    // Only Communications' BLE_* codes say the watch-to-phone link failed.
+    function phone(code) { return code < 0 && code > -200; }
 
     function result(code) {
         if (code == 200) { return "Answered"; }
