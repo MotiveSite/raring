@@ -75,9 +75,8 @@ module Nav {
         return c;
     }
 
-    // The first screen: a due weekly review before anything else, whatever
-    // the route into the app (launcher, glance, face shortcut). Back leaves
-    // the app from it; keeping the goals moves on to the dashboard.
+    // The first screen. Only the first goal setup comes before it, whatever the
+    // route into the app; a due weekly review waits in Week.
     function first() {
         if (DEMO != null) {
             Demo.start();
@@ -89,12 +88,11 @@ module Nav {
             }
             if (open != null) { return page(open); }
         }
-        var c = context();
-        if (Snap.reviewOwed(c[:d]) != null) { return reviewScreen(); }
-        return entry(c);
+        if (Goals.closedSettings() == null) { return reviewScreen(); }
+        return entry(context());
     }
 
-    // Called after the setup/review gate, using the current snapshot and time.
+    // Called after the setup gate, using the current snapshot and time.
     function entry(c) {
         var route = takeRoute();
         if (route != null) {

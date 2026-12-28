@@ -86,7 +86,8 @@ module Pages {
                     sub = (a.month == info(last).month ? Calendar.weekdayName(from) + " " + a.day : dated(from)) + " – " + dated(last);
                 }
             }
-            return {:head => head, :sub => sub, :rows => Plan.week(c), :read => Plan.Week.anyRecorded(ws)};
+            return {:head => head, :sub => sub, :rows => Plan.week(c), :read => Plan.Week.anyRecorded(ws),
+                :due => Snap.reviewOwed(c[:d]) != null};
         }
 
         // `read` is false when no day of the week has been read: nothing is then
@@ -125,7 +126,7 @@ module Pages {
                 }
             }
             middle(dc, 97, 228, "By day ›", 20, Draw.link);
-            middle(dc, 165, 228, "Goals ›", 20, Draw.link);
+            middle(dc, 165, 228, p[:due] ? "Review ›" : "Goals ›", 20, Draw.link);
         }
 
         // Strength counts its sessions one by one; minutes fill one bar.

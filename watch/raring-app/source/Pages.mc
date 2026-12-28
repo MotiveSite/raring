@@ -331,8 +331,6 @@ class PageView extends WatchUi.View {
 
     function selectSide(next) {
         if (windShown()) { return false; }
-        var c = Nav.pageContext();
-        if (inputBlocked(c)) { return true; }
         var names = pageNames();
         if (names == null || next < 0 || next >= names.size()) { return names != null; }
         move(id, next);
@@ -353,7 +351,7 @@ class PageView extends WatchUi.View {
             return;
         }
         var c = Nav.pageContext();
-        if (reviewDue(c) || pushed) { return; }
+        if (pushed) { return; }
         var route = Nav.takeRoute();
         if (route != null) {
             trail = [];
@@ -459,27 +457,8 @@ class PageView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // A week that closed while the app stayed open still gates the stats.
-    // Replace the root page with the review, or pop back to the root for it.
-    private function reviewDue(c) {
-        if (DEMO != null || Snap.reviewOwed(c[:d]) == null) { return false; }
-        leaveWind();
-        if (pushed) {
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-        } else {
-            var r = Nav.reviewScreen();
-            WatchUi.switchToView(r[0], r[1], WatchUi.SLIDE_IMMEDIATE);
-        }
-        return true;
-    }
-
-    // A week that closed gates a topic page's input.
-    private function inputBlocked(c) { return topic() != null && reviewDue(c); }
-
     // Up and Down walk the topics, each at its first page, or scroll a detail list.
     function turn(d) {
-        var c = Nav.pageContext();
-        if (inputBlocked(c)) { return true; }
         if (topic() == null) {
             var n = _top + d;
             if (n < 0 || (d > 0 && _more <= 0)) { return true; }
@@ -497,8 +476,6 @@ class PageView extends WatchUi.View {
     // then to Raring Today, and from there leaves the app. A page pushed over
     // another, such as an update, goes back to what is under it.
     function back() {
-        var c = Nav.pageContext();
-        if (_windEvening != null && inputBlocked(c)) { return true; }
         if (trail.size() > 0) {
             var from = trail[trail.size() - 1];
             trail = trail.slice(0, -1);
@@ -519,7 +496,6 @@ class PageView extends WatchUi.View {
     // detail list it is done with it.
     function start() {
         var c = Nav.pageContext();
-        if (inputBlocked(c)) { return true; }
         var t = topic();
         if (t == null) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
@@ -536,7 +512,6 @@ class PageView extends WatchUi.View {
         var dy = y - 130;
         if (dx * dx + dy * dy > 130 * 130) { return false; }
         var c = Nav.pageContext();
-        if (inputBlocked(c)) { return true; }
         if (_weightAction != null && x >= 73 && x <= 187 && y >= CHECK_IN_Y && y <= CHECK_IN_Y + 22) {
             Weight.openCheck();
             WatchUi.requestUpdate();
@@ -560,7 +535,6 @@ class PageView extends WatchUi.View {
 
     function onUpdate(screen) {
         var c = Nav.pageContext();
-        if ((_windEvening != null || side != 0 && id != :dashboard) && reviewDue(c)) { return; }
         var wind = refreshWind(c);
         var dc = Draw.begin(screen);
         var t = topic();
@@ -656,6 +630,8 @@ class SiblingPicker extends WatchUi.Menu2InputDelegate {
 class ReviewView extends WatchUi.View {
     var results;
     var editor;
+    // Opened over Week: saving returns there, and so does Back from its first screen.
+    var over = false;
     // The week this screen opened for; Save is for that week only.
     private var _week;
 
@@ -707,6 +683,10 @@ class ReviewView extends WatchUi.View {
         }
         Goals.confirm(d, editor.set);
         Snap.refresh(Nav.now(), false);
+        if (over) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return true;
+        }
         var p = Nav.entry(Nav.context());
         WatchUi.switchToView(p[0], p[1], WatchUi.SLIDE_LEFT);
         return true;

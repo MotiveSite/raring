@@ -10,7 +10,16 @@ module Pages {
         static function openDay(day) { open(new WeekDayView(day)); }
         static function openCounted(goal) { open(new WeekCountedView(goal)); }
         static function openSums(column, goals) { open(new WeekSumsView(column, goals)); }
-        static function openGoals() { open(new WeekGoalsView()); }
+        // A due review is offered here: last week's results, then the goals.
+        static function openGoals() {
+            if (Snap.reviewOwed(Nav.context()[:d]) == null) {
+                open(new WeekGoalsView());
+                return;
+            }
+            var v = new ReviewView();
+            v.over = true;
+            Nav.open(v, new ReviewDelegate(v));
+        }
 
         static function open(view) { Nav.open(view, new WeekDelegate(view)); }
 
