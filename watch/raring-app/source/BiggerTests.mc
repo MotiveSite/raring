@@ -84,10 +84,10 @@ function biggerKeepsTheDetailOfTheNewestFitnessAge(logger as Test.Logger) as Boo
     // The history import's older reply doesn't replace it.
     Plan.takeAge(biggerReply(d - 30, 46), d - 30);
     Test.assert(Plan.ageNow()[:detail]["actual"] == 47);
-    Reads.putAge(d - 30, 420);
+    Pages.Reads.putAge(d - 30, 420);
     Test.assert(Plan.ageNow()[:change] == -5);
     // A newer age without its detail shows none of the old one.
-    Reads.putAge(d + 7, 410);
+    Pages.Reads.putAge(d + 7, 410);
     Test.assert(Plan.ageNow()[:detail] == null);
     return true;
 }
@@ -145,7 +145,7 @@ function biggerWeightShowsNoChangeBeyondWhatIsKept(logger as Test.Logger) as Boo
     fresh();
     Nav.clock = T0;
     var d = biggerToday();
-    Demo.weight(T0, d, null);
+    Pages.Demo.weight(T0, d, null);
     var c = Nav.context();
     var month = Plan.weightPage(c, Weight.WEIGHT, 30);
     Test.assert(month[:problem] == null && month[:change] != null && month[:latest] != null);

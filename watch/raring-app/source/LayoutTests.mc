@@ -366,7 +366,7 @@ module LayoutPages {
         for (var i = 0; i < keys.size(); i++) { demo[keys[i]] = extra[keys[i]]; }
         DEMO = demo;
         Source.scheduleFeed = null;
-        Demo.start();
+        Pages.Demo.start();
         DEMO = null;
         Store.keep = true;
         Nav.clock = now;
@@ -392,7 +392,7 @@ module LayoutPages {
             Store.putDay(d - k, dd);
         }
         if (variant == :wide) { widen(d); }
-        SleepStory.refresh(Nav.now(), Clock.offset(Nav.now()));
+        Pages.SleepStory.refresh(Nav.now(), Clock.offset(Nav.now()));
     }
 
     // The reading a Stress page draws is made while the fixture is still named.
@@ -768,11 +768,11 @@ module LayoutPages {
             var d = setup(variant, 9, 20, :empty, {"mornings" => true});
             if (name == :morningReady) {
                 Store.putDay(d, {"sl" => 440, "hv" => 52, "rc" => 76});
-                Store.put(MorningPage.KEY, [[d - 1, 14460, 3, 3, 9, 30000, 3, 27600, 27700, 27800, null, 200, 30000, null],
+                Store.put(Pages.MorningPage.KEY, [[d - 1, 14460, 3, 3, 9, 30000, 3, 27600, 27700, 27800, null, 200, 30000, null],
                     [d, 14460, 33, 31, 109, 30000, 27, 27600, 27700, 27800, null, 200, 30000, null]]);
             }
-            if (name == :morningBare) { Store.put(MorningPage.KEY, [[d - 2, 0, 0, 0, 2, 30000, 0, null, null, null, null, null, null, null]]); }
-            var v = new MorningPage.MorningView();
+            if (name == :morningBare) { Store.put(Pages.MorningPage.KEY, [[d - 2, 0, 0, 0, 2, 30000, 0, null, null, null, null, null, null, null]]); }
+            var v = new Pages.MorningPage.MorningView();
             v.details = name == :morningDetail;
             return v;
         }

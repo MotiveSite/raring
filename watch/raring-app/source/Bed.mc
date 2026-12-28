@@ -87,6 +87,8 @@ module Bed {
     }
 }
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 module BedPlan {
     // A Garmin entry can date the night differently from where it ended.
     function wakeOf(dd) {
@@ -167,4 +169,5 @@ module BedPlan {
         input["usual"] = true;
         return fromInputs(input, offsetAt);
     }
+}
 }

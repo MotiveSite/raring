@@ -2,7 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Which screen opens, and the catch-up that keeps the numbers current while
@@ -43,7 +43,7 @@ module Nav {
         _pendingReminder = null;
         if (data != null) {
             _openedReminder = data[1];
-            SleepStory.refresh(c[:now], c[:tz]);
+            Pages.SleepStory.refresh(c[:now], c[:tz]);
         }
         return data;
     }
@@ -78,12 +78,12 @@ module Nav {
     // the app from it; keeping the goals moves on to the dashboard.
     function first() {
         if (DEMO != null) {
-            Demo.start();
+            Pages.Demo.start();
             var open = DEMO["open"];
             if (open == :review) { return reviewScreen(); }
             if (open == :thisMorning) {
-                var view = new MorningPage.MorningView();
-                return [view, new MorningPage.MorningDelegate(view)];
+                var view = new Pages.MorningPage.MorningView();
+                return [view, new Pages.MorningPage.MorningDelegate(view)];
             }
             if (open != null) { return page(open); }
         }
@@ -162,7 +162,7 @@ module Nav {
         }
         if (!done) { schedule(); return; }
         stop();
-        SleepStory.refresh(t, Clock.offset(t));
+        Pages.SleepStory.refresh(t, Clock.offset(t));
         if (after != null) {
             var next = after;
             after = null;

@@ -198,7 +198,7 @@ module RecoveryPages {
             var row = Store.day(last - 6 + i);
             slept[i] = positive(row, "sl");
             need[i] = positive(row, "nd");
-            debt[i] = SleepStory.debt(last - 6 + i);
+            debt[i] = Pages.SleepStory.debt(last - 6 + i);
         }
         return {:last => last, :slept => slept, :need => need, :debt => debt};
     }
@@ -396,14 +396,14 @@ module RecoveryPages {
     // row of day `d`: a read on a later day need not have.
     function readAt(d) {
         var z = Store.get("gz");
-        return z instanceof Array && z[0] == d ? "as of " + Snap.wallTime(z[1], SleepStory.hour24()) : "read time unknown";
+        return z instanceof Array && z[0] == d ? "as of " + Snap.wallTime(z[1], Pages.SleepStory.hour24()) : "read time unknown";
     }
 
     // Tonight's need and where it came from: Garmin's own number for this
     // night, else the app's estimate from the recent usual need and debt.
     function need(c) {
         var d = Bed.evening(c[:now], c[:tz]);
-        var input = BedPlan.inputs(c[:now], c[:tz], null);
+        var input = Pages.BedPlan.inputs(c[:now], c[:tz], null);
         var base = input["baseline"];
         var next = input["next"];
         var out = {:base => base, :min => null, :from => :none};
@@ -455,7 +455,7 @@ module RecoveryPages {
         dc.setAntiAlias(false);
     }
 
-    function bigTime(dc, y, at, px) { Draw.centre(dc, y, SleepStory.shortTime(at), px, Draw.sleep); }
+    function bigTime(dc, y, at, px) { Draw.centre(dc, y, Pages.SleepStory.shortTime(at), px, Draw.sleep); }
 
     function drawTonight(dc, c) {
         var p = tonight(c);
@@ -463,7 +463,7 @@ module RecoveryPages {
         if (p[:sick]) {
             moon(dc, 130, 92, 26);
             Draw.centre(dc, 150, "Rest when ready", 27, Draw.ink);
-            if (p[:wake] != null) { Draw.centre(dc, 182, "Wake " + SleepStory.time(p[:wake]), 25, Draw.ink); }
+            if (p[:wake] != null) { Draw.centre(dc, 182, "Wake " + Pages.SleepStory.time(p[:wake]), 25, Draw.ink); }
             Draw.centre(dc, 218, "No cue while sick", 20, Draw.ink);
             return;
         }
@@ -478,7 +478,7 @@ module RecoveryPages {
         bigTime(dc, 113, p[:bed], 60);
         timeline(dc, c, p);
         action(dc, 192, (n[:from] == :estimate ? "Estimate " : "Need ") + hm(n[:min]), 22);
-        if (WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { action(dc, 217, "Wind down", 22); }
+        if (Pages.WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { action(dc, 217, "Wind down", 22); }
         action(dc, 239, cueText(), 18);
     }
 
@@ -501,7 +501,7 @@ module RecoveryPages {
             Draw.text(dc, x, 168, "now", 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
         if (p[:wake] != null) {
-            Draw.text(dc, b, 168, (p[:usual] ? "usual " : "wake ") + SleepStory.shortTime(p[:wake]), 20, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, b, 168, (p[:usual] ? "usual " : "wake ") + Pages.SleepStory.shortTime(p[:wake]), 20, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         }
     }
 
@@ -545,7 +545,7 @@ module RecoveryPages {
         var last = lastNight(c);
         var out = new [7];
         for (var i = 0; i < 7; i++) {
-            out[i] = SleepStory.startOf(Store.day(last - 6 + i), last - 6 + i, c[:tz]);
+            out[i] = Pages.SleepStory.startOf(Store.day(last - 6 + i), last - 6 + i, c[:tz]);
         }
         var bed = Snap.sick() ? null : Pages.plan(:sleep, c)[:bed];
         var line = bed == null ? null : Clock.secondOf(bed, c[:tz]);
@@ -555,13 +555,13 @@ module RecoveryPages {
 
     function wall(seconds, suffix) {
         var at = (seconds + Clock.DAY) % Clock.DAY;
-        var text = Snap.wallTime(at, SleepStory.hour24());
-        return suffix || SleepStory.hour24() ? text : text.substring(0, text.length() - 3);
+        var text = Snap.wallTime(at, Pages.SleepStory.hour24());
+        return suffix || Pages.SleepStory.hour24() ? text : text.substring(0, text.length() - 3);
     }
 
     function hourLabel(seconds) {
         var h = (seconds + Clock.DAY) % Clock.DAY / 3600;
-        if (SleepStory.hour24()) { return h.format("%02d") + ":00"; }
+        if (Pages.SleepStory.hour24()) { return h.format("%02d") + ":00"; }
         return (h % 12 == 0 ? 12 : h % 12).toString() + (h < 12 ? " am" : " pm");
     }
 
@@ -588,7 +588,7 @@ module RecoveryPages {
             // The key is the dashed line itself.
             dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
             for (var x = 62; x < 88; x += 10) { dc.fillRectangle(x, 81, 6, 3); }
-            Draw.text(dc, 96, 88, "bed by " + SleepStory.shortTime(p[:bed]), 20, Draw.sleep, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 96, 88, "bed by " + Pages.SleepStory.shortTime(p[:bed]), 20, Draw.sleep, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var lo = p[:line] != null && p[:line] < min ? p[:line] : min;
         var hi = p[:line] != null && p[:line] > max ? p[:line] : max;
@@ -630,7 +630,7 @@ module RecoveryPages {
         if (why != null) { return why; }
         if (Snap.sick()) { return "No cue while sick"; }
         var cue = Bed.cue(c[:now], Bed.evening(c[:now], c[:tz]), c[:tz]);
-        return cue == null || cue[0] - lead * 60 < c[:now] ? "No cue due tonight" : "Tonight at " + SleepStory.shortTime(cue[0] - lead * 60);
+        return cue == null || cue[0] - lead * 60 < c[:now] ? "No cue due tonight" : "Tonight at " + Pages.SleepStory.shortTime(cue[0] - lead * 60);
     }
 
     function drawCue(dc, c) {
@@ -692,7 +692,7 @@ module RecoveryPages {
         if (p[:sick]) { return null; }
         if (p[:bed] == null) { return y >= 185 && y <= 225 ? :need : null; }
         if (y >= 222) { return :cue; }
-        if (y >= 198) { return WindDown.plan(Bed.evening(c[:now], c[:tz]), c) == null ? null : :windDown; }
+        if (y >= 198) { return Pages.WindDown.plan(Bed.evening(c[:now], c[:tz]), c) == null ? null : :windDown; }
         return y >= 118 ? :need : null;
     }
 

@@ -52,7 +52,7 @@ class RecoveryTopic extends Topic {
         var menu = new WatchUi.Menu2({:title => "Tonight"});
         menu.addItem(new WatchUi.MenuItem("Sleep need", null, :need, null));
         menu.addItem(new WatchUi.MenuItem("Bedtime cue", null, :cue, null));
-        if (WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) {
+        if (Pages.WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) {
             menu.addItem(new WatchUi.MenuItem("Wind down", null, :windDown, null));
         }
         Nav.open(menu, new TonightPicker());

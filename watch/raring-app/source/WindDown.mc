@@ -1,5 +1,7 @@
 import Toybox.Lang;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 module WindDown {
     function plan(evening, c) {
         var now = c[:now];
@@ -19,7 +21,8 @@ module WindDown {
         Pages.RecoveryPages.moon(dc, 130, 58, 23);
         Draw.centre(dc, 108, "Bed by", 22, Draw.ink);
         Pages.RecoveryPages.bigTime(dc, 164, p[:bed], 62);
-        if (p[:wake] != null) { Draw.centre(dc, 195, "Wake " + SleepStory.time(p[:wake]), 25, Draw.ink); }
+        if (p[:wake] != null) { Draw.centre(dc, 195, "Wake " + Pages.SleepStory.time(p[:wake]), 25, Draw.ink); }
         Draw.centre(dc, 224, "Put the phone down", 20, Draw.ink);
     }
+}
 }

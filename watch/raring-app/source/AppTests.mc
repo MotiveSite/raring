@@ -81,8 +81,8 @@ function fresh() {
     Source.scheduleFeed = null;
     Source.stepsFeed = null;
     Source.activityFeed = null;
-    SleepStory._emptyAt = null;
-    if (SleepStory._again != null) { SleepStory._again.stop(); }
+    Pages.SleepStory._emptyAt = null;
+    if (Pages.SleepStory._again != null) { Pages.SleepStory._again.stop(); }
     Connect.transport = null;
     Connect.clock = null;
     PersonalAppHost.exit();
@@ -695,12 +695,12 @@ function sleepTimingPreservesSparseStartsAndDoesNotTreatGapsAsZero(logger as Tes
     Nav.clock = local(d, 20, 30);
     Store.putDay(d, sleepNight(d, 440, 495, 0));
     Store.putDay(d - 2, sleepNight(d - 2, 440, 495, 60));
-    var p = SleepStory.history(Nav.context());
+    var p = Pages.SleepStory.history(Nav.context());
     Test.assert(p[:starts][6] != null && p[:starts][5] == null && p[:starts][4] != null);
     Test.assert(p[:debt][6] == 0 && p[:debt][5] == null && p[:prior] == null && p[:change] == null);
     Store.putDay(d - 1, sleepNight(d - 1, 440, 495, 30));
     for (var i = 7; i <= 9; i++) { Store.putDay(d - i, sleepNight(d - i, 440, 495, 60)); }
-    p = SleepStory.history(Nav.context());
+    p = Pages.SleepStory.history(Nav.context());
     Test.assert(p[:prior][6] != null && p[:prior][5] != null && p[:prior][4] != null && p[:prior][3] == null);
     Nav.clock = null;
     return true;
@@ -2503,42 +2503,42 @@ class Told {
 (:test)
 function readsKeepMonthsInOrderReplacedAndBounded(logger as Test.Logger) as Boolean {
     fresh();
-    Reads.put("vo", 5, 44, 7);
-    Reads.put("vo", 7, 42, 7);
-    Reads.put("vo", 6, 43, 7);
+    Pages.Reads.put("vo", 5, 44, 7);
+    Pages.Reads.put("vo", 7, 42, 7);
+    Pages.Reads.put("vo", 6, 43, 7);
     Test.assert(Store.get("vo").size() == 3 && Store.get("vo")[0][0] == 5 && Store.get("vo")[1][0] == 6 && Store.get("vo")[2][0] == 7);
     // A month is kept once, at its newest value.
-    Reads.put("vo", 6, 40, 7);
+    Pages.Reads.put("vo", 6, 40, 7);
     Test.assert(Store.get("vo").size() == 3 && Store.get("vo")[1][1] == 40);
     // Past the limit the oldest go.
-    for (var m = 8; m <= 14; m++) { Reads.put("vo", m, 40, 7); }
+    for (var m = 8; m <= 14; m++) { Pages.Reads.put("vo", m, 40, 7); }
     var vo = Store.get("vo");
     Test.assert(vo.size() == 7 && vo[0][0] == 8 && vo[6][0] == 14);
     // A month older than the rest slots in at the front, and drops out when full.
-    Reads.put("vo", 1, 50, 7);
+    Pages.Reads.put("vo", 1, 50, 7);
     Test.assert(Store.get("vo")[0][0] == 8);
-    Test.assert(Reads.kept("vo", 14) && !Reads.kept("vo", 1) && !Reads.kept("fa", 14));
+    Test.assert(Pages.Reads.kept("vo", 14) && !Pages.Reads.kept("vo", 1) && !Pages.Reads.kept("fa", 14));
     return true;
 }
 
 (:test)
 function readsTakeFitnessAgeTenthsAndTheLatestVo2MaxOnly(logger as Test.Logger) as Boolean {
-    Test.assert(Reads.age({"fitnessAge" => 41.4, "chronologicalAge" => 48}) == 414);
-    Test.assert(Reads.age({"fitnessAge" => 40.56}) == 406);
+    Test.assert(Pages.Reads.age({"fitnessAge" => 41.4, "chronologicalAge" => 48}) == 414);
+    Test.assert(Pages.Reads.age({"fitnessAge" => 40.56}) == 406);
     // Nothing, zero or another shape is not a reading.
-    Test.assert(Reads.age({"chronologicalAge" => 48}) == null && Reads.age({"fitnessAge" => 0}) == null);
-    Test.assert(Reads.age({"fitnessAge" => null}) == null && Reads.age(null) == null && Reads.age([]) == null);
+    Test.assert(Pages.Reads.age({"chronologicalAge" => 48}) == null && Pages.Reads.age({"fitnessAge" => 0}) == null);
+    Test.assert(Pages.Reads.age({"fitnessAge" => null}) == null && Pages.Reads.age(null) == null && Pages.Reads.age([]) == null);
     // The shape the retired phone app read.
-    Test.assert(Reads.maxmet([{"generic" => {"vo2MaxValue" => 52.0}}]) == 52);
+    Test.assert(Pages.Reads.maxmet([{"generic" => {"vo2MaxValue" => 52.0}}]) == 52);
     var days = [{"calendarDate" => "2026-12-05", "generic" => {"vo2MaxValue" => 51.0}},
         {"calendarDate" => "2026-12-07", "generic" => {"vo2MaxValue" => 53.0}},
         {"calendarDate" => "2026-12-06", "generic" => {"vo2MaxValue" => 52.0}}];
-    Test.assert(Reads.maxmet(days) == 53);
+    Test.assert(Pages.Reads.maxmet(days) == 53);
     // Days without a value, and rows of another shape, are skipped.
     var sparse = [{"calendarDate" => "2026-12-05", "generic" => {"vo2MaxValue" => 51.0}},
         {"calendarDate" => "2026-12-06", "generic" => {"vo2MaxValue" => null}}, {"calendarDate" => "2026-12-07", "generic" => null}, 7];
-    Test.assert(Reads.maxmet(sparse) == 51);
-    Test.assert(Reads.maxmet([]) == null && Reads.maxmet(null) == null && Reads.maxmet({"generic" => {"vo2MaxValue" => 52.0}}) == null);
+    Test.assert(Pages.Reads.maxmet(sparse) == 51);
+    Test.assert(Pages.Reads.maxmet([]) == null && Pages.Reads.maxmet(null) == null && Pages.Reads.maxmet({"generic" => {"vo2MaxValue" => 52.0}}) == null);
     return true;
 }
 
@@ -2570,8 +2570,8 @@ function appOldMonthlyAgeIsAValueWithoutAnInventedComparison(logger as Test.Logg
     Test.assert(PersonalForegroundReads.weekly(now, null, false, true) && Store.get("fa") instanceof Array);
     Test.assert(Plan.bigger(c)[:age][:v] == 41);
     server.error = null;
-    gateAt(now + Reads.WEEK);
-    Test.assert(PersonalForegroundReads.weekly(now + Reads.WEEK, null, false, true));
+    gateAt(now + Pages.Reads.WEEK);
+    Test.assert(PersonalForegroundReads.weekly(now + Pages.Reads.WEEK, null, false, true));
     var ageData = Store.get("fa")["days"];
     Test.assert(ageData.size() == 1 && ageData[0][0] == d + 7 && ageData[0][1] == 414);
     age = Plan.bigger(c)[:age];
@@ -3316,7 +3316,7 @@ function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Lo
         for (var i = 0; i < times.size(); i++) {
             var left = times[i];
             Nav.clock = bed - left;
-            var p = WindDown.plan(d, Nav.context());
+            var p = Pages.WindDown.plan(d, Nav.context());
             if (left > 0 && left <= 5400) { Test.assertEqual(left, p[:tick]); }
             else { Test.assert(p == null); }
         }
@@ -3324,7 +3324,7 @@ function manualWindDownRechecksAtTheBoundaryAndStopsWhenHidden(logger as Test.Lo
         Test.assert(page.openWind(Nav.context()));
         var dc = new PageDc();
         drawn(page, dc);
-        Test.assert(dc.colours.hasKey("Put the phone down") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
+        Test.assert(dc.colours.hasKey("Put the phone down") && dc.colours.hasKey("Wake " + Pages.SleepStory.time(local(d + 1, 6, 45))));
         Test.assertEqual(0, dc.bars.size());
         var timer = page.windTimer;
         Test.assert(timer != null && wrote(page, "Put the phone down") && page.windTimer == timer);
@@ -3377,9 +3377,9 @@ function manualWindDownFollowsTheEveningThroughMidnightButNotPastFour(logger as 
     var bed = midnight + 1800;
     seedWind(d, bed);
     Nav.clock = midnight;
-    Test.assertEqual(bed, WindDown.plan(d, Nav.context())[:bed]);
+    Test.assertEqual(bed, Pages.WindDown.plan(d, Nav.context())[:bed]);
     Nav.clock = local(d + 1, 4, 0);
-    Test.assert(WindDown.plan(d, Nav.context()) == null);
+    Test.assert(Pages.WindDown.plan(d, Nav.context()) == null);
     return true;
 }
 
@@ -3603,7 +3603,7 @@ function openingTheSentReminderStartsAtSleepInsteadOfEvening(logger as Test.Logg
         page.onShow();
         var dc = new PageDc();
         drawn(page, dc);
-        Test.assert(dc.colours.hasKey("Put the phone down") && dc.colours.hasKey("Wake " + SleepStory.time(local(d + 1, 6, 45))));
+        Test.assert(dc.colours.hasKey("Put the phone down") && dc.colours.hasKey("Wake " + Pages.SleepStory.time(local(d + 1, 6, 45))));
         Test.assertEqual(0, dc.bars.size());
         Test.assertEqual(2 + Pages.Topics.ORDER.size(), dc.circles.size());
         Test.assertEqual(Draw.ink, dc.circles[2 + Pages.Topics.ORDER.indexOf(:sleep)][2]);
@@ -4128,7 +4128,7 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     var d = Calendar.parse("2026-12-22");
     var date = Clock.iso(d);
     var key = Store.dayKey(d);
-    var night = PersonalRanges.sleepRows([liveSleepRow(date, d)], d, d)[key];
+    var night = PersonalForegroundReads.PersonalRanges.sleepRows([liveSleepRow(date, d)], d, d)[key];
     Test.assert(night["sl"] == 420 && night["ss"] == 64 && night["nd"] == 500 && night["nb"] == 480 && night["nx"] == 510);
     Test.assert(night["be"] == 21600 && night["ab"] == 10 && night["we"] - night["ws"] == 39600);
     Test.assert(night["lt"] == 3 * 3600 + 1 && night["pn"] == 510 && night["pr"] == Bed.packRange(1320, 1380));
@@ -4138,12 +4138,12 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     for (var i = 0; i < fields.size(); i++) { duplicate[fields[i]] = original[fields[i]]; }
     duplicate["nextSleepNeed"] = {"calendarDate" => original["nextSleepNeed"]["calendarDate"], "actual" => 510,
         "recommendedBedtimeStartMins" => 1320, "recommendedBedtimeEndMins" => 0};
-    var paired = PersonalRanges.sleepRows([original, duplicate], d, d);
+    var paired = PersonalForegroundReads.PersonalRanges.sleepRows([original, duplicate], d, d);
     Test.assert(paired != null);
     paired = paired[key];
     Test.assert(paired["sl"] == 420 && paired["nd"] == 500 && paired["nx"] == 510);
     Test.assert(paired["lt"] == 0 && paired["pn"] == 0 && paired["pr"] == 0);
-    var hrv = PersonalRanges.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
+    var hrv = PersonalForegroundReads.PersonalRanges.hrv({"hrvSummaries" => [{"calendarDate" => date, "weeklyAvg" => 45, "lastNightAvg" => 44,
         "lastNight5MinHigh" => 60, "baseline" => {"lowUpper" => 35, "balancedLow" => 39, "balancedUpper" => 52, "markerValue" => 0.55},
         "status" => "BALANCED", "feedbackPhrase" => "HRV_BALANCED_1", "createTimeStamp" => date + "T11:10:00.000"}],
         "userProfilePk" => 1234567}, d, d);
@@ -4154,7 +4154,7 @@ function personalReadsTheLiveShapesOfAMorningBeforeAndAfterTheNight(logger as Te
     for (var i = 0; i < keys.size(); i++) {
         if (!keys[i].equals("deviceRemCapable") && !keys[i].equals("retro") && !keys[i].equals("sleepNeed")) { empty[keys[i]] = null; }
     }
-    var before = PersonalRanges.sleepRows([empty], d, d);
+    var before = PersonalForegroundReads.PersonalRanges.sleepRows([empty], d, d);
     Test.assert(before[key].size() == 1 && before[key]["nb"] == 480);
     Test.assert(!Connect.hasNight(before[key]) && !Plan.hasHrv(before[key]));
     return true;
@@ -4895,7 +4895,7 @@ function bedtimeUsesOneNeedEstimateAndIntersectsGarminsWindow(logger as Test.Log
     dd["pr"] = Bed.packRange(1355, 1395);
     Store.putDay(d, dd);
     Store.putDay(d - 1, sleepNight(d - 1, 440, 505, 62));
-    var s = SleepStory.refresh(now, Clock.offset(now));
+    var s = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assertEqual(505, s["bn"]);
     Test.assertEqual(local(d, 22, 55), s["bt"]);
     Test.assertEqual(local(d, 22, 35), s["bs"]);
@@ -4903,15 +4903,15 @@ function bedtimeUsesOneNeedEstimateAndIntersectsGarminsWindow(logger as Test.Log
     dd["pn"] = 0;
     dd["pr"] = 0;
     Store.putDay(d, dd);
-    s = SleepStory.refresh(now, Clock.offset(now));
+    s = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assertEqual(510, s["bn"]);
     Test.assert(s["bs"] == null);
     Store.putDay(d, {});
-    s = SleepStory.refresh(now, Clock.offset(now));
+    s = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assertEqual(480, s["bn"]);
     Test.assert(s["bc"] == null);
     Store.putDay(d - 1, {});
-    Test.assert(SleepStory.refresh(now, Clock.offset(now))["bt"] == null);
+    Test.assert(Pages.SleepStory.refresh(now, Clock.offset(now))["bt"] == null);
     return true;
 }
 
@@ -4930,20 +4930,20 @@ function scheduledWakeBeatsHistoryAndUsualWakeRemainsPassive(logger as Test.Logg
     Store.putDay(d, sleepNight(d, 420, 480, 35));
     for (var k = 3; k <= 5; k++) { Store.putDay(d - k, sleepNight(d - k, 420, 480, 35)); }
     Source.scheduleFeed = [local(d, 23, 0), local(d + 1, 6, 15)];
-    var s = SleepStory.refresh(now, Clock.offset(now));
+    var s = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assertEqual(local(d + 1, 6, 15), s["bw"]);
     Test.assertEqual("schedule", s["bf"]);
     Source.scheduleFeed = [null, local(d, 7, 30)];
-    Test.assert(SleepStory.refresh(now + 60, Clock.offset(now))["bw"] == null);
+    Test.assert(Pages.SleepStory.refresh(now + 60, Clock.offset(now))["bw"] == null);
     Source.scheduleFeed = null;
     // Test feed with neither upcoming schedule value supplied.
     Source.scheduleFeed = [null, null];
-    s = SleepStory.refresh(now + 120, Clock.offset(now));
+    s = Pages.SleepStory.refresh(now + 120, Clock.offset(now));
     Test.assert(s["bt"] != null && s["bc"] == null);
-    var passive = BedPlan.tonight(now);
+    var passive = Pages.BedPlan.tonight(now);
     Test.assert(passive != null && passive[:wake] == local(d + 1, 7, 0) && passive[:wakeFrom] == :usual && passive[:cue] == null);
     Store.putDay(d - 3, sleepNight(d - 3, 530, 480, 35));
-    Test.assert(BedPlan.tonight(now) == null);
+    Test.assert(Pages.BedPlan.tonight(now) == null);
     return true;
 }
 
@@ -4976,14 +4976,14 @@ function tonightRechecksAReplacedOrStaleScheduleWhenShown(logger as Test.Logger)
     Goals.confirm(d, Goals.settings());
     var page = new PageView(:sleep);
     page.show(:sleep, :tonight);
-    Test.assert(wrote(page, SleepStory.shortTime(oldWake - 8 * 3600)));
+    Test.assert(wrote(page, Pages.SleepStory.shortTime(oldWake - 8 * 3600)));
     // Same minute, zone and Store.version; only the native schedule changes.
     var newWake = local(d + 1, 6, 45);
     Source.scheduleFeed = [null, newWake];
-    Test.assert(wrote(page, SleepStory.shortTime(newWake - 8 * 3600)) && !wrote(page, SleepStory.shortTime(oldWake - 8 * 3600)));
+    Test.assert(wrote(page, Pages.SleepStory.shortTime(newWake - 8 * 3600)) && !wrote(page, Pages.SleepStory.shortTime(oldWake - 8 * 3600)));
     Source.scheduleFeed = [null, local(d, 7, 30)];
     Nav.clock += 60;
-    Test.assert(!wrote(page, SleepStory.shortTime(newWake - 8 * 3600)) && wrote(page, "Garmin wake unavailable"));
+    Test.assert(!wrote(page, Pages.SleepStory.shortTime(newWake - 8 * 3600)) && wrote(page, "Garmin wake unavailable"));
     fresh();
     return true;
 }
@@ -4991,7 +4991,7 @@ function tonightRechecksAReplacedOrStaleScheduleWhenShown(logger as Test.Logger)
 // Runs the alarm due within the minute, as the watch would.
 (:debug)
 function askedWithinAMinute() {
-    var job = ForegroundTimers.next();
+    var job = Pages.ForegroundTimers.next();
     Test.assert(job != null && job.due - System.getTimer() <= 60000);
     var callback = job.callback;
     job.stop();
@@ -5005,14 +5005,14 @@ function tonightKeepsAPlanThroughOneEmptyScheduleReply(logger as Test.Logger) as
     Nav.clock = local(d, 21, 0);
     Store.putDay(d, sleepNight(d, 420, 480, 35));
     var wake = local(d + 1, 6, 15);
-    var bed = SleepStory.shortTime(wake - 8 * 3600);
+    var bed = Pages.SleepStory.shortTime(wake - 8 * 3600);
     Source.scheduleFeed = [null, wake];
     Goals.confirm(d, Goals.settings());
     var page = new PageView(:sleep);
     page.show(:sleep, :tonight);
     Test.assert(wrote(page, bed));
     // As after opening the app: only the stored plan remembers the schedule.
-    SleepStory._minute = null;
+    Pages.SleepStory._minute = null;
     Source.scheduleFeed = [null, null];
     Test.assert(wrote(page, bed) && !wrote(page, "Garmin wake unavailable"));
     Source.scheduleFeed = [null, wake];
@@ -5144,7 +5144,7 @@ function tonightDoesNotTellTheWearerToSetAnUnavailableSchedule(logger as Test.Lo
     Test.assert(wrote(page, "Garmin wake unavailable") && !wrote(page, "Set your Garmin sleep schedule"));
     for (var k = 3; k <= 5; k++) { Store.putDay(d - k, sleepNight(d - k, 420, 480, 35)); }
     var bed = Pages.plan(:sleep, Nav.context())[:bed];
-    Test.assert(bed != null && wrote(page, SleepStory.shortTime(bed)));
+    Test.assert(bed != null && wrote(page, Pages.SleepStory.shortTime(bed)));
     Nav.clock = bed + 60;
     Test.assert(wrote(page, "Bedtime has passed") && !wrote(page, "Set your Garmin sleep schedule"));
     fresh();
@@ -5159,9 +5159,9 @@ function passiveUsualWakeRequiresEnoughComparableWeekendNights(logger as Test.Lo
     Source.scheduleFeed = [null, null];
     Store.putDay(d, sleepNight(d, 420, 480, 32));
     for (var i = 5; i <= 6; i++) { Store.putDay(d - i, sleepNight(d - i, 540, 480, 32)); }
-    Test.assert(BedPlan.tonight(now) == null);
+    Test.assert(Pages.BedPlan.tonight(now) == null);
     Store.putDay(d - 12, sleepNight(d - 12, 510, 480, 32));
-    Test.assertEqual(local(d + 1, 9, 0), BedPlan.tonight(now)[:wake]);
+    Test.assertEqual(local(d + 1, 9, 0), Pages.BedPlan.tonight(now)[:wake]);
     return true;
 }
 
@@ -5174,11 +5174,11 @@ function bedtimeBelongsToTheEveningUntilFourEvenIfItFallsAfterMidnight(logger as
     dd["pr"] = Bed.packRange(1420, 0);
     Store.putDay(d, dd);
     var late = local(d, 23, 59);
-    var s = SleepStory.refresh(late, Clock.offset(late));
+    var s = Pages.SleepStory.refresh(late, Clock.offset(late));
     Test.assert(s["bt"] == local(d + 1, 0, 0) && s["bs"] == local(d, 23, 40) && s["bv"] == d);
     Test.assertEqual(d, Bed.evening(local(d + 1, 3, 59), Clock.offset(local(d + 1, 3, 59))));
     var four = local(d + 1, 4, 0);
-    s = SleepStory.refresh(four, Clock.offset(four));
+    s = Pages.SleepStory.refresh(four, Clock.offset(four));
     Test.assert(s["bv"] == d + 1 && s["bt"] == null);
     return true;
 }
@@ -5194,7 +5194,7 @@ function springOffsetChangeUsesElapsedTimeAndOmitsTheWallClockRange(logger as Te
     var d = Calendar.parse("2026-03-07");
     var input = {"evening" => d, "tz" => -18000, "schedule" => 1772966700, "fresh" => true,
         "next" => 480, "range" => Bed.packRange(1305, 1380)};
-    var p = BedPlan.fromInputs(input, new Lang.Method(SpringClock, :offset));
+    var p = Pages.BedPlan.fromInputs(input, new Lang.Method(SpringClock, :offset));
     Test.assertEqual(1772966700, p[:wake]);
     Test.assertEqual(480 * 60, p[:wake] - p[:bed]);
     Test.assert(p[:start] == null && p[:wakeFrom] == :schedule);
@@ -5223,14 +5223,14 @@ function sleepHistoryRequiresAdjacentDebtAndComparableDetectedStarts(logger as T
         row["lt"] += i * 300;
         Store.putDay(d - i, row);
     }
-    var p = SleepStory.history(c);
+    var p = Pages.SleepStory.history(c);
     Test.assertEqual(-40, p[:change]);
     Test.assert(p[:debt][1] == null && p[:starts][1] == null && p[:starts][2] != null);
     Test.assert(p[:prior] == null);
     Store.drop(Store.dayKey(d - 1));
     Store.flush();
-    p = SleepStory.history(c);
-    Test.assert(p[:change] == null && SleepStory.change(d) == null);
+    p = Pages.SleepStory.history(c);
+    Test.assert(p[:change] == null && Pages.SleepStory.change(d) == null);
     return true;
 }
 
@@ -5245,23 +5245,23 @@ function bedtimeSurvivesAnExertionRefreshAndWithholdsTravelInputs(logger as Test
     Store.putDay(d, night);
     Source.scheduleFeed = [local(d, 23, 25), local(d + 1, 7, 20)];
     Snap.refresh(now, false);
-    var before = SleepStory.refresh(now, Clock.offset(now));
+    var before = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assert(before["bt"] != null);
     night["t"] = 30.0;
     Store.putDay(d, night);
     Snap.refresh(now, false);
     Test.assert(sameBedFields(SnapText.sleep(), before));
-    var after = SleepStory.refresh(now, Clock.offset(now));
+    var after = Pages.SleepStory.refresh(now, Clock.offset(now));
     for (var k = 0; k < 4; k++) {
         var fields = ["bt", "bw", "bn", "bd"];
         Test.assertEqual(before[fields[k]], after[fields[k]]);
     }
     night["pn"] = 515;
     Store.putDay(d, night);
-    Test.assertEqual(before["bt"] - 900, SleepStory.refresh(now, Clock.offset(now))["bt"]);
+    Test.assertEqual(before["bt"] - 900, Pages.SleepStory.refresh(now, Clock.offset(now))["bt"]);
     night["we"] -= 3600;
     Store.putDay(d, night);
-    Test.assert(SleepStory.refresh(now, Clock.offset(now))["bt"] == null);
+    Test.assert(Pages.SleepStory.refresh(now, Clock.offset(now))["bt"] == null);
     return true;
 }
 
@@ -5273,7 +5273,7 @@ function backgroundMorningLeavesBedtimeToTheCollector(logger as Test.Logger) as 
     Source.scheduleFeed = [local(d - 1, 23, 0), local(d, 7, 30)];
     Store.putDay(d - 1, sleepNight(d - 1, 450, 440, 10));
     var early = local(d - 1, 20, 0);
-    var old = SleepStory.refresh(early, Clock.offset(early));
+    var old = Pages.SleepStory.refresh(early, Clock.offset(early));
     Test.assertEqual(440, old["bn"]);
     server.baseline = 500;
     Test.assert(PersonalReads.morning(now, null, false, true));
@@ -5282,7 +5282,7 @@ function backgroundMorningLeavesBedtimeToTheCollector(logger as Test.Logger) as 
     Test.assertEqual(500, Store.day(d)["nb"]);
     Source.scheduleFeed = [null, local(d + 1, 7, 30)];
     Collect.run(now);
-    snap = SleepStory.refresh(now, Clock.offset(now));
+    snap = Pages.SleepStory.refresh(now, Clock.offset(now));
     Test.assertEqual(d, snap["bv"]);
     Test.assert(snap["bc"] == null);
     Source.feed = null;
@@ -6560,10 +6560,10 @@ function aResumedImportCountsTheDaysItAnsweredBeforeItWasCutOff(logger as Test.L
 function appThisMorningTakesButtonsAndTouchTogether(logger as Test.Logger) as Boolean {
     fresh();
     var d = PersonalReads.today(Nav.now());
-    Store.put(MorningPage.KEY, [[d - 1, 14460, 1, 1, 0, null, 0, null, null, null, null, 200, 30000, null],
+    Store.put(Pages.MorningPage.KEY, [[d - 1, 14460, 1, 1, 0, null, 0, null, null, null, null, 200, 30000, null],
         [d, 14460, 2, 1, 0, null, 0, 27600, null, null, null, 200, 30000, null]]);
-    var view = new MorningPage.MorningView();
-    var input = new MorningPage.MorningDelegate(view);
+    var view = new Pages.MorningPage.MorningView();
+    var input = new Pages.MorningPage.MorningDelegate(view);
     Test.assert(wrote(view, "Sleep data") && wrote(view, "07:40") && wrote(view, "not in") && !wrote(view, "1 unanswered"));
     // Details by touch, another morning by button, back to that morning's answer.
     Test.assert(!input.onSelect());

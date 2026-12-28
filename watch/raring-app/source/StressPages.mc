@@ -20,7 +20,7 @@ module Stress {
     function deep() { return 0x0000AA; }
 
     function hhmm(t) { return Calendar.hhmm(Clock.secondOf(t, Clock.offset(t))); }
-    function clock(t) { return SleepStory.shortTime(t); }
+    function clock(t) { return Pages.SleepStory.shortTime(t); }
     function span(a, b) { return clock(a) + "–" + clock(b); }
 
     // "1h 00", or minutes under an hour.
@@ -135,7 +135,7 @@ module Stress {
             workouts(c, at - 2 * DIRECTION_WINDOW, at).size() > 0);
         if (moving) { direction = null; }
         var out = {:value => value, :plot => plot, :direction => direction};
-        var wind = WindDown.plan(Bed.evening(at, c[:tz]), c);
+        var wind = Pages.WindDown.plan(Bed.evening(at, c[:tz]), c);
         out[:bed] = wind == null ? null : wind[:bed];
         var supported = supportsLive() || supportsHistory();
         out[:lead] = !supported ? "Stress unavailable" : wind != null ? "Start winding down" : moving ? "Look again later" :
@@ -389,10 +389,10 @@ module Stress {
 
     function hourMark(t) {
         var h = Clock.secondOf(t, Clock.offset(t)) / HOUR;
-        return SleepStory.hour24() ? h.toString() : (h % 12 == 0 ? 12 : h % 12).toString();
+        return Pages.SleepStory.hour24() ? h.toString() : (h % 12 == 0 ? 12 : h % 12).toString();
     }
 
-    function sevenText() { return SleepStory.hour24() ? "07:00" : "7 am"; }
+    function sevenText() { return Pages.SleepStory.hour24() ? "07:00" : "7 am"; }
 
     function todayWhy(s, c) {
         if (!supportsHistory()) { return "no stress history on this watch"; }
@@ -454,7 +454,7 @@ module Stress {
     }
 
     function partName(i) {
-        if (SleepStory.hour24()) { return ["07–11", "11–15", "since 15:00"][i]; }
+        if (Pages.SleepStory.hour24()) { return ["07–11", "11–15", "since 15:00"][i]; }
         return ["7–11 am", "11–3 pm", "since 3 pm"][i];
     }
 
@@ -568,7 +568,7 @@ module Stress {
         var a = list[i];
         Pages.RecoveryPages.title(dc, a[:name]);
         Draw.centre(dc, 90, span(a[:start], a[:end]), 40, Draw.ink);
-        var half = SleepStory.hour24() ? "" : Clock.secondOf(a[:start], c[:tz]) < Clock.DAY / 2 ? " · am" : " · pm";
+        var half = Pages.SleepStory.hour24() ? "" : Clock.secondOf(a[:start], c[:tz]) < Clock.DAY / 2 ? " · am" : " · pm";
         Draw.centre(dc, 118, a[:row][1] + " min" + half, 22, Draw.ink);
         Draw.centre(dc, 148, counted(a[:row]), 22, Draw.ink);
         Draw.centre(dc, 176, beside(list, i), 20, Draw.ink);
@@ -582,7 +582,7 @@ module Stress {
     // The page a tap on `key` at (x, y) opens (the same page to repaint it), or null.
     function target(s, c, key, x, y) {
         if (key == :stress) {
-            if (y >= 212 && WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { return :tonight; }
+            if (y >= 212 && Pages.WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { return :tonight; }
             return y >= 126 && y <= 200 ? :stressday : null;
         }
         if (key == :stressday) {

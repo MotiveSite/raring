@@ -54,7 +54,7 @@ module Weight {
         for (var i = 0; i < summaries.size(); i++) {
             var day = summaries[i];
             if (!(day instanceof Dictionary)) { return null; }
-            var d = PersonalRanges.exactDate(day["summaryDate"]);
+            var d = PersonalForegroundReads.PersonalRanges.exactDate(day["summaryDate"]);
             if (d == null || d < first || d > last) { return null; }
             var latest = day["latestWeight"];
             var at = d - first;
@@ -64,7 +64,7 @@ module Weight {
                 continue;
             }
             if (!(latest instanceof Dictionary) || day["numOfWeightEntries"] == 0 ||
-                (latest.hasKey("calendarDate") && PersonalRanges.exactDate(latest["calendarDate"]) != d)) { return null; }
+                (latest.hasKey("calendarDate") && PersonalForegroundReads.PersonalRanges.exactDate(latest["calendarDate"]) != d)) { return null; }
             // Garmin's specification says kilograms, but its replies carry grams.
             // Nobody weighs 1000 kg or 1 kg, so the size tells the two apart.
             var mass = Connect.number(latest["weight"]);

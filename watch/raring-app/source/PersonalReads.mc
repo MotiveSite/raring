@@ -2,7 +2,7 @@ import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.StringUtil;
 import Toybox.System;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 
 (:background)
 module PersonalReads {
@@ -408,14 +408,14 @@ module PersonalForegroundReads {
 
     function ageDue(now) {
         var last = Store.get("fx");
-        return !(last instanceof Number && last <= now && now - last < Reads.WEEK);
+        return !(last instanceof Number && last <= now && now - last < Pages.Reads.WEEK);
     }
 
     function saveAge(now, body) {
         var d = PersonalReads.today(now);
-        var v = PersonalFitness.age(body, d);
+        var v = PersonalForegroundReads.PersonalFitness.age(body, d);
         if (v != null) {
-            Reads.putAge(d, v);
+            Pages.Reads.putAge(d, v);
             Plan.takeAge(body, d);
         }
         Store.put("fx", now);
@@ -917,14 +917,14 @@ class PersonalHistory extends PersonalReadJob {
             report();
             next();
         } else if (phase == 3) {
-            _from = _q["next"] == 0 ? end : end - Reads.AGE_SPAN;
+            _from = _q["next"] == 0 ? end : end - Pages.Reads.AGE_SPAN;
             if (_q.hasKey("fitness")) { commitFitness(); }
             else { PersonalForegroundReads.age(self, _from); }
         } else if (phase == 4) {
             var currentMonth = Clock.month(end);
             _from = _q["next"];
             if (_q.hasKey("fitness")) { commitFitness(); return; }
-            while (_from <= currentMonth && Reads.kept("vo", _from)) { _from++; }
+            while (_from <= currentMonth && Pages.Reads.kept("vo", _from)) { _from++; }
             if (_from > currentMonth) {
                 _q["phase"] = 5;
                 _q["next"] = 0;
@@ -989,16 +989,16 @@ class PersonalHistory extends PersonalReadJob {
         if (kind == :weight) { weighed(code, body); return; }
         if (code != 200) { ended(code); return; }
         if (kind == :age) {
-            _q["fitness"] = PersonalFitness.age(body, _from);
+            _q["fitness"] = PersonalForegroundReads.PersonalFitness.age(body, _from);
             if (_q["fitness"] != null) { Plan.takeAge(body, _from); }
         } else if (kind == :vo2) {
-            _q["fitness"] = PersonalFitness.running(body, Calendar.firstOf(_from), _to);
+            _q["fitness"] = PersonalForegroundReads.PersonalFitness.running(body, Calendar.firstOf(_from), _to);
         } else if (kind == :hr) {
             _heart.take(_from, body, _q["next"], method(:heartTaken));
             return;
         } else {
-            var batch = kind == :sleep ? PersonalRanges.sleepRows(body, _from, _to) :
-                PersonalRanges.hrv(body, _from, _to);
+            var batch = kind == :sleep ? PersonalForegroundReads.PersonalRanges.sleepRows(body, _from, _to) :
+                PersonalForegroundReads.PersonalRanges.hrv(body, _from, _to);
             if (batch == null) { ended(PersonalReads.INVALID); return; }
             _q["batch"] = batch;
             _q["last"] = _to;
@@ -1010,11 +1010,11 @@ class PersonalHistory extends PersonalReadJob {
     private function commitFitness() {
         var value = _q["fitness"];
         if (_q["phase"] == 3) {
-            if (value != null) { Reads.putAge(_from, value); }
+            if (value != null) { Pages.Reads.putAge(_from, value); }
             if (_q["next"] == 0) { _q["next"] = 1; }
-            else { _q["phase"] = 4; _q["next"] = Clock.month(_q["end"]) - Reads.MONTHS + 1; Store.put("fx", _now); }
+            else { _q["phase"] = 4; _q["next"] = Clock.month(_q["end"]) - Pages.Reads.MONTHS + 1; Store.put("fx", _now); }
         } else {
-            if (value != null && !Reads.kept("vo", _from)) { Reads.put("vo", _from, value, Reads.KEEP_VO2); }
+            if (value != null && !Pages.Reads.kept("vo", _from)) { Pages.Reads.put("vo", _from, value, Pages.Reads.KEEP_VO2); }
             _q["next"] = _from + 1;
         }
         _q.remove("fitness");

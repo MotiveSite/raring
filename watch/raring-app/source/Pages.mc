@@ -1,7 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Paints the pages, the morning update and the weekly review. Plan builds
@@ -51,7 +51,7 @@ module Pages {
     function build(id, c) {
         if (id == :dashboard) { return Plan.dashboard(c); }
         if (id == :made) { return Plan.made(c); }
-        if (id == :sleepHistory) { return SleepStory.history(c); }
+        if (id == :sleepHistory) { return Pages.SleepStory.history(c); }
         if (id == :bigger) { return Plan.bigger(c); }
         return Plan.morning(c);
     }
@@ -382,7 +382,7 @@ class PageView extends WatchUi.View {
 
     function openWind(c) {
         var evening = Bed.evening(c[:now], c[:tz]);
-        var p = WindDown.plan(evening, c);
+        var p = Pages.WindDown.plan(evening, c);
         if (p == null) { return false; }
         _windEvening = evening;
         _windBed = p[:bed];
@@ -403,7 +403,7 @@ class PageView extends WatchUi.View {
     function stress(c) {
         if (stressSession == null) {
             stressSession = new Stress.Session();
-            if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Demo.stress(c); }
+            if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Pages.Demo.stress(c); }
         }
         var page = id != :stress || side == 0 ? id : side == 1 ? :stressToday : :stressMovement;
         stressSession.start(c[:now], c[:tz], page);
@@ -426,8 +426,8 @@ class PageView extends WatchUi.View {
 
     private function refreshWind(c) {
         if (_windEvening == null) { return null; }
-        var p = WindDown.plan(_windEvening, c);
-        if (p != null) { SleepStory._emptyAt = null; }
+        var p = Pages.WindDown.plan(_windEvening, c);
+        if (p != null) { Pages.SleepStory._emptyAt = null; }
         // A reminder's plan stays unshown until the schedule bears it out.
         if (p == null && emptyReply(c)) { return _windRead ? {:bed => _windBed, :wake => _windWake} : null; }
         if (p == null || p[:bed] != _windBed || p[:wake] != _windWake) {
@@ -449,7 +449,7 @@ class PageView extends WatchUi.View {
     private function emptyReply(c) {
         var s = Source.schedule();
         if (s != null && s[1] != null) { return false; }
-        return c[:now] < _windBed && Bed.evening(c[:now], c[:tz]) == _windEvening && !Snap.sick() && SleepStory.doubted(c[:now]);
+        return c[:now] < _windBed && Bed.evening(c[:now], c[:tz]) == _windEvening && !Snap.sick() && Pages.SleepStory.doubted(c[:now]);
     }
 
     function windBoundary() as Void {
@@ -566,7 +566,7 @@ class PageView extends WatchUi.View {
         var t = topic();
         var home = id == :dashboard && side == 0;
         if (wind != null) {
-            WindDown.draw(dc, wind);
+            Pages.WindDown.draw(dc, wind);
         } else if (t == null) {
             _more = Pages.draw(dc, id, c, _top);
         } else {

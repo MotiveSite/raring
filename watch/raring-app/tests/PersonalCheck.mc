@@ -199,7 +199,7 @@ class PersonalCheckRun {
             PersonalCheckData.fail("normalized fields at index " + index);
             return false;
         }
-        var bed = BedPlan.tonight(Clock.start(d, 0) + 8 * 3600);
+        var bed = Pages.BedPlan.tonight(Clock.start(d, 0) + 8 * 3600);
         var bt = bed != null && bed[:wakeFrom] == :usual ? bed[:bed] : null;
         PersonalCheckData.dayResult(index, dd, PersonalCheckData.field(dd, "rc"), Collect.debt(dd), bt);
         return true;
@@ -319,9 +319,9 @@ class PersonalCheckRun {
     function referenceFitness() {
         var data = PersonalFixture.fitness();
         var ages = data[:age];
-        for (var i = 0; i < ages.size(); i++) { Reads.putAge(ages[i][0], ages[i][1]); }
+        for (var i = 0; i < ages.size(); i++) { Pages.Reads.putAge(ages[i][0], ages[i][1]); }
         var running = data[:vo2];
-        for (var j = 0; j < running.size(); j++) { Reads.put("vo", running[j][0], running[j][1], Reads.KEEP_VO2); }
+        for (var j = 0; j < running.size(); j++) { Pages.Reads.put("vo", running[j][0], running[j][1], Pages.Reads.KEEP_VO2); }
         return savedFitness(false);
     }
 
@@ -397,7 +397,7 @@ class PersonalCheckRun {
         if (!matches(Store.readDay(Store.dayKey(d)), PersonalFixture.expected(index))) { return false; }
         // These summaries have no comparable confirmed starts. The nested
         // recommendation cannot supply a wake, even for a passive bedtime.
-        var bed = BedPlan.tonight(now);
+        var bed = Pages.BedPlan.tonight(now);
         if (bed != null || dd["be"] != null || dd["ab"] != null) { return false; }
         Store.putDay(d, clean);
         System.println("PERSONAL nested wake ignored");

@@ -44,7 +44,7 @@ module RaringPages {
         Draw.text(dc, 90, 161, "Recovery ›", 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         Draw.text(dc, 180, 161, "Effort ›", 22, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         if (t[:aim] != null) { Draw.centre(dc, 188, t[:aim], 22, Draw.ink); }
-        var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed " + SleepStory.shortTime(t[:bed]);
+        var foot = t[:sick] ? "Week" : t[:bed] == null ? "Tonight" : "Bed " + Pages.SleepStory.shortTime(t[:bed]);
         Draw.centre(dc, 214, foot + " ›", 25, Draw.link);
     }
 

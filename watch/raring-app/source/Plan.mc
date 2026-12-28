@@ -164,7 +164,7 @@ module Plan {
         if (!(points instanceof Array) || points.size() == 0) { return out; }
         var latest = points[points.size() - 1];
         out[:v] = (latest[1] + 5) / 10;
-        var target = latest[0] - Reads.AGE_SPAN;
+        var target = latest[0] - Pages.Reads.AGE_SPAN;
         var nearest = 8;
         for (var i = points.size() - 2; i >= 0; i--) {
             var distance = (points[i][0] - target).abs();
@@ -387,9 +387,9 @@ module Plan {
             var at = wait + Connect.BACKOFF;
             return "Garmin: wait to " + SnapText.hm(at);
         }
-        var row = MorningPage.row(c[:d]);
+        var row = Pages.MorningPage.row(c[:d]);
         if (row == null || row[11] == null) { return "Not checked yet"; }
-        return (row[11] == 200 ? "Not in at" : MorningPage.result(row[11])) + " " + Snap.wallTime(row[12], true);
+        return (row[11] == 200 ? "Not in at" : Pages.MorningPage.result(row[11])) + " " + Snap.wallTime(row[12], true);
     }
 
     function usualMedian(values) {
@@ -438,7 +438,7 @@ module Plan {
         }
         var debt = SnapText.wholeMinutes(Collect.debt(dd));
         if (debt != null) {
-            rows.add(["Est. sleep debt", dur(debt), SleepStory.direction(SleepStory.change(c[:d])), :debt, SnapText.debtLevel(debt)]);
+            rows.add(["Est. sleep debt", dur(debt), Pages.SleepStory.direction(Pages.SleepStory.change(c[:d])), :debt, SnapText.debtLevel(debt)]);
         }
         // Both readings well out from the usual: offer the switch, never turn it on.
         if (rows.size() > 0 && !Snap.sick() && Plan.unwell(dd["hv"], dd["rh"], Score.nights(c[:d], new Lang.Method(Store, :day)))) {
@@ -457,16 +457,16 @@ module Plan {
         var now = c[:now];
         var tz = c[:tz];
         var schedule = Source.schedule();
-        var s = SleepStory.refreshWithSchedule(now, tz, schedule);
+        var s = Pages.SleepStory.refreshWithSchedule(now, tz, schedule);
         var live = SnapText.liveBed(s, now, tz);
         var d = c[:d];
-        var debt = SleepStory.debt(d);
-        if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = SleepStory.debt(d); }
+        var debt = Pages.SleepStory.debt(d);
+        if (debt == null && Clock.secondOf(c[:now], c[:tz]) < Bed.CUTOFF) { d--; debt = Pages.SleepStory.debt(d); }
         var wake = schedule == null ? null : schedule[1];
         var datedWake = wake != null && wake > now && Clock.day(wake, Clock.offset(wake)) == Bed.evening(now, tz) + 1;
         return {:bed => live ? s["bt"] : null, :start => live ? s["bs"] : null,
             :wake => live ? s["bw"] : null, :scheduled => live && "schedule".equals(s["bf"]),
-            :debt => debt, :change => debt == null ? null : SleepStory.direction(SleepStory.change(d)),
+            :debt => debt, :change => debt == null ? null : Pages.SleepStory.direction(Pages.SleepStory.change(d)),
             :noSchedule => !live && debt != null && !datedWake,
             :expired => !live && s["bt"] != null,
             :limited => s["limited"] == true, :status => PersonalAppHost.status(c[:now])};

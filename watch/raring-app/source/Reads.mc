@@ -1,5 +1,7 @@
 import Toybox.Lang;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 // Fitness Age uses dated points in "fa"; running VO₂ max uses monthly points in "vo".
 module Reads {
     const WEEK = 7 * 86400;
@@ -71,4 +73,5 @@ module Reads {
         for (var i = 0; i < list.size(); i++) { if (list[i][0] == m) { return true; } }
         return false;
     }
+}
 }

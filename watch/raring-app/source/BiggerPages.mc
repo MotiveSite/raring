@@ -67,7 +67,7 @@ module Pages {
         if (s[:first] == null || s[:first] == s[:at]) { return; }
         var diff = s[:v] - s[:points][s[:first]];
         var t = signed(diff);
-        if (s[:first] != p[:first] || s[:at] != Reads.MONTHS - 1) { t += " " + (s[:at] - s[:first]) + "mo"; }
+        if (s[:first] != p[:first] || s[:at] != Pages.Reads.MONTHS - 1) { t += " " + (s[:at] - s[:first]) + "mo"; }
         WeekPages.middle(dc, x, y, t, px, better(diff, lowerBetter));
     }
 
@@ -75,7 +75,7 @@ module Pages {
         WeekPages.middle(dc, x, y, v == null ? "--" : v.toString(), px, Draw.ink);
     }
 
-    function monthName(p, i) { return Calendar.monthName(p[:month] - Reads.MONTHS + 1 + i); }
+    function monthName(p, i) { return Calendar.monthName(p[:month] - Pages.Reads.MONTHS + 1 + i); }
 
     function sparkline(dc, points, x, y, w, h) {
         var lo = null;
@@ -88,7 +88,7 @@ module Pages {
         }
         var before = null as Array?;
         for (var i = 0; i < points.size(); i++) {
-            var px = x + i * w / (Reads.MONTHS - 1);
+            var px = x + i * w / (Pages.Reads.MONTHS - 1);
             if (points[i] == null) {
                 line(dc, px - 2, y + h, px + 2, y + h, 2, Draw.track);
                 before = null;
@@ -102,7 +102,7 @@ module Pages {
     }
 
     function drawOverview(dc, p) {
-        var last = Reads.MONTHS - 1;
+        var last = Pages.Reads.MONTHS - 1;
         var title = p[:first] == null ? "Bigger picture" : p[:first] == last ? monthName(p, last) :
             monthName(p, p[:first]) + " – " + monthName(p, last);
         WeekPages.middle(dc, 130, 38, title, 20, Draw.ink);
@@ -114,13 +114,13 @@ module Pages {
         value(dc, 80, 97, vo[:v], 40);
         var lo = null;
         var hi = null;
-        for (var i = 0; i < Reads.MONTHS; i++) {
+        for (var i = 0; i < Pages.Reads.MONTHS; i++) {
             var v = vo[:points][i];
             if (v == null) { continue; }
             if (lo == null || v < lo) { lo = v; }
             if (hi == null || v > hi) { hi = v; }
         }
-        for (var i = 0; i < Reads.MONTHS; i++) {
+        for (var i = 0; i < Pages.Reads.MONTHS; i++) {
             var v = vo[:points][i];
             var h = v == null ? 3 : hi == lo ? 16 : 8 + 12 * (v - lo) / (hi - lo);
             block(dc, 46 + i * 12, 121 - h, 9, h, 1, v == null ? Draw.track : Draw.ink);
@@ -160,7 +160,7 @@ module Pages {
     function month(dc, p, s, x, name, lowerBetter) {
         WeekPages.middle(dc, x, 162, name + " ›", 18, Draw.ink);
         value(dc, x, 189, s[:v], 30);
-        if (s[:first] == null || s[:first] == s[:at] || s[:first] == p[:first] && s[:at] == Reads.MONTHS - 1) {
+        if (s[:first] == null || s[:first] == s[:at] || s[:first] == p[:first] && s[:at] == Pages.Reads.MONTHS - 1) {
             sparkline(dc, s[:points], x - 22, 196, 44, 8);
             changed(dc, p, s, x, 224, 18, lowerBetter);
             return;
@@ -200,7 +200,7 @@ module Pages {
             Draw.centre(dc, 166, "in the last 6 months", 18, Draw.ink);
             return;
         }
-        var unit = p[:at] == Reads.MONTHS - 1 ? "ml/kg/min" : "ml/kg/min · " + monthName(p, p[:at]);
+        var unit = p[:at] == Pages.Reads.MONTHS - 1 ? "ml/kg/min" : "ml/kg/min · " + monthName(p, p[:at]);
         Draw.centre(dc, 118, unit, 18, Draw.ink);
         var b = p[:bounds];
         if (b instanceof Array) { scale(dc, v, b); }
@@ -253,7 +253,7 @@ module Pages {
             return;
         }
         var points = p[:points];
-        var last = Reads.MONTHS - 1;
+        var last = Pages.Reads.MONTHS - 1;
         if (p[:first] == p[:at]) {
             Draw.centre(dc, 63, "One month so far", 20, Draw.ink);
         } else {

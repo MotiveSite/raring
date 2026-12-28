@@ -2,6 +2,8 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 // "This morning": what PersonalReads.note kept, in plain words.
 module MorningPage {
     const KEY = "tm";
@@ -94,7 +96,7 @@ class MorningView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        var rows = MorningPage.rows();
+        var rows = Pages.MorningPage.rows();
         if (DEMO != null) { System.println("Raring demo draw page=this-morning"); }
         if (rows.size() == 0) {
             Pages.RecoveryPages.title(dc, "This morning");
@@ -104,7 +106,7 @@ class MorningView extends WatchUi.View {
         if (page >= rows.size()) { page = rows.size() - 1; }
         var today = PersonalReads.today(Nav.now());
         var r = rows[rows.size() - 1 - page];
-        var lines = MorningPage.lines(r, today);
+        var lines = Pages.MorningPage.lines(r, today);
         // The day heads the page.
         Pages.RecoveryPages.title(dc, lines[0].equals("Today") ? "This morning" : lines[0]);
         if (rows.size() > 1) { Draw.scroll(dc, page, rows.size()); }
@@ -117,7 +119,7 @@ class MorningView extends WatchUi.View {
             }
             return;
         }
-        var s = MorningPage.summary(r, today);
+        var s = Pages.MorningPage.summary(r, today);
         if (s[:why] == null) {
             Draw.centre(dc, 80, s[:head], 28, Draw.ink);
             Draw.centre(dc, 133, s[:at], 48, Draw.ink);
@@ -133,7 +135,7 @@ class MorningView extends WatchUi.View {
     }
 
     function open() {
-        if (MorningPage.rows().size() > 0) { details = true; }
+        if (Pages.MorningPage.rows().size() > 0) { details = true; }
         WatchUi.requestUpdate();
         return true;
     }
@@ -148,7 +150,7 @@ class MorningView extends WatchUi.View {
     function tap(x, y) { return !details && y >= 204 && open(); }
 
     function turn(by) {
-        var n = MorningPage.rows().size();
+        var n = Pages.MorningPage.rows().size();
         if (n > 0) { page = (page + by + n) % n; }
         WatchUi.requestUpdate();
     }
@@ -177,5 +179,6 @@ class MorningDelegate extends WatchUi.BehaviorDelegate {
         if (!_view.back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
         return true;
     }
+}
 }
 }

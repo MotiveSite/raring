@@ -182,6 +182,8 @@ module PersonalReadings {
 
 }
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalForegroundReads {
 module PersonalRanges {
     function dates(first, last) {
         var days = [];
@@ -220,7 +222,10 @@ module PersonalRanges {
     }
 
 }
+}
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module PersonalForegroundReads {
 module PersonalFitness {
     function age(body, d) {
         if (body instanceof Array && body.size() == 1) { body = body[0]; }
@@ -239,14 +244,14 @@ module PersonalFitness {
     // A date, or a local timestamp as Garmin sends it ("2026-12-21T08:14:31.0"):
     // a valid time with an optional fraction and no zone. Its date is that day.
     function updated(s) {
-        if (!(s instanceof String) || s.length() <= 10) { return PersonalRanges.exactDate(s); }
+        if (!(s instanceof String) || s.length() <= 10) { return PersonalForegroundReads.PersonalRanges.exactDate(s); }
         var n = s.length();
         var c = s.toCharArray();
-        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || PersonalRanges.decimal(c, 11, 13) < 0 ||
-                PersonalRanges.decimal(c, 14, 16) < 0 || PersonalRanges.decimal(c, 17, 19) < 0 ||
+        if (n < 19 || c[10] != 'T' || c[13] != ':' || c[16] != ':' || PersonalForegroundReads.PersonalRanges.decimal(c, 11, 13) < 0 ||
+                PersonalForegroundReads.PersonalRanges.decimal(c, 14, 16) < 0 || PersonalForegroundReads.PersonalRanges.decimal(c, 17, 19) < 0 ||
                 s.substring(11, 13).toNumber() > 23 || s.substring(14, 16).toNumber() > 59 || s.substring(17, 19).toNumber() > 59 ||
-                (n > 19 && (c[19] != '.' || n == 20 || PersonalRanges.decimal(c, 20, n) < 0))) { return null; }
-        return PersonalRanges.exactDate(s.substring(0, 10));
+                (n > 19 && (c[19] != '.' || n == 20 || PersonalForegroundReads.PersonalRanges.decimal(c, 20, n) < 0))) { return null; }
+        return PersonalForegroundReads.PersonalRanges.exactDate(s.substring(0, 10));
     }
 
     // In the sport=RUNNING reply, only the dated generic reading is eligible.
@@ -259,9 +264,9 @@ module PersonalFitness {
             var row = body[i];
             var generic = PersonalReadings.field(row, "generic");
             if (!(generic instanceof Dictionary)) { continue; }
-            var d = PersonalRanges.exactDate(generic["calendarDate"]);
+            var d = PersonalForegroundReads.PersonalRanges.exactDate(generic["calendarDate"]);
             if (d == null || d < first || d > last ||
-                    (row.hasKey("calendarDate") && PersonalRanges.exactDate(row["calendarDate"]) != d)) { continue; }
+                    (row.hasKey("calendarDate") && PersonalForegroundReads.PersonalRanges.exactDate(row["calendarDate"]) != d)) { continue; }
             var raw = generic["vo2MaxValue"];
             var point = PersonalReadings.whole(raw);
             if (point == null) { continue; }
@@ -271,4 +276,5 @@ module PersonalFitness {
         }
         return value;
     }
+}
 }

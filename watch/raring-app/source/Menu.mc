@@ -36,7 +36,7 @@ module Menu {
         }
         m.addItem(new WatchUi.ToggleMenuItem("I'm sick", {:enabled => "On", :disabled => "Off"}, :sick, Store.get("sk") == 1, null));
         var c = Plan.ctx(now, Clock.offset(now));
-        if (WindDown.plan(Bed.evening(now, c[:tz]), c) != null) {
+        if (Pages.WindDown.plan(Bed.evening(now, c[:tz]), c) != null) {
             m.addItem(new WatchUi.MenuItem("Wind down", null, :wind, null));
         }
         m.addItem(new WatchUi.MenuItem("Bedtime reminder", cueLabel(), :remind, null));
@@ -84,8 +84,8 @@ module Menu {
         var w = Store.get("gw");
         if (w instanceof Array && w[1] == today) { return w[0] == 1 ? "Waiting for phone" : "Couldn't sync"; }
         // A read Sync now didn't start, the one opening makes, says how it ended too.
-        var row = MorningPage.row(today);
-        if (row != null && row[11] != null && row[11] != 200) { return MorningPage.result(row[11]) + " " + Calendar.hhmm(row[12]); }
+        var row = Pages.MorningPage.row(today);
+        if (row != null && row[11] != null && row[11] != 200) { return Pages.MorningPage.result(row[11]) + " " + Calendar.hhmm(row[12]); }
         var z = Store.get("gz");
         if (z instanceof Array && z[0] == today) {
             return (PersonalAppHost.WAITING.equals(PersonalAppHost.status(now)) ? "Not in " : "Last ") + Calendar.hhmm(z[1]);
@@ -227,8 +227,8 @@ module Menu {
         } else if (id == :weight) {
             Weight.open();
         } else if (id == :morning) {
-            var page = new MorningPage.MorningView();
-            Nav.open(page, new MorningPage.MorningDelegate(page));
+            var page = new Pages.MorningPage.MorningView();
+            Nav.open(page, new Pages.MorningPage.MorningDelegate(page));
         } else if (id == :about) {
             Nav.open(new AboutView(), new AboutDelegate());
         }

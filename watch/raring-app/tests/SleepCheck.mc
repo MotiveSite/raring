@@ -162,8 +162,8 @@ class SleepCheckView extends PageView {
         if (id == :dashboard) { System.println("SLEEP dashboard"); }
         if (id == :sleep) {
             var page = Plan.sleep(Nav.context());
-            var bed = page[:bed] == null ? null : SleepStory.time(page[:bed]);
-            var wake = page[:wake] == null ? null : SleepStory.time(page[:wake]);
+            var bed = page[:bed] == null ? null : Pages.SleepStory.time(page[:bed]);
+            var wake = page[:wake] == null ? null : Pages.SleepStory.time(page[:wake]);
             System.println("SLEEP page " + bed + " | Wake " + wake + " | debt=" + page[:debt]);
         }
     }
@@ -181,7 +181,7 @@ class SleepCheckView extends PageView {
                 " today=" + [today["rh"], today["hv"], today["sl"], today["nd"], today["ss"]] +
                 " summaries=" + [today["nb"], today["nx"], today["be"], today["ab"]] +
                 " debts=" + Store.day(d - 3)["sdb"].format("%.2f") + "," + previous["sdb"].format("%.2f"));
-            s = SleepStory.refresh(Time.now().value(), Clock.offset(Time.now().value()));
+            s = Pages.SleepStory.refresh(Time.now().value(), Clock.offset(Time.now().value()));
             System.println("SLEEP snap bed=" + s["bt"] + " need=" + s["bn"] + " debt=" + s["bd"] + " wake=" + s["bw"] + " from=" + s["bf"]);
         }
         _reported = true;

@@ -292,8 +292,8 @@ class PersonalReadsControlRun {
         _net.deliver(200, PersonalFixture.token());
         _net.deliver(200, {"lastUpdated" => Clock.iso(_day + 3), "fitnessAge" => 43.5});
         if (!check(_code == 200 && Store.get("fa")["days"][0][1] == 435, "renewal weekly did not save")) { return; }
-        if (!check(!PersonalForegroundReads.weekly(now + Reads.WEEK - 1, null, false, true), "weekly reads too early")) { return; }
-        Connect.clock = now + Reads.WEEK;
+        if (!check(!PersonalForegroundReads.weekly(now + Pages.Reads.WEEK - 1, null, false, true), "weekly reads too early")) { return; }
+        Connect.clock = now + Pages.Reads.WEEK;
         if (!check(PersonalForegroundReads.weekly(Connect.clock, method(:ageDone), false, true), "weekly boundary refused")) { return; }
         _net.deliver(403, null);
         if (!check(!PersonalReads.stopped(), "ambiguous token forbidden stopped sync")) { return; }
@@ -326,7 +326,7 @@ class PersonalReadsControlRun {
         tick(60);
         var end = PersonalReads.today(Connect.clock);
         var month = Clock.month(end);
-        Reads.put("vo", month - 1, 43, Reads.KEEP_VO2);
+        Pages.Reads.put("vo", month - 1, 43, Pages.Reads.KEEP_VO2);
         // A cold cursor can have the decoded reply and the destination write,
         // but not the next-work write. Neither requires another month request.
         Store.put(PersonalForegroundReads.CURSOR, {"end" => end, "first" => end - 59, "next" => month - 1,

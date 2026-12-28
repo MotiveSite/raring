@@ -710,8 +710,8 @@ def monkey_fixture(mode, base_url, controls=False):
              f'    function today() {{ return {WATCH_TODAY:%Y%m%d}; }}',
              f'    function key() {{ return {monkey_literal(API_KEY)}; }}',
              f'    function token() {{ return {monkey_literal(WATCH_TOKEN)}; }}',
-             '    function age(body, day) { return PersonalFitness.age(body, day); }',
-             '    function mapSleep(body, first, last) { return PersonalRanges.sleepRows(body, first, last); }',
+             '    function age(body, day) { return PersonalForegroundReads.PersonalFitness.age(body, day); }',
+             '    function mapSleep(body, first, last) { return PersonalForegroundReads.PersonalRanges.sleepRows(body, first, last); }',
              '    function seed() {',
              *(['        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => key()});']
                if mode in ('history', 'oversize', 'weekly', 'mismatch', 'opening', *MORNING_MODES) else []),

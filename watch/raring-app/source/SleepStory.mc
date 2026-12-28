@@ -1,9 +1,11 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 module SleepStory {
     var _minute = null;
     var _version = null;
@@ -20,7 +22,7 @@ module SleepStory {
         if (_emptyAt == null) {
             _emptyAt = now;
             if (_again == null) { _again = new Timer.Timer(); }
-            _again.start(new Lang.Method(SleepStory, :askAgain), ASK_AGAIN * 1000, false);
+            _again.start(new Lang.Method(Pages.SleepStory, :askAgain), ASK_AGAIN * 1000, false);
         }
         return now >= _emptyAt && now - _emptyAt < ASK_AGAIN;
     }
@@ -45,8 +47,8 @@ module SleepStory {
         else if (old != null && "schedule".equals(old["bf"]) && SnapText.liveBed(old, now, tz) && doubted(now)) { return old; }
         if (old != null && _minute == minute && _version == Store.version && _zone == tz &&
                 _scheduledBed == scheduledBed && _scheduledWake == scheduledWake && old["sc"] == Store.get("sc")) { return old; }
-        var input = BedPlan.inputs(now, tz, schedule);
-        var bed = BedPlan.choose(input);
+        var input = Pages.BedPlan.inputs(now, tz, schedule);
+        var bed = Pages.BedPlan.choose(input);
         var s = {"bv" => input["evening"], "bz" => tz, "sc" => input["sc"]};
         if (bed != null && bed[:limited] == true) {
             s["limited"] = true;
@@ -120,11 +122,11 @@ module SleepStory {
             series[i] = debt(d);
             starts[i] = startOf(row, d, c[:tz]);
             if (starts[i] == null) { continue; }
-            if (wake == null) { wake = BedPlan.wakeOf(row); }
-            if ((BedPlan.wakeOf(row) - wake).abs() > 45 * 60) { continue; }
+            if (wake == null) { wake = Pages.BedPlan.wakeOf(row); }
+            if ((Pages.BedPlan.wakeOf(row) - wake).abs() > 45 * 60) { continue; }
             var other = Store.day(d - 7);
             var start = startOf(other, d - 7, c[:tz]);
-            if (start != null && (BedPlan.wakeOf(other) - BedPlan.wakeOf(row)).abs() <= 45 * 60) {
+            if (start != null && (Pages.BedPlan.wakeOf(other) - Pages.BedPlan.wakeOf(row)).abs() <= 45 * 60) {
                 prior[i] = start;
                 pairs++;
             }
@@ -270,4 +272,5 @@ module SleepStory {
             Draw.centre(dc, 204, change, 15, Draw.ink);
         }
     }
+}
 }

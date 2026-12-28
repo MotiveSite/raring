@@ -1,7 +1,7 @@
 import Toybox.Application.Properties;
 import Toybox.Communications;
 import Toybox.Lang;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 import Toybox.WatchUi;
 
 // Nested only to stay out of the global table the service loads, so left unindented.

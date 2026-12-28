@@ -1,6 +1,8 @@
 import Toybox.Lang;
 import Toybox.Math;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 // Synthetic days for simulator screenshots (scripts/watch-app-shots.sh): a
 // demo build's DEMO dictionary names the fixture, the screen and the clock.
 // Nothing here is a person's reading, and the log stays silent.
@@ -55,7 +57,7 @@ module Demo {
         if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
         // A morning that needed the phone, then had no heart rate counted: the longest page.
         if (DEMO["mornings"] == true) {
-            Store.put(MorningPage.KEY, [[d, 14460, 33, 31, 109, 30000, 27, 27600, null, null, null, 200, 30000, -104]]);
+            Store.put(Pages.MorningPage.KEY, [[d, 14460, 33, 31, 109, 30000, 27, 27600, null, null, null, 200, 30000, -104]]);
         }
         if (fixture == :empty) { return; }
         if (fixture == :firstWeek) {
@@ -204,7 +206,7 @@ module Demo {
         var reviewWeek = fixture == :review ? week - 7 : week;
         Store.put("rv", {"wk" => reviewWeek, "set" => [[1, 2], [1, 150], [1, 20]]});
         Snap.refresh(now, false);
-        if (fixture == :bedtime) { SleepStory.refresh(now, Clock.offset(now)); }
+        if (fixture == :bedtime) { Pages.SleepStory.refresh(now, Clock.offset(now)); }
     }
 
     // Enough nights for reading changes, but no closed effort days to teach
@@ -320,4 +322,5 @@ module Demo {
         Store.put("gl", goals);
         Store.put("rv", {"wk" => week, "set" => goals});
     }
+}
 }

@@ -1,7 +1,7 @@
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.WatchUi;
-using ForegroundTimers as Timer;
+using Pages.ForegroundTimers as Timer;
 
 module Weight {
     const PATH = "/weight-service/weight/range/";

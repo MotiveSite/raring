@@ -221,7 +221,7 @@ function tonightsNeedSaysWhenGarminsNumberWasRead(logger as Test.Logger) as Bool
         Store.put("gz", [d, 7 * 3600 + 600]);
         var n = Pages.RecoveryPages.need(Nav.context());
         Test.assert(n[:from] == :garmin && n[:min] == 505);
-        Test.assert(n[:asOf].equals("as of " + Snap.wallTime(7 * 3600 + 600, SleepStory.hour24())));
+        Test.assert(n[:asOf].equals("as of " + Snap.wallTime(7 * 3600 + 600, Pages.SleepStory.hour24())));
         var dc = topicDc();
         Pages.RecoveryPages.drawNeed(dc, Nav.context());
         Test.assert(dc.says("8h 25") && dc.says("+25 min") && dc.says(n[:asOf]));
@@ -371,7 +371,7 @@ function tonightDropsAKeptBedByWhoseNeedHasGone(logger as Test.Logger) as Boolea
     var d = Calendar.civil(2026, 12, 16);
     seedWind(d, local(d, 22, 10));
     Nav.clock = local(d, 20, 0);
-    SleepStory._emptyAt = null;
+    Pages.SleepStory._emptyAt = null;
     var first = Pages.RecoveryPages.tonight(Nav.context());
     Test.assert(first[:bed] != null && first[:need][:min] != null);
     // As the sleep read stores a night whose window it can't use.
@@ -382,8 +382,8 @@ function tonightDropsAKeptBedByWhoseNeedHasGone(logger as Test.Logger) as Boolea
     var p = Pages.RecoveryPages.tonight(Nav.context());
     Pages.RecoveryPages.drawTonight(new LayoutDc(), Nav.context());
     Test.assert(p[:bed] == null && p[:why] != null);
-    SleepStory._again.stop();
-    SleepStory._emptyAt = null;
+    Pages.SleepStory._again.stop();
+    Pages.SleepStory._emptyAt = null;
     fresh();
     return true;
 }

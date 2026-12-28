@@ -169,7 +169,7 @@ module PersonalAppCases {
             Store.putDay(day, {"hv" => 51, "sl" => 420, "nd" => 480, "mu" => 1});
             Store.putDay(day - 1, {"rh" => 69, "hv" => 50, "sl" => 420});
             var month = Clock.month(day);
-            for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
+            for (var i = 0; i < Pages.Reads.MONTHS; i++) { Pages.Reads.put("vo", month - i, 43, Pages.Reads.KEEP_VO2); }
         }
         if (syncStopRenewal()) {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
@@ -189,7 +189,7 @@ module PersonalAppCases {
             Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.renewal()});
             Store.put(PersonalForegroundReads.IMPORTED, {"end" => day, "revision" => 17});
             Store.put("personalMorning", day);
-            Store.put("fx", NOW - Reads.WEEK);
+            Store.put("fx", NOW - Pages.Reads.WEEK);
             Store.putDay(day, {"rh" => 51, "hv" => 47, "sl" => 420, "nd" => 480, "mu" => 1});
         }
         if (gate(0)) {
@@ -229,7 +229,7 @@ module PersonalAppCases {
         Store.put(PersonalAppHost.KeyStorage.ACCEPTED, {"version" => 1, "revision" => 17, "key" => PersonalFixture.key()});
         Store.put("fx", NOW);
         var month = Clock.month(day);
-        for (var i = 0; i < Reads.MONTHS; i++) { Reads.put("vo", month - i, 43, Reads.KEEP_VO2); }
+        for (var i = 0; i < Pages.Reads.MONTHS; i++) { Pages.Reads.put("vo", month - i, 43, Pages.Reads.KEEP_VO2); }
         if (midnight()) {
             // The import is at the heart-rate phase for the last two nights, the last one crossing midnight.
             Store.put(PersonalForegroundReads.CURSOR, {"end" => day, "first" => day - 1, "next" => day - 1, "phase" => 2, "width" => 5,
@@ -324,7 +324,7 @@ module PersonalAppCases {
                 var next = turn == 1 ? lead : lead - 30;
                 var bed = NOW + 14 * 3600;
                 var due = bed - next * 60;
-                var p = WindDown.plan(day, Plan.ctx(due, Clock.offset(due)));
+                var p = Pages.WindDown.plan(day, Plan.ctx(due, Clock.offset(due)));
                 require(p != null && p[:bed] == bed, "silence fixture has no actionable bedtime");
                 if (next != lead) { Store.put("sleepCue", [next, -1]); }
             }

@@ -146,15 +146,15 @@ function thisMorningKeepsThreeDaysAndSaysWhatHappened(logger as Test.Logger) as 
     var d = PersonalReads.today(T0);
     connected(local(d, 6, 0));
     for (var i = 4; i >= 0; i--) { PersonalReads.note(local(d - i, 5, 0), 4, false); }
-    Test.assert(MorningPage.rows().size() == 3 && MorningPage.row(d - 2) != null && MorningPage.row(d - 3) == null);
+    Test.assert(Pages.MorningPage.rows().size() == 3 && Pages.MorningPage.row(d - 2) != null && Pages.MorningPage.row(d - 3) == null);
     PersonalReads.note(local(d, 6, 0), 2, null);
     PersonalReads.note(local(d, 6, 1), 3, Communications.BLE_CONNECTION_UNAVAILABLE);
     Store.putDay(d, {"sl" => 420, "nd" => 480});
     PersonalReads.note(local(d, 6, 10), 2, null);
     PersonalReads.note(local(d, 6, 11), 3, 200);
-    var r = MorningPage.row(d);
+    var r = Pages.MorningPage.row(d);
     Test.assert(r[2] == 2 && r[3] == 2 && r[13] == Communications.BLE_CONNECTION_UNAVAILABLE && r[7] != null && r[8] == null && r[9] == null);
-    var lines = MorningPage.lines(r, d);
+    var lines = Pages.MorningPage.lines(r, d);
     Test.assertEqual("Today", lines[0]);
     Test.assertEqual("Asked 2×, first 06:00", lines[1]);
     Test.assertEqual("Answered 06:11", lines[2]);

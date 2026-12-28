@@ -88,7 +88,7 @@ module ReminderTest {
         PersonalAppHost._opened = false;
         var collect = new Nav.ForegroundCollection();
         while (!collect.step(at)) {}
-        SleepStory.refresh(at, Clock.offset(at));
+        Pages.SleepStory.refresh(at, Clock.offset(at));
         var pace = pacing();
         PersonalAppHost.opening(at);
         pace.drain();

@@ -2,6 +2,8 @@ import Toybox.Lang;
 import Toybox.System;
 using Toybox.Timer as NativeTimer;
 
+// Nested only to stay out of the global table the service loads, so left unindented.
+module Pages {
 module ForegroundTimers {
     var _timers = [];
     var _native;
@@ -48,7 +50,7 @@ module ForegroundTimers {
         if (_native == null) { _native = new NativeTimer.Timer(); }
         var left = due - System.getTimer();
         // A due job still needs its own callback at the SDK's minimum interval.
-        _native.start(new Lang.Method(ForegroundTimers, :dispatch), left > 50 ? left : 50, false);
+        _native.start(new Lang.Method(Pages.ForegroundTimers, :dispatch), left > 50 ? left : 50, false);
     }
 
     function dispatch() as Void {
@@ -61,4 +63,5 @@ module ForegroundTimers {
         first.stop();
         callback.invoke();
     }
+}
 }

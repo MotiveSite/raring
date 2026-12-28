@@ -101,7 +101,7 @@ module Plan {
     function monthlyMean(key, month) {
         var list = means()[key];
         var out = [];
-        for (var m = month - Reads.MONTHS + 1; m <= month; m++) {
+        for (var m = month - Pages.Reads.MONTHS + 1; m <= month; m++) {
             var r = meanRow(list, m);
             out.add(r == null || r[2] < MONTH_DAYS ? null : (r[1] + 5) / 10);
         }
@@ -158,7 +158,7 @@ module Plan {
             return {:v => old == null ? null : old * 10, :change => null, :detail => null};
         }
         var latest = points[points.size() - 1];
-        var target = latest[0] - Reads.AGE_SPAN;
+        var target = latest[0] - Pages.Reads.AGE_SPAN;
         var nearest = 8;
         var change = null;
         for (var i = points.size() - 2; i >= 0; i--) {

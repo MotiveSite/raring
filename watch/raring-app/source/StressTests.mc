@@ -368,8 +368,8 @@ class StressScreen {
 
     // Whole seconds until the session's alarm, 0 while it is reading.
     function wait() {
-        Test.assertEqual(1, ForegroundTimers._timers.size());
-        var left = ForegroundTimers.next().due - System.getTimer();
+        Test.assertEqual(1, Pages.ForegroundTimers._timers.size());
+        var left = Pages.ForegroundTimers.next().due - System.getTimer();
         return left > 1000 ? (left + 999) / 1000 : 0;
     }
 

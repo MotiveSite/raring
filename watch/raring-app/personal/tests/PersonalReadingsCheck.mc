@@ -53,9 +53,9 @@ module PersonalReadingsCheck {
     // Each dictionary case also runs as the plain text the service reads,
     // and must map to the same rows.
     function sleepRows(body, first, last) {
-        var rows = PersonalRanges.sleepRows(body, first, last);
+        var rows = PersonalForegroundReads.PersonalRanges.sleepRows(body, first, last);
         if (body instanceof Array || body instanceof Dictionary) {
-            expect(same(rows, PersonalRanges.sleepRows(json(body), first, last)));
+            expect(same(rows, PersonalForegroundReads.PersonalRanges.sleepRows(json(body), first, last)));
         }
         return rows;
     }
@@ -267,7 +267,7 @@ module PersonalReadingsCheck {
         for (var k = 0; k < raw.size(); k++) {
             row["sleepEndTimestampLocal"] = raw[k];
             Log.capture = [];
-            var rows = PersonalRanges.sleepRows([row], d, d);
+            var rows = PersonalForegroundReads.PersonalRanges.sleepRows([row], d, d);
             var lines = Log.capture;
             Log.capture = null;
             expect(rows != null && rows.size() == 0 && lines.size() == 1 && lines[0].equals("SLEEP end unreadable 2024-02-29"));
@@ -325,14 +325,14 @@ module PersonalReadingsCheck {
         var key = Store.dayKey(d);
         var row = "{\"calendarDate\":\"2024-02-29\",\"awakeSleepSeconds\":60";
         // A repeated member keeps its last value, as the SDK's decoder does.
-        equal(2, PersonalRanges.sleepRows("[" + row + ",\"awakeSleepSeconds\":120}]", d, d)[key]["ab"]);
-        equal(1, PersonalRanges.sleepRows("[" + row + ",\"x\":\"2024\\u002d\\\"\"}]", d, d)[key]["ab"]);
+        equal(2, PersonalForegroundReads.PersonalRanges.sleepRows("[" + row + ",\"awakeSleepSeconds\":120}]", d, d)[key]["ab"]);
+        equal(1, PersonalForegroundReads.PersonalRanges.sleepRows("[" + row + ",\"x\":\"2024\\u002d\\\"\"}]", d, d)[key]["ab"]);
         // The whole reply, padding and skipped members included, fits in the
         // reply limit, counted in UTF-8 bytes.
         var text = "[" + row + ",\"x\":\"" + (233).toChar().toString() + "\"}]";
         var pad = repeat(" ", PersonalJson.MAX_BYTES - text.length() - 1);
-        equal(1, PersonalRanges.sleepRows(text + pad, d, d)[key]["ab"]);
-        expect(PersonalRanges.sleepRows(text + pad + " ", d, d) == null);
+        equal(1, PersonalForegroundReads.PersonalRanges.sleepRows(text + pad, d, d)[key]["ab"]);
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(text + pad + " ", d, d) == null);
         return true;
     }
 
@@ -343,24 +343,24 @@ module PersonalReadingsCheck {
 
     function personalSleepTextBoundsDepthAndStrings() {
         var d = Calendar.civil(2024, 2, 29);
-        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 6) + "0" + repeat("]", 6) + "}]", d, d).size());
-        expect(PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 7) + "0" + repeat("]", 7) + "}]", d, d) == null);
-        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 512) + "\"}]", d, d).size());
-        expect(PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 513) + "\"}]", d, d) == null);
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 6) + "0" + repeat("]", 6) + "}]", d, d).size());
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(DATED + "\"x\":" + repeat("[", 7) + "0" + repeat("]", 7) + "}]", d, d) == null);
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 512) + "\"}]", d, d).size());
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(DATED + "\"x\":\"" + repeat("a", 513) + "\"}]", d, d) == null);
         // The string limit counts encoded bytes, so escapes cannot stretch it.
         var escaped = DATED + "\"x\":\"" + repeat("\\u0061", 85) + "aa";
-        equal(0, PersonalRanges.sleepRows(escaped + "\"}]", d, d).size());
-        expect(PersonalRanges.sleepRows(escaped + "a\"}]", d, d) == null);
-        equal(0, PersonalRanges.sleepRows(DATED + "\"x\":1}]", d, d).size());
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(escaped + "\"}]", d, d).size());
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(escaped + "a\"}]", d, d) == null);
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(DATED + "\"x\":1}]", d, d).size());
         var invalid = ["", DATED, DATED + "\"x\":1}]]", DATED + "\"x\":1}] x", DATED + "}]", DATED + "\"x\":01}]",
                        DATED + "\"x\":\"\t\"}]", DATED + "\"x\":\"\\ud800\"}]", DATED + "\"x\":tru}]", DATED + "\"x\":1.}]"];
-        for (var i = 0; i < invalid.size(); i++) { expect(PersonalRanges.sleepRows(invalid[i], d, d) == null); }
+        for (var i = 0; i < invalid.size(); i++) { expect(PersonalForegroundReads.PersonalRanges.sleepRows(invalid[i], d, d) == null); }
         return true;
     }
 
     function textRows(text) {
         var d = Calendar.civil(2024, 2, 29);
-        return PersonalRanges.sleepRows(text, d, d);
+        return PersonalForegroundReads.PersonalRanges.sleepRows(text, d, d);
     }
 
     function checkTextReading(text) {
@@ -452,13 +452,13 @@ module PersonalReadingsCheck {
 
     function personalSleepTextAcceptsTheValueLimit() {
         var d = Calendar.civil(2024, 2, 29);
-        equal(0, PersonalRanges.sleepRows(values(252), d, d).size());
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(values(252), d, d).size());
         return true;
     }
 
     function personalSleepTextRejectsOneValueMore() {
         var d = Calendar.civil(2024, 2, 29);
-        expect(PersonalRanges.sleepRows(values(253), d, d) == null);
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(values(253), d, d) == null);
         return true;
     }
 
@@ -468,13 +468,13 @@ module PersonalReadingsCheck {
 
     function personalSleepTextAcceptsTheEscapeLimit() {
         var d = Calendar.civil(2024, 2, 29);
-        equal(0, PersonalRanges.sleepRows(escapes(false), d, d).size());
+        equal(0, PersonalForegroundReads.PersonalRanges.sleepRows(escapes(false), d, d).size());
         return true;
     }
 
     function personalSleepTextRejectsOneEscapeMore() {
         var d = Calendar.civil(2024, 2, 29);
-        expect(PersonalRanges.sleepRows(escapes(true), d, d) == null);
+        expect(PersonalForegroundReads.PersonalRanges.sleepRows(escapes(true), d, d) == null);
         return true;
     }
 
@@ -484,36 +484,36 @@ module PersonalReadingsCheck {
         var same = {"calendarDate" => "2024-02-29", "lastNightAvg" => 57.5, "weeklyAvg" => 98};
         var other = {"calendarDate" => "2024-02-28", "weeklyAvg" => 77};
         var batch = {"hrvSummaries" => [one, other, same]};
-        var rows = PersonalRanges.hrv(batch, d - 1, d);
+        var rows = PersonalForegroundReads.PersonalRanges.hrv(batch, d - 1, d);
         equal(1, rows.size());
         var day = rows[Store.dayKey(d)];
         equal(1, day.size());
         equal(58, day["hv"]);
         same["lastNightAvg"] = 57.6;
-        expect(PersonalRanges.hrv(batch, d - 1, d) == null);
+        expect(PersonalForegroundReads.PersonalRanges.hrv(batch, d - 1, d) == null);
         same["lastNightAvg"] = 57.5;
         var badDates = ["2024-03-01", "2024-02-30", "2024-02-29T00:00:00Z", "2024-2-29", "2024-02-+9", null];
         for (var i = 0; i < badDates.size(); i++) {
             other["calendarDate"] = badDates[i];
-            expect(PersonalRanges.hrv(batch, d - 1, d) == null);
+            expect(PersonalForegroundReads.PersonalRanges.hrv(batch, d - 1, d) == null);
         }
-        expect(PersonalRanges.hrv({"hrvSummaries" => [one, null]}, d, d) == null);
-        expect(PersonalRanges.hrv({"hrvSummaries" => {}}, d, d) == null);
-        expect(PersonalRanges.hrv({}, d, d) == null);
-        equal(0, PersonalRanges.hrv({"hrvSummaries" => []}, d, d).size());
+        expect(PersonalForegroundReads.PersonalRanges.hrv({"hrvSummaries" => [one, null]}, d, d) == null);
+        expect(PersonalForegroundReads.PersonalRanges.hrv({"hrvSummaries" => {}}, d, d) == null);
+        expect(PersonalForegroundReads.PersonalRanges.hrv({}, d, d) == null);
+        equal(0, PersonalForegroundReads.PersonalRanges.hrv({"hrvSummaries" => []}, d, d).size());
         return true;
     }
 
     function personalAgeOnlyStoresSameDayVerifiedTenths() {
         var d = Calendar.civil(2024, 2, 29);
         var row = {"fitnessAge" => 41.45, "lastUpdated" => "2024-02-29"};
-        equal(415, PersonalFitness.age(row, d));
-        equal(415, PersonalFitness.age([row], d));
+        equal(415, PersonalForegroundReads.PersonalFitness.age(row, d));
+        equal(415, PersonalForegroundReads.PersonalFitness.age([row], d));
         // The live reply dates the reading with a local timestamp on the requested day.
-        equal(388, PersonalFitness.age({"chronologicalAge" => 47, "fitnessAge" => 38.76, "achievableFitnessAge" => 36.2,
+        equal(388, PersonalForegroundReads.PersonalFitness.age({"chronologicalAge" => 47, "fitnessAge" => 38.76, "achievableFitnessAge" => 36.2,
             "components" => {"rhr" => {"value" => 52, "stale" => false}}, "lastUpdated" => "2024-02-29T08:14:31.0"}, d));
-        equal(388, PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T23:59:59.125"}, d));
-        equal(388, PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T00:00:00"}, d));
+        equal(388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T23:59:59.125"}, d));
+        equal(388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T00:00:00"}, d));
         var bad = [null, [], [row, row], [[row]], [42], {"fitnessAge" => 40},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T00:30:00+02:00"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T00:30:00.0Z"},
@@ -529,17 +529,17 @@ module PersonalReadingsCheck {
             {"lastUpdated" => "2024-02-28", "fitnessAge" => 41.45},
             {"lastUpdated" => "2024-03-01", "fitnessAge" => 41.45},
             {"lastUpdated" => "2024-02-29", "fitnessAge" => 41.45, "invalidReason" => "synthetic-invalid"}];
-        for (var i = 0; i < bad.size(); i++) { expect(PersonalFitness.age(bad[i], d) == null); }
+        for (var i = 0; i < bad.size(); i++) { expect(PersonalForegroundReads.PersonalFitness.age(bad[i], d) == null); }
         var badAges = ["41.45", 0, -1, 0.01, 214748364.8d, true];
         for (var j = 0; j < badAges.size(); j++) {
             row["fitnessAge"] = badAges[j];
-            expect(PersonalFitness.age(row, d) == null);
+            expect(PersonalForegroundReads.PersonalFitness.age(row, d) == null);
         }
         row["fitnessAge"] = 41.35;
         row["invalidReason"] = "";
-        equal(414, PersonalFitness.age(row, d));
+        equal(414, PersonalForegroundReads.PersonalFitness.age(row, d));
         row["fitnessAge"] = 41.349;
-        equal(413, PersonalFitness.age(row, d));
+        equal(413, PersonalForegroundReads.PersonalFitness.age(row, d));
         return true;
     }
 
@@ -559,12 +559,12 @@ module PersonalReadingsCheck {
             {"rowing" => {"calendarDate" => "2024-02-29", "vo2MaxValue" => 93}},
             {"unclassified" => {"calendarDate" => "2024-02-29", "vo2MaxValue" => 94}}
         ];
-        equal(46, PersonalFitness.running(points, jan, feb - 1));
-        equal(49, PersonalFitness.running(points, feb, feb + 28));
-        expect(PersonalFitness.running(points, feb + 29, feb + 31) == null);
-        expect(PersonalFitness.running({}, feb, feb + 28) == null);
+        equal(46, PersonalForegroundReads.PersonalFitness.running(points, jan, feb - 1));
+        equal(49, PersonalForegroundReads.PersonalFitness.running(points, feb, feb + 28));
+        expect(PersonalForegroundReads.PersonalFitness.running(points, feb + 29, feb + 31) == null);
+        expect(PersonalForegroundReads.PersonalFitness.running({}, feb, feb + 28) == null);
         points.add({"generic" => {"calendarDate" => "2024-02-29", "vo2MaxValue" => 48.6}});
-        expect(PersonalFitness.running(points, feb, feb + 28) == null);
+        expect(PersonalForegroundReads.PersonalFitness.running(points, feb, feb + 28) == null);
         return true;
     }
 }
