@@ -75,6 +75,8 @@ module PersonalAppCases {
     var intent = false;
     var posts = 0;
     var gets = 0;
+    // Weight reads, counted apart so the night reads' counts stay their own.
+    var weighs = 0;
     var _observer;
     var _stage = 0;
     var _phase = 0;
@@ -168,6 +170,10 @@ module PersonalAppCases {
             Store.put("fx", NOW);
             Store.putDay(day, {"hv" => 51, "sl" => 420, "nd" => 480, "mu" => 1});
             Store.putDay(day - 1, {"rh" => 69, "hv" => 50, "sl" => 420});
+            // Weight already read with the old key, so opening asks for nothing before the new one is saved.
+            var weighed = {};
+            for (var d = day - Weight.DAYS + 1; d <= day; d++) { weighed[d.toString()] = []; }
+            Store.put(Weight.HISTORY_KEY, {"revision" => 17, "days" => weighed, "tried" => NOW, "failed" => false});
             var month = Clock.month(day);
             for (var i = 0; i < Pages.Reads.MONTHS; i++) { Pages.Reads.put("vo", month - i, 43, Pages.Reads.KEEP_VO2); }
         }
@@ -551,7 +557,7 @@ module PersonalAppCases {
         if (_stage == 0 && _phase == 1 && Store.get(PersonalForegroundReads.IMPORTED) != null && Store.get("gh") == null) {
             _stage = 1;
             // The cursor said the date before the last one was done, and the night that crosses midnight read it again.
-            require(posts == 0 && gets == 4 && Store.get(PersonalForegroundReads.CURSOR) == null && Store.get("pt") == null,
+            require(posts == 0 && gets == 4 && weighs == 8 && Store.get(PersonalForegroundReads.CURSOR) == null && Store.get("pt") == null,
                 "resumed import did not re-read exactly the date before its cursor");
             for (var i = 58; i <= 59; i++) {
                 var row = Store.day(day + i - 59);
@@ -618,7 +624,7 @@ module PersonalAppCases {
             _stage = 9;
         } else if (_stage == 9 && !Menu.syncing && lastReadAt() == Nav.now()) {
             _stage = 10;
-            require(posts == 2 && gets == 4 && Store.get(PersonalForegroundReads.CURSOR) == null && PersonalForegroundReads.historyDue(Nav.now()),
+            require(posts == 2 && gets == 4 && weighs == 1 && Store.get(PersonalForegroundReads.CURSOR) == null && PersonalForegroundReads.historyDue(Nav.now()),
                 "competing sync duplicated the opening chain or lost pending history");
             mark("synced");
         }
@@ -943,7 +949,9 @@ module PersonalAppCases {
     }
 
     function collect(kind, callback) {
-        if (kind.equals("token")) { posts++; } else { gets++; }
+        if (kind.equals("token")) { posts++; }
+        else if (kind.equals("weight")) { weighs++; }
+        else { gets++; }
         if (gate(1) && _gateRound == 2) {
             callback.invoke(Communications.UNKNOWN_ERROR, null);
             return false;

@@ -239,11 +239,19 @@ def case_requests(runner, phase):
         return [token, *(runner.read_request('hr', n, n) for n in (runner.LAST - 2, runner.LAST - 1))], {}
     if phase == 'resume-midnight':
         # The token held from the interrupted launch serves the resumed one.
-        return [*(runner.read_request('hr', n, n) for n in (runner.LAST - 1, runner.LAST)), *ordered[age:age + 2]], {}
+        # The import ends with its weight dates.
+        return [*(runner.read_request('hr', n, n) for n in (runner.LAST - 1, runner.LAST)), *ordered[age:age + 2],
+                *(request for request in ordered if request.source == 'weight')], {}
     if phase == 'fill':
         # Nights 51, 52, 55, 56 and 57, oldest first: night 52 has no estimate and a date two nights share is read once.
         return [token, *(runner.read_request('hr', n, n) for n in FILL_DATES)], {}
-    if phase in ('fill-reopen', 'fill-third'):
+    if phase == 'fill-reopen':
+        # Opening reads the recent weights, then every older date not yet read.
+        last = runner.LAST
+        return [runner.read_request('weight', last - 14, last), *(
+            runner.read_request('weight', max(first - 13, last - 99), first)
+            for first in range(last - 15, last - 100, -14))], {}
+    if phase == 'fill-third':
         return [], {}
     if phase == 'weekly':
         return [new_token, runner.requests('weekly')[1]], {}
