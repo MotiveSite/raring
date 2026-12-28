@@ -108,8 +108,8 @@ WATCH_TOKEN = 'synthetic.' + 'b' * 1162 + '.signature'
 WATCH_FIELDS = ('rh', 'hv', 'sl', 'nd', 'ss', 'nb', 'nx', 'be', 'ab', 'ws', 'we')
 RECOMMENDATION_SLOT = 24
 MORNING_MODES = ('morning', 'morning-recommendation')
-MORNING_BODY_MIN = (1182, 3211, 327, 3179, 327, 500)
-STRUCTURED_MORNING_BODY_MIN = (1182, 4111, 327, 4111, 327, 500)
+MORNING_BODY_MIN = (1182, 3211, 327, 3179, 327, 1792)
+STRUCTURED_MORNING_BODY_MIN = (1182, 4111, 327, 4111, 327, 1792)
 
 
 def watch_day(index, *, origin=WATCH_ORIGIN):
