@@ -172,7 +172,7 @@ module Menu {
         syncing = false;
         if (code != null && code != 200) {
             var t = Connect.stamp();
-            var phone = code instanceof Number && MorningPage.phone(code);
+            var phone = code instanceof Number && Pages.MorningPage.phone(code);
             Store.put("gw", [phone ? 1 : 2, Clock.day(t, Clock.offset(t))]);
         }
         PersonalForegroundReads.keepAsking(Connect.stamp());
