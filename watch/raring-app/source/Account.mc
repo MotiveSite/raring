@@ -14,11 +14,14 @@ module PersonalAppHost {
     var _retry = null;
     var _opened = false;
     var _showLaunchResult = false;
+    // This open's morning read has gone ahead of the unfinished import.
+    var _morningWent = false;
 
     function port() { return new PersonalAppPort(); }
 
     function enter() {
         _opened = false;
+        _morningWent = false;
         PersonalReads.fresh = true;
         actions = new PersonalAccountActions();
         flow = new KeyFlow(port());
@@ -82,6 +85,8 @@ module PersonalAppHost {
                 else { actions.resume(now); }
             }
         }
+        // A new key leaves the weights to be read again even when no nights are.
+        else if (_opened) { Weight.visit(now); }
         PersonalForegroundReads.recheckMorning();
         Menu.refresh();
     }
@@ -94,7 +99,7 @@ module PersonalAppHost {
         var state = connection();
         if (state == :stopped) { return "Sync stopped"; }
         if (state == :unconnected) { return "Connect Garmin"; }
-        if (Store.get(PersonalForegroundReads.CURSOR) instanceof Dictionary) { return "Reading your nights"; }
+        if (Store.get(PersonalForegroundReads.CURSOR) instanceof Dictionary && !olderImport(now)) { return "Reading your nights"; }
         var dd = Store.day(PersonalReads.today(now));
         return Connect.hasRecoveryInputs(dd) ? null : WAITING;
     }
@@ -115,6 +120,7 @@ module PersonalAppHost {
 
     function startReads() as Void {
         var now = Nav.now();
+        resumeImport(now);
         var historyDue = PersonalForegroundReads.historyDue(now);
         PersonalForegroundReads.keepAsking(now);
         var due = historyDue || PersonalReads.due(now, true) ||
@@ -139,15 +145,22 @@ module PersonalAppHost {
 
     function resume() as Void {
         var now = Nav.now();
-        if (PersonalForegroundReads.historyDue(now)) {
-            actions.resume(now);
-        }
+        if (PersonalForegroundReads.historyDue(now) && !morningFirst(now)) { actions.resume(now); }
+    }
+
+    // Once per open: an unanswered morning read must not starve the import.
+    function morningFirst(now) {
+        if (_morningWent || !olderImport(now) || !PersonalReads.due(now, true)) { return false; }
+        _morningWent = PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone));
+        // The import follows once this morning's read is back or its hold has run out.
+        resumeSoon();
+        return true;
     }
 
     function continueOpening() as Void {
         var now = Nav.now();
         if (PersonalForegroundReads.historyDue(now)) {
-            actions.resume(now);
+            if (!morningFirst(now)) { actions.resume(now); }
         } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone))) {
             PersonalForegroundReads.keepAsking(now);
             if (Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
@@ -229,7 +242,16 @@ class PersonalAccountActions {
     // Starts the first read, or takes it up where it stopped. When the gate is closed (a job that was cut off
     // still holds it for two minutes) it tries again shortly instead of waiting for the next open.
     function resume(now) {
-        if (_history == :reading || history(now, false)) { return; }
+        if (_history == :reading) { return; }
+        // A refusal stands for an hour, also across opens; Start still asks.
+        var fail = PersonalAppHost.nightFailure();
+        if (fail != null && PersonalAppHost.refused(fail[0]) && now >= fail[1] && now - fail[1] < Weight.AGAIN) {
+            _history = :failed;
+            _again = false;
+            WatchUi.requestUpdate();
+            return;
+        }
+        if (history(now, false)) { return; }
         if (connection() != :connected || !PersonalForegroundReads.historyDue(now)) { return; }
         _history = Connect.backedOff(now) ? :throttled : :pending;
         // A failure on screen gives way to the account's choices.
@@ -243,7 +265,7 @@ class PersonalAccountActions {
         _history = code == 200 ? :done : code == 429 ? :throttled : :failed;
         if (code == 200) {
             _auto = AUTO;
-        } else if (_auto > 0 && PersonalForegroundReads.historyDue(Nav.now())) {
+        } else if (_auto > 0 && !PersonalAppHost.refused(code) && PersonalForegroundReads.historyDue(Nav.now())) {
             _auto--;
             _again = true;
             PersonalAppHost.resumeSoon();
@@ -256,6 +278,7 @@ class PersonalAccountActions {
     // Waiting for the gate to start again (:pending) keeps the account's choices on screen.
     function historyVisible() { return _history == :reading || _history == :done || historyRetry(); }
     function historyDone() { return _history == :done; }
+    function historyBusy() { return _history == :wait; }
     function historyRetry() { return _history == :failed || _history == :throttled || _history == :wait; }
 
     function dismissHistory() {

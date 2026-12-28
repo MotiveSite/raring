@@ -133,6 +133,7 @@ module Weight {
             if (d == null || d <= today - DAYS || d > today) { days.remove(key); }
         }
         for (var i = 0; i < rows.size(); i++) { days[(first + i).toString()] = rows[i]; }
+        saved.remove("why");
         if (first + rows.size() - 1 == today) {
             saved["checked"] = now;
             saved["first"] = first;

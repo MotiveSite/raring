@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 
 module Pages {
 // Raring Today, the app's home: the day's verdict, Recovery beside Exertion
@@ -19,6 +20,9 @@ module RaringPages {
     function recDeg(v) { return 215 + 110 * v / 100.0; }
     function exDeg(v) { return 145 - 110 * v / 100.0; }
 
+    // Set by the page before drawing: [label, fraction or null] while history is being imported.
+    var entry = null;
+
     function draw(dc, t) {
         var rec = t[:rec];
         var e = t[:e];
@@ -34,7 +38,17 @@ module RaringPages {
             tick(dc, exDeg(t[:hi]), colour);
         }
 
-        Draw.centre(dc, 36, "Raring", 20, Draw.ink);
+        if (entry == null) {
+            Draw.centre(dc, 36, "Raring", 20, Draw.ink);
+        } else {
+            // Short of the score arcs on both sides.
+            if (entry[1] != null) {
+                Draw.drawArc(dc, Draw.arc(118, -22, 22, Draw.track, 3));
+                var to = -22 + Math.round(44 * entry[1]).toNumber();
+                if (to > -22) { Draw.drawArc(dc, Draw.arc(118, -22, to, Draw.progress, 6)); }
+            }
+            Draw.centre(dc, 44, entry[0], 18, Draw.link);
+        }
         var state = t[:state];
         // Low enough to clear the aim's marks on the right arc.
         Draw.centre(dc, t[:note] == null ? 76 : 72, t[:head], headSize(dc, t[:head]), state == null || state == 0 ? Draw.ink : state == 3 ? Draw.caution : Draw.good);

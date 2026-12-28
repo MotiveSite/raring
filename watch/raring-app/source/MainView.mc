@@ -83,6 +83,18 @@ module Nav {
             Pages.Demo.start();
             var open = DEMO["open"];
             if (open == :review) { return reviewScreen(); }
+            if (open == :importHistory) {
+                var view = new PersonalAppHost.KeyView(PersonalAppHost.flow, PersonalAppHost.actions);
+                if (DEMO["import"] == :first) {
+                    PersonalAppHost.flow.state = :saved;
+                    view.followFirstImport();
+                } else { view.followHistory(); }
+                return [view, new PersonalAppHost.KeyDelegate(view)];
+            }
+            if (open == :weightTrend) {
+                var view = new Weight.Chart();
+                return [view, new Weight.ChartDelegate(view)];
+            }
             if (open == :thisMorning) {
                 var view = new Pages.MorningPage.MorningView();
                 return [view, new Pages.MorningPage.MorningDelegate(view)];

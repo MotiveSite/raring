@@ -26,6 +26,50 @@ module Demo {
         if (mode == :nudge || mode == :nudgeStale) { Weight.settings(7); }
     }
 
+    // A first install reading nights or weight, or an upgrade with only weight left.
+    function history(now, d, mode) {
+        Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "x7Q2"});
+        Weight.setUnit("kg");
+        // This week is set and this morning was just asked for, so neither comes first.
+        Goals.confirm(d, Goals.settings());
+        Store.put("ga", now);
+        PersonalReads.fresh = false;
+        var checked = DEMO["checked"] instanceof Number ? DEMO["checked"] : 0;
+        var rows = new [checked];
+        for (var i = 0; i < checked; i++) {
+            rows[i] = i % 3 == 0 ? [78400 + (checked - i) * 25 + (i % 4) * 100, null] : [];
+        }
+        if (checked > 0) { Weight.save(1, d, d - checked + 1, rows, now); }
+        if (mode == :first) {
+            var phase = DEMO["phase"];
+            var next = DEMO["read"];
+            Store.put(PersonalForegroundReads.CURSOR, {"end" => d, "first" => d - 59, "phase" => phase,
+                "next" => phase == 5 ? next : d - 59 + next, "width" => 5, "revision" => 1});
+            if (DEMO["failed"] == true) {
+                var q = Store.get(PersonalForegroundReads.CURSOR);
+                q["fail"] = [500, now];
+                Store.put(PersonalForegroundReads.CURSOR, q);
+            }
+            if (DEMO["idle"] != true) { PersonalForegroundReads.stage = [phase, next, phase == 5 ? Weight.DAYS : 60]; }
+            return;
+        }
+        Store.put(PersonalForegroundReads.IMPORTED, {"revision" => 1, "end" => d, "days" => 60, "nights" => 58});
+        if (DEMO["idle"] != true) { Weight.job = new Reading(); }
+        if (DEMO["backedOff"] == true) { Store.put("gb", now); }
+        if (DEMO["failed"] == true) {
+            var saved = Weight.load(1);
+            saved["why"] = 500;
+            Store.put(Weight.HISTORY_KEY, saved);
+        }
+        Menu.syncing = DEMO["syncing"] == true;
+    }
+
+    // Stands for a weight read that is out.
+    class Reading {
+        function current() { return true; }
+        function leave() {}
+    }
+
     function stress(c) {
         var now = c[:now];
         var read = new Stress.Read(now, c[:tz], true);
@@ -49,6 +93,11 @@ module Demo {
         Store.fake = store;
         var fixture = DEMO["fixture"];
         if (DEMO["weightFixture"] != null) { weight(now, d, DEMO["weightFixture"]); }
+        if (DEMO["import"] != null) {
+            history(now, d, DEMO["import"]);
+            // Today's shot also needs a day's scores under the entry.
+            if (DEMO["scores"] != true) { return; }
+        }
         // I'm sick is on.
         if (DEMO["sick"] == true) { Store.put("sk", 1); }
         // The menu's Sync now says when it last asked.

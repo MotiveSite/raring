@@ -223,7 +223,11 @@ module Weight {
             return Weight.staleText(_saved);
         }
 
-        function historyText() { return Weight.reading() ? "Reading older weights" : "Older weights not loaded"; }
+        function historyText() {
+            var n = PersonalAppHost.weightChecked(_saved, _today);
+            return PersonalAppHost.historyPending(Nav.now()) ? n + " of " + Weight.DAYS + " days checked" :
+                Weight.reading() ? "Reading older weights" : "Older weights not loaded";
+        }
 
         function trend(dc) {
             Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight trend" : "Body fat trend");

@@ -21,6 +21,8 @@ module Draw {
     const sleep = 0xFFAA00;
     const ex = Edge.BLUE;
     const stress = Edge.STRESS;
+    // Import progress: a saturated colour with no topic or status meaning.
+    const progress = 0x00FFFF;
     // Status colour: green good, amber a bit out (the face's palette).
     const good = Edge.GREEN;
     const caution = Edge.AMBER;

@@ -246,6 +246,7 @@ class PageView extends WatchUi.View {
     private var _more = 0;
     private var _asked = false;
     private var _weightAction = null;
+    private var _importEntry = false;
     private var _windEvening = null;
     private var _windBed = null;
     private var _windWake = null;
@@ -542,6 +543,10 @@ class PageView extends WatchUi.View {
             WatchUi.requestUpdate();
             return true;
         }
+        if (_importEntry && x >= 60 && x <= 200 && y < 56) {
+            PersonalAppHost.KeyView.open(PersonalAppHost.flow, PersonalAppHost.actions).followHistory();
+            return true;
+        }
         var t = topic();
         if (t != null && t.tap(self, c, x, y, key())) { return true; }
         return start();
@@ -565,6 +570,9 @@ class PageView extends WatchUi.View {
         var dc = Draw.begin(screen);
         var t = topic();
         var home = id == :dashboard && side == 0;
+        // Not on the first frame, which shows the scores without loading Weight's cache.
+        Pages.RaringPages.entry = home && wind == null && Nav.boot == null ? PersonalAppHost.todayImport(c[:now]) : null;
+        _importEntry = Pages.RaringPages.entry != null;
         if (wind != null) {
             Pages.WindDown.draw(dc, wind);
         } else if (t == null) {

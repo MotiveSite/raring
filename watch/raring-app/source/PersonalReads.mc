@@ -218,6 +218,7 @@ module PersonalForegroundReads {
     var _deadlineTimer = null;
     var _morning = null;
     var _weightAt = null;
+    var _retryAt = null;
     // The last morning read this app started, whose gate is handed back if the app is left.
     var _reading = null;
 
@@ -229,7 +230,7 @@ module PersonalForegroundReads {
 
     // While the app is open and last night is missing, it asks again by itself.
     function keepAsking(now) {
-        if (!PersonalAppHost._opened || historyDue(now) || !PersonalAppHost.WAITING.equals(PersonalAppHost.status(now))) { return; }
+        if (!PersonalAppHost._opened || PersonalAppHost.holdsMorning(now) || !PersonalAppHost.WAITING.equals(PersonalAppHost.status(now))) { return; }
         var last = PersonalReads.lastAttempt(now);
         reserveMorning(now, last == null || PersonalReads.fresh ? now : last + PersonalReads.OPEN_GAP);
     }
@@ -287,6 +288,15 @@ module PersonalForegroundReads {
             _weightAt = null;
             Weight.visit(now);
         }
+        if (_retryAt != null && now >= _retryAt) {
+            _retryAt = null;
+            PersonalAppHost.retryWeight(now);
+        }
+        scheduleDeadline();
+    }
+
+    function retryWeightAt(at) {
+        _retryAt = at;
         scheduleDeadline();
     }
 
@@ -299,7 +309,7 @@ module PersonalForegroundReads {
     function resumePriority() {
         var now = Connect.stamp();
         _syncAt = Menu.resumeQueued();
-        if (_morning == null && !historyDue(now)) {
+        if (_morning == null && !PersonalAppHost.holdsMorning(now)) {
             var due = Weight.morningAt(now);
             if (due != null) { _morning = new MorningWake(due); }
         }
@@ -315,7 +325,7 @@ module PersonalForegroundReads {
     function resumeMorning(now) {
         _morningAt = null;
         if (_morning == null) { return; }
-        if (!_morning.current(now) || historyDue(now)) {
+        if (!_morning.current(now) || PersonalAppHost.holdsMorning(now)) {
             _morning = null;
             keepAsking(now);
             return;
@@ -360,6 +370,7 @@ module PersonalForegroundReads {
         clearMorning();
         _syncAt = null;
         _weightAt = null;
+        _retryAt = null;
         _watchedJob = null;
         if (_deadlineTimer != null) { _deadlineTimer.stop(); _deadlineTimer = null; }
     }
@@ -371,6 +382,7 @@ module PersonalForegroundReads {
         var at = _syncAt;
         if (_morningAt != null && (at == null || _morningAt < at)) { at = _morningAt; }
         if (_weightAt != null && (at == null || _weightAt < at)) { at = _weightAt; }
+        if (_retryAt != null && (at == null || _retryAt < at)) { at = _retryAt; }
         if (_watchedJob != null) {
             var expires = _watchedJob.expiresAt();
             if (at == null || expires < at) { at = expires; }
@@ -872,6 +884,7 @@ class PersonalHistory extends PersonalReadJob {
             _q.remove("batch");
             _q.remove("last");
             _q.remove("fitness");
+            _q.remove("fail");
             _q["rebound"] = true;
             _q["revision"] = _revision;
         }
@@ -972,6 +985,7 @@ class PersonalHistory extends PersonalReadJob {
         var today = PersonalReads.today(now);
         if (rows == null) {
             Weight.gaveUp(_revision, _to == today, now);
+            PersonalAppHost.weightFailed(code, now);
             ended(200);
             return;
         }
@@ -984,6 +998,7 @@ class PersonalHistory extends PersonalReadJob {
     }
 
     function received(kind, code, body) {
+        if (code == 200) { _q.remove("fail"); }
         if (kind == :sleep && code == Communications.NETWORK_RESPONSE_TOO_LARGE && _to > _from) {
             _q["width"] = _to - _from >= 2 ? 2 : 1;
             saveCursor();
@@ -1093,6 +1108,10 @@ class PersonalHistory extends PersonalReadJob {
     function ended(code) {
         if (!current()) { discard(); return; }
         _status = code;
+        if (code != 200) {
+            _q["fail"] = [code, Connect.stamp()];
+            saveCursor();
+        }
         if (_q["dirty"] != null) { settle(); }
         else { completed(); }
     }
@@ -1130,7 +1149,15 @@ class PersonalHistory extends PersonalReadJob {
         PersonalReadJob.discard();
     }
 
-    function abandoned(done) { done.invoke(null, _nights); }
+    // No reply at all.
+    function abandoned(done) {
+        var q = Store.get(PersonalForegroundReads.CURSOR);
+        if (q instanceof Dictionary && q["revision"] == _revision) {
+            q["fail"] = [null, Connect.stamp()];
+            Store.put(PersonalForegroundReads.CURSOR, q);
+        }
+        done.invoke(null, _nights);
+    }
 
     private function completed() {
         PersonalForegroundReads.stage = null;
@@ -1139,6 +1166,7 @@ class PersonalHistory extends PersonalReadJob {
             var revision = _q["rebound"] == true && end < PersonalReads.today(_now) ? null : _revision;
             Store.put(PersonalForegroundReads.IMPORTED, {"end" => end, "revision" => revision, "days" => _q["days"], "nights" => _nights});
             Store.drop(PersonalForegroundReads.CURSOR);
+            PersonalAppHost.settleImport(Connect.stamp());
             Connect.heard();
         }
         var done = finish();

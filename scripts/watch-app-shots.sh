@@ -177,6 +177,24 @@ shot() { # name time open-screen fixture [extra demo keys]
 }
 
 # name, time, screen, fixture, extra demo keys
+first='"import" => :first'
+upgrade='"import" => :upgrade, "checked" => 42'
+shot importFirstNights 09:00 importHistory empty "$first"', "phase" => 0, "read" => 12'
+shot importFirstHeart 09:00 importHistory empty "$first"', "phase" => 2, "read" => 14'
+shot importFirstWeight 09:00 importHistory empty "$first"', "phase" => 5, "read" => 42, "checked" => 42'
+shot importFirstFailed 09:00 importHistory empty "$first"', "phase" => 0, "read" => 12, "idle" => true, "failed" => true'
+shot menuImport 09:00 "" dashboard "$upgrade"', "menu" => true'
+shot importUpgrade 09:00 importHistory empty "$upgrade"
+shot importUpgradeWeightPage 09:00 weightTrend empty '"import" => :upgrade, "checked" => 20'
+shot importPausedPhone 09:00 importHistory empty "$upgrade"', "idle" => true, "phone" => false'
+shot importPausedGarmin 09:00 importHistory empty "$upgrade"', "idle" => true, "backedOff" => true'
+shot importPausedFailed 09:00 importHistory empty "$upgrade"', "idle" => true, "failed" => true'
+shot importReopened 09:00 importHistory empty "$upgrade"', "idle" => true'
+shot importBehindToday 09:00 importHistory empty "$upgrade"', "idle" => true, "syncing" => true'
+shot todayImport 09:00 "" dashboard "$upgrade"', "scores" => true'
+shot todayImportPaused 09:00 "" dashboard "$upgrade"', "scores" => true, "idle" => true, "phone" => false'
+shot importFirstFitness 09:00 importHistory empty "$first"', "phase" => 3, "read" => 0'
+shot importDone 09:00 importHistory empty '"import" => :upgrade, "checked" => 100, "idle" => true'
 shot glance 07:20 glance trained '"snap" => {"e" => 26, "lo" => 55, "hi" => 70, "pv" => false, "rv" => false, "r" => 49}'
 shot glanceNoRecovery 07:20 glance trained '"snap" => {"e" => 26, "lo" => 55, "hi" => 70, "pv" => false, "rv" => false}'
 shot glanceLearning 07:20 glance trained '"snap" => {"e" => 26, "lo" => null, "hi" => null, "pv" => null, "rv" => false, "r" => 72}'

@@ -189,9 +189,14 @@ module Weight {
             var now = Connect.stamp();
             var saved = Weight.save(_revision, _today, _range[0], _rows, now);
             if (_range[1] == _today) { Weight.observe(saved, now); }
+            PersonalAppHost._weightTries = 0;
             // An automatic read goes on through the unread dates, saving each chunk as it arrives.
             var older = _visiting ? Weight.next(saved, _today, Weight.DAYS - 10) : null;
-            if (older == null) { ended(200); return; }
+            if (older == null) {
+                PersonalAppHost.settleImport(now);
+                ended(200);
+                return;
+            }
             Weight.tell(200);
             WatchUi.requestUpdate();
             _range = older;
@@ -205,7 +210,7 @@ module Weight {
             PersonalForegroundReads.unwatchExpiry(self);
             var done = finish();
             if (done != null) {
-                if (code != 200) { unanswered(); }
+                if (code != 200) { unanswered(code); }
                 Weight.job = null;
                 done.invoke(code);
                 Weight.tell(code);
@@ -214,10 +219,14 @@ module Weight {
         }
 
         // An automatic read that gave way may ask again; one Garmin left unanswered has failed.
-        private function unanswered() {
+        private function unanswered(code) {
             if (!_visiting || Weight.revision() != _revision) { return; }
             var recent = _range[1] == _today;
-            if (!_yielded) { Weight.gaveUp(_revision, recent, Connect.stamp()); return; }
+            if (!_yielded) {
+                Weight.gaveUp(_revision, recent, Connect.stamp());
+                PersonalAppHost.weightFailed(code, Connect.stamp());
+                return;
+            }
             if (recent) { Weight.asked(_revision, null); }
             PersonalForegroundReads.wakeWeight(Connect.stamp());
         }
@@ -238,7 +247,7 @@ module Weight {
 
         function abandoned(done) {
             PersonalForegroundReads.unwatchExpiry(self);
-            unanswered();
+            unanswered(null);
             Weight.job = null;
             done.invoke(null);
             Weight.tell(null);

@@ -41,6 +41,8 @@ module Menu {
         }
         m.addItem(new WatchUi.MenuItem("Bedtime reminder", cueLabel(), :remind, null));
         m.addItem(new WatchUi.MenuItem("Garmin account", account(now), :garmin, null));
+        var history = PersonalAppHost.historyLine(now);
+        if (history != null) { m.addItem(new WatchUi.MenuItem("History import", history, :history, null)); }
         m.addItem(new WatchUi.MenuItem("Weight", null, :weight, null));
         m.addItem(new WatchUi.MenuItem("About", null, :about, null));
         return m;
@@ -51,7 +53,7 @@ module Menu {
         var d = new MenuDelegate();
         if (DEMO != null) {
             var weightDemo = DEMO["weightFixture"];
-            var focus = DEMO["windDown"] == true ? :wind : weightDemo == :nudge || weightDemo == :nudgeStale ? :sync :
+            var focus = DEMO["import"] != null ? :history : DEMO["windDown"] == true ? :wind : weightDemo == :nudge || weightDemo == :nudgeStale ? :sync :
                 weightDemo != null ? :weight : :garmin;
             var at = _menu.findItemById(focus);
             if (at >= 0) { _menu.setFocus(at); }
@@ -183,6 +185,12 @@ module Menu {
             var now = Nav.now();
             var i = _menu.findItemById(:sync);
             if (i >= 0) { _menu.getItem(i).setSubLabel(line(now)); }
+            i = _menu.findItemById(:history);
+            if (i >= 0) {
+                var history = PersonalAppHost.historyLine(now);
+                if (history == null) { _menu.deleteItem(i); }
+                else { _menu.getItem(i).setSubLabel(history); }
+            }
             i = _menu.findItemById(:garmin);
             if (i >= 0) { _menu.getItem(i).setSubLabel(account(now)); }
             i = _menu.findItemById(:weightCheck);
@@ -222,6 +230,8 @@ module Menu {
             Pages.SleepCueMenu.open(0, null);
         } else if (id == :garmin) {
             return garmin();
+        } else if (id == :history) {
+            PersonalAppHost.KeyView.open(PersonalAppHost.flow, PersonalAppHost.actions).followHistory();
         } else if (id == :weightCheck) {
             Weight.openCheck();
         } else if (id == :weight) {

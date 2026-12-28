@@ -6339,7 +6339,7 @@ function importFailingForTheAccount(code) {
 
 (:test)
 function anImportThatFailsMidwayStartsAgainByItself(logger as Test.Logger) as Boolean {
-    var codes = [Communications.BLE_CONNECTION_UNAVAILABLE, 500, 503, 403];
+    var codes = [Communications.BLE_CONNECTION_UNAVAILABLE, 500, 503];
     for (var c = 0; c < codes.size(); c++) {
         var run = importFailingForTheAccount(codes[c]);
         var server = run[0];
@@ -6662,5 +6662,57 @@ function appReviewKeepsPausedRowsReadable(logger as Test.Logger) as Boolean {
     Test.assert(wrote(view, "Week paused") && wrote(view, "3 paused · sick"));
     Test.assert(wrote(view, "110+ of 150") && wrote(view, "12+ of 20") && wrote(view, "1+ of 2"));
     fresh();
+    return true;
+}
+
+(:test)
+function aRefusedImportIsNotAskedAgainByItselfEvenAfterReopening(logger as Test.Logger) as Boolean {
+    var run = importFailingForTheAccount(403);
+    var server = run[0];
+    var now = run[2];
+    gateAt(now);
+    Test.assert(PersonalAppHost.actions.history(now, false));
+    run[3].drain();
+    Test.assert(PersonalAppHost.actions.historyRetry() && PersonalAppHost.retryPace.queue.size() == 0);
+    Test.assert(PersonalAppHost.nightFailure()[0] == 403);
+    Test.assertEqual("Garmin read failed", PersonalAppHost.historyImport(now)[3]);
+    // Opened again within the hour: the refusal is still shown and nothing is asked.
+    var later = now + 10 * 60;
+    gateAt(later);
+    PersonalAppHost.enter();
+    PersonalAppHost.retryPace = new QueuedPace();
+    PersonalAppHost.opening(later);
+    run[3].drain();
+    Test.assertEqual(1, server.heartAsked.size());
+    Test.assertEqual("Paused", PersonalAppHost.historyImport(later)[0]);
+    Test.assert(PersonalAppHost.historyImport(later)[6]);
+    // The wearer's own retry asks at once and finishes the import.
+    server.heartFails = null;
+    PersonalAppHost.actions.retryHistory();
+    run[3].drain();
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null && server.heartAsked.size() > 1);
+    return true;
+}
+
+(:test)
+function aFailedImportSaysSoAfterReopeningUntilGarminAnswers(logger as Test.Logger) as Boolean {
+    var run = importFailingForTheAccount(500);
+    var now = run[2];
+    gateAt(now);
+    Test.assert(PersonalAppHost.actions.history(now, false));
+    run[3].drain();
+    // Reopened while the last request still holds the gap: nothing is out, and the failure is still known.
+    PersonalAppHost.enter();
+    PersonalAppHost.retryPace = new QueuedPace();
+    gateAt(now + 30);
+    PersonalAppHost.opening(now + 30);
+    var s = PersonalAppHost.historyImport(now + 30);
+    Test.assert(s[0].equals("Paused") && s[3].equals("Garmin read failed") && s[4].equals("Progress saved"));
+    Test.assertEqual("Import paused ›", PersonalAppHost.todayImport(now + 30)[0]);
+    run[0].heartFails = null;
+    gateAt(now + Connect.GAP + 1);
+    PersonalAppHost.retryPace.next();
+    run[3].drain();
+    Test.assert(PersonalAppHost.nightFailure() == null && Store.get(PersonalForegroundReads.CURSOR) == null);
     return true;
 }

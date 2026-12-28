@@ -1688,3 +1688,150 @@ function weightClosedReadTooOldToBeReadAgainIsLeftUnread(logger as Test.Logger) 
     fresh();
     return true;
 }
+
+(:test)
+function historyImportIgnoresAnOrdinaryDaysUnreadDates(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = PersonalReads.today(T0);
+    var rows = new [99];
+    for (var i = 0; i < rows.size(); i++) { rows[i] = []; }
+    Weight.save(1, day, day - 99, rows, T0);
+    var saved = Weight.load(1);
+    Test.assert(PersonalAppHost.weightChecked(saved, day) == 99 && !PersonalAppHost.weightLeft(saved, day));
+    fresh();
+    Weight.save(1, day, day - 41, rows.slice(0, 42), T0);
+    Test.assert(PersonalAppHost.weightLeft(Weight.load(1), day));
+    fresh();
+    return true;
+}
+
+// The recent dates read, then an older read of the import answered with `code`.
+(:debug)
+function importWeightRead(code) {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    PersonalAppHost._weightTries = 0;
+    var net = new WeightTestTransport();
+    Connect.transport = net;
+    weightVisitAt(T0);
+    Weight.visit(T0);
+    net.deliver(200, "header.payload.signature");
+    net.deliver(200, WeightTestData.reply([]));
+    net.deliver(code, null);
+    return [net, day];
+}
+
+(:test)
+function aFailedImportWeightReadIsTriedThreeTimesWhileOpenThenLeft(logger as Test.Logger) as Boolean {
+    var run = importWeightRead(500);
+    var net = run[0];
+    var waits = [60, 300, 900];
+    var at = T0;
+    for (var i = 0; i < waits.size(); i++) {
+        Test.assertEqual(at + waits[i], PersonalForegroundReads._retryAt);
+        at += waits[i];
+        weightVisitAt(at);
+        Store.put("ga", at);
+        PersonalForegroundReads.expire();
+        Test.assert(Weight.reading());
+        // The recent dates, already good, are not read again.
+        Test.assertEqual(weightRange(run[1] - 28, run[1] - 15), weightDates(net));
+        net.deliver(500, null);
+    }
+    Test.assert(PersonalForegroundReads._retryAt == null && !Weight.reading() && net.count == 6);
+    var s = PersonalAppHost.historyImport(at);
+    Test.assert(s[0].equals("Paused") && s[3].equals("Garmin read failed") && s[6]);
+    Test.assertEqual("Import paused ›", PersonalAppHost.todayImport(at)[0]);
+    // The wearer's retry reads at once, and a good reply clears the reason.
+    weightVisitAt(at + Connect.GAP);
+    Store.put("ga", at + Connect.GAP);
+    var view = new PersonalAppHost.KeyView(new LayoutFlow(:idle), new PersonalAppHost.PersonalAccountActions());
+    view.followHistory();
+    PersonalAppHost.actions = new PersonalAppHost.PersonalAccountActions();
+    Test.assert(view.start() && net.count == 7);
+    // The pause leaves the screen at once.
+    Test.assert(!PersonalAppHost.historyImport(at + Connect.GAP)[0].equals("Paused"));
+    Test.assertEqual(weightRange(run[1] - 28, run[1] - 15), weightDates(net));
+    net.deliver(200, WeightTestData.reply([]));
+    Test.assert(Weight.load(1)["why"] == null);
+    fresh();
+    return true;
+}
+
+(:test)
+function aRefusedImportWeightReadIsNotTriedAgainByItself(logger as Test.Logger) as Boolean {
+    var run = importWeightRead(403);
+    Test.assert(PersonalForegroundReads._retryAt == null && run[0].count == 3);
+    // Nor on the next open, inside the hour.
+    PersonalAppHost.resumeImport(T0 + 60);
+    Test.assert(Weight.wanted(T0 + 60) == null);
+    fresh();
+    run = importWeightRead(503);
+    PersonalAppHost.resumeImport(T0 + 60);
+    Test.assert(Weight.wanted(T0 + 60) != null);
+    fresh();
+    return true;
+}
+
+(:test)
+function aRateLimitedImportWeightReadWaitsOutTheBackoff(logger as Test.Logger) as Boolean {
+    var run = importWeightRead(429);
+    Test.assertEqual(T0 + Connect.BACKOFF + 1, PersonalForegroundReads._retryAt);
+    Test.assertEqual("Garmin says wait", PersonalAppHost.historyImport(T0 + 1)[3]);
+    Test.assert(!PersonalAppHost.historyImport(T0 + 1)[6]);
+    fresh();
+    return true;
+}
+
+(:test)
+function aFinishedImportStaysFinishedAfterWeeksAwayUntilTheKeyChanges(logger as Test.Logger) as Boolean {
+    fresh();
+    var day = WeightTestData.seed(T0, 1);
+    Test.assert(PersonalAppHost.historyPending(T0));
+    WeightTestData.held(day, T0);
+    PersonalAppHost.settleImport(T0);
+    Test.assert(PersonalAppHost.importDone() && !PersonalAppHost.historyPending(T0));
+    var later = T0 + 21 * Clock.DAY;
+    Test.assert(PersonalAppHost.weightLeft(Weight.load(1), PersonalReads.today(later)));
+    Test.assert(!PersonalAppHost.historyPending(later) && PersonalAppHost.todayImport(later) == null);
+    WeightTestData.seed(T0, 2);
+    Test.assert(!PersonalAppHost.importDone() && PersonalAppHost.historyPending(T0));
+    Test.assert(PersonalAppHost.historyImport(T0)[1].equals("0 of 100"));
+    fresh();
+    return true;
+}
+
+(:test)
+function anImportLeftFromAnEarlierDayLetsThisMorningGoFirst(logger as Test.Logger) as Boolean {
+    fresh();
+    var now = local(PersonalReads.today(T0), 8, 0);
+    var d = PersonalReads.today(now);
+    connected(now);
+    var server = new PersonalTestReads();
+    server.everyNight = true;
+    server.vo2 = true;
+    var net = personalTransport(server);
+    var cursor = {"end" => d, "first" => d - 59, "next" => d - 30, "phase" => 0, "width" => 5, "revision" => 1};
+    Store.put(PersonalForegroundReads.CURSOR, cursor);
+    PersonalAppHost.enter();
+    Test.assert(PersonalAppHost.holdsMorning(now) && !PersonalAppHost.olderImport(now));
+    cursor["end"] = d - 1;
+    cursor["first"] = d - 60;
+    Store.put(PersonalForegroundReads.CURSOR, cursor);
+    PersonalAppHost.enter();
+    var retry = new QueuedPace();
+    PersonalAppHost.retryPace = retry;
+    var pace = pacing();
+    Test.assert(!PersonalAppHost.holdsMorning(now));
+    PersonalAppHost.opening(now);
+    pace.drain();
+    Test.assert(net.count("startDate=" + Clock.iso(d) + "&") == 1 && net.count("startDate=" + Clock.iso(d - 30)) == 0);
+    Test.assertEqual(1, retry.queue.size());
+    gateAt(now + Connect.GAP + 1);
+    retry.next();
+    pace.drain();
+    Test.assert(net.count("startDate=" + Clock.iso(d - 30)) == 1);
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) == null);
+    fresh();
+    return true;
+}

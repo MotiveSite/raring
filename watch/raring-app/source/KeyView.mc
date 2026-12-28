@@ -10,6 +10,7 @@ class KeyView extends WatchUi.View {
     private var _pick = 0;
     private var _reading = false;
     private var _firstImport = false;
+    private var _history = false;
     var setupMenu = null;
 
     static function open(flow, actions) {
@@ -26,17 +27,21 @@ class KeyView extends WatchUi.View {
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
-        Draw.centre(dc, 44, "Garmin account", 18, Draw.ink);
         var state = _flow.state;
-        var importing = showFirstImport();
-        if (importing || (state == :idle && reading())) {
+        if (showsImport()) {
+            var first = showFirstImport();
+            // Once shown, it stays through to "Import complete".
+            _history = !first;
+            oneTime(dc, first);
+            return;
+        }
+        Draw.centre(dc, 44, "Garmin account", 18, Draw.ink);
+        if (state == :idle && reading()) {
             var status = _actions.historyStatus();
             heading(dc, status[0], 21, Draw.ink);
             lines(dc, 114, status.slice(1, null), Draw.ink);
             if (_actions has :historyRetry && _actions.historyRetry()) {
                 Draw.centre(dc, 203, "Start to try again", 18, Draw.ink);
-            } else if (importing) {
-                Draw.centre(dc, 203, "Key " + keyName() + " saved", 18, Draw.ink);
             } else if (_actions has :historyDone && _actions.historyDone()) {
                 Draw.centre(dc, 214, "Back to account", 18, Draw.ink);
             }
@@ -47,6 +52,51 @@ class KeyView extends WatchUi.View {
         } else {
             result(dc, state);
         }
+    }
+
+    private function showsImport() {
+        return _history || showFirstImport() ||
+            _flow.state == :idle && reading() && PersonalAppHost.historyPending(Nav.now());
+    }
+
+    // The one-time import, on first setup and while history is left.
+    private function oneTime(dc, first) {
+        var s = PersonalAppHost.historyImport(Nav.now());
+        if (DEMO != null) { System.println("Raring demo draw page=import " + s); }
+        // Open at the bottom, and absent where nothing can be counted.
+        if (s[5] != null) {
+            Draw.drawArc(dc, Draw.arc(117, -130, 130, Draw.track, 3));
+            var to = -130 + Math.round(260 * s[5]).toNumber();
+            if (to > -130) { Draw.drawArc(dc, Draw.arc(117, -130, to, Draw.progress, 9)); }
+        }
+        if (s[0].equals("Import complete")) {
+            Draw.centre(dc, 90, s[0], 25, Draw.ink);
+            if (s[2] != null) { Draw.centre(dc, 130, s[2], 22, Draw.ink); }
+            Draw.centre(dc, 156, s[3], 22, Draw.ink);
+            Draw.centre(dc, 196, s[4], 20, Draw.ink);
+            return;
+        }
+        Draw.centre(dc, 54, first ? "Key saved" : "History import", 18, Draw.ink);
+        Draw.centre(dc, 86, s[0], 25, Draw.ink);
+        if (s[1] != null) {
+            Draw.centre(dc, 136, s[1], 38, Draw.ink);
+            if (s[2] != null) { Draw.centre(dc, 160, s[2], 20, Draw.ink); }
+        } else if (s[2] != null) {
+            Draw.centre(dc, 136, s[2], 22, Draw.ink);
+        }
+        Draw.centre(dc, 194, s[3], 20, Draw.ink);
+        Draw.centre(dc, 220, s[6] ? "Start to retry" : s[4], 18, Draw.ink);
+    }
+
+    function followHistory() { _history = true; }
+
+    private function retryImport() {
+        var now = Nav.now();
+        if (!PersonalAppHost.historyImport(now)[6]) { return false; }
+        if (PersonalForegroundReads.historyDue(now)) { _actions.retryHistory(); }
+        else { PersonalAppHost.retryWeight(now); }
+        WatchUi.requestUpdate();
+        return true;
     }
 
     private function heading(dc, title, size, colour) { Draw.centre(dc, 78, title, size, colour); }
@@ -157,14 +207,18 @@ class KeyView extends WatchUi.View {
     }
 
     function move(which) {
-        if (_flow.state != :idle || reading() || _actions.connection() != :connected) { return false; }
+        if (showsImport() || _flow.state != :idle || reading() || _actions.connection() != :connected) { return false; }
         _pick = which;
         WatchUi.requestUpdate();
         return true;
     }
 
     function start() {
-        if (showFirstImport() || (_flow.state == :idle && reading())) {
+        if (showsImport()) {
+            retryImport();
+            return true;
+        }
+        if (_flow.state == :idle && reading()) {
             var retry = _actions has :historyRetry && _actions.historyRetry();
             if (retry && _actions has :retryHistory) {
                 _actions.retryHistory();
@@ -186,6 +240,7 @@ class KeyView extends WatchUi.View {
     function tap(x, y) {
         x = Draw.tap(x);
         y = Draw.tap(y);
+        if (showsImport()) { return retryImport(); }
         if (_flow.state != :idle || reading() || x < 55 || x >= 205 || y < 160 || y >= 219) { return false; }
         if (_actions.connection() == :connected) {
             _pick = y >= 189 ? 1 : 0;
@@ -196,6 +251,14 @@ class KeyView extends WatchUi.View {
     }
 
     function back() {
+        var first = showFirstImport();
+        if (_history || first) {
+            // The import goes on without this screen.
+            if (first) { _flow.cancel(); }
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            Menu.refresh();
+            return true;
+        }
         var state = _flow.state;
         if (state == :idle) {
             if (reading() && _actions has :dismissHistory && _actions.dismissHistory()) {
