@@ -129,6 +129,7 @@ if [[ -n $every$tooling_changes ]]; then
   step test-key-settings scripts/test-personal-key-settings.sh
   step test-personal-app python3 scripts/test-watch-personal-app.py
   step test-checks-selection scripts/test-checks-selection.sh
+  step test-watch-crash scripts/test-watch-crash.sh
 fi
 
 . scripts/heavy-memory.sh

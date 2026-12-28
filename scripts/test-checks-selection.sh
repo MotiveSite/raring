@@ -18,7 +18,7 @@ for stub in check-plan-files.sh check-no-sleeps.sh check-secrets.sh test-watch-d
   test-watch-names.sh test-watch-install.sh test-check-plan-files.sh test-no-sleeps.sh \
   test-secret-scan.sh test-bg.sh test-check-runs.sh test-flake-count.sh \
   test-worktree-teardown.sh test-disk-clean.sh test-personal-key-settings.sh test-checks-selection.sh watch-face-tests.sh \
-  test-watch-sim.sh watch-app-shots.sh; do
+  test-watch-sim.sh watch-app-shots.sh test-watch-crash.sh; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"scripts/$stub"
 done
 printf 'import sys\nprint(*sys.argv[1:])\n' >scripts/watch-devices.py

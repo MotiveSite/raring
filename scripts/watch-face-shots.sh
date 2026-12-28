@@ -43,11 +43,15 @@ shot() { # name theme 24h snapshot native [slots] [middle] [time] [top] [demo fi
   local built
   built=$(WATCH_DEMO=$demo scripts/watch-build.sh raring-face "$device" 2>&1) || { grep ERROR <<<"$built" >&2; exit 1; }
   local log
-  # The simulator sometimes hasn't loaded the app in time; try again.
+  # The simulator sometimes hasn't loaded the app in time; try again. Not after a crash (70).
+  local status
   for _ in 1 2 3; do
-    if log=$(WATCH_SIM_TIME="${8:-2026-10-26 21:43:00}" WATCH_SIM_CROP=1 WATCH_SIM_READY=' draw=' \
-      scripts/watch-sim.sh "watch/build/$device/RARING-FACE.prg" "$device" "$out/$name.png"); then break; fi
+    status=0
+    log=$(WATCH_SIM_TIME="${8:-2026-10-26 21:43:00}" WATCH_SIM_CROP=1 WATCH_SIM_READY=' draw=' \
+      scripts/watch-sim.sh "watch/build/$device/RARING-FACE.prg" "$device" "$out/$name.png") || status=$?
+    (( status != 0 && status != 70 )) || break
   done
+  (( status != 70 )) || { echo "$name: the face crashed; not retried" >&2; failed=1; return 0; }
   grep -q ' draw=' <<<"$log" || { echo "$name: the face never drew" >&2; failed=1; return 0; }
   grep -v '^screenshot\|widest' <<<"$log" | sort -u | sed "s/^/$name: /"
 }
@@ -93,7 +97,8 @@ for theme in dark light; do
   shot return-scores-alt $theme true null "$alt_native" "" "" "" solar "$return_inputs, $return_packet"
 done
 
-if [[ -z $only ]]; then
+# A montage needs every shot.
+if [[ -z $only ]] && (( ! failed )); then
   font=$(fc-match -f '%{file}' sans 2>/dev/null || true)
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -118,9 +123,9 @@ if [[ -z $only ]]; then
 fi
 shots=()
 for nm in "${names[@]}"; do for theme in dark light; do
-  [[ -n $only && ! $nm-$theme =~ $only ]] || shots+=("$out/$nm-$theme.png")
+  [[ -n $only && ! $nm-$theme =~ $only || ! -f $out/$nm-$theme.png ]] || shots+=("$out/$nm-$theme.png")
 done; done
-scripts/watch-shot-check.py --style column "${shots[@]}" || failed=1
+(( ! ${#shots[@]} )) || scripts/watch-shot-check.py --style column "${shots[@]}" || failed=1
 # Leave the installable face, without fixtures.
 scripts/watch-build.sh raring-face "$device" 2>/dev/null | tail -1
 exit $failed

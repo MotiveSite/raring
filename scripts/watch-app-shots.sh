@@ -12,8 +12,10 @@
 # .log. The overview shot (Raring Today) walks the topics and pages
 # with the simulator's buttons, swipes and taps before capturing it again.
 # Wind down captures the foreground menu route using the simulator's Start button.
+# An app crash fails the shot at once (watch-sim.sh keeps the evidence).
 # Each menu shot waits for the line the app logs when it pushes the
-# menu over the dashboard. Menu2 is drawn by the system, so its text isn't in
+# menu over the dashboard, and is retaken while the dashboard still shows.
+# Menu2 is drawn by the system, so its text isn't in
 # the log and its scroll rail, switch and rows reach the rim (ink at radius 128
 # is the system's, not the app's): the menu is checked by looking, and only for
 # a flat capture and a simulator error. The installable app is rebuilt at the end.
@@ -31,19 +33,47 @@ mkdir -p "$out"
 failed=0
 at() { date -d "$day $1" +%s; }
 
-sick_label_visible() {
-  # In the fēnix crop, sample the top row right of a three-digit Exertion
-  # and above the bar and box, staying inside the bezel. Require grey ink
-  # across the word, not just a few pixels of a clipped letter.
-  magick "$1" -sample 260x260 -depth 8 txt:- | awk -F'[,: ]+' '
-    /#FFFFFF/ && $1 >= 154 && $1 <= 188 && $2 >= 16 && $2 <= 30 {
-      dx = $1 - 129.5; dy = $2 - 129.5
-      if (dx*dx + dy*dy >= 124*124) next
-      if (!n || $1 < lo) lo = $1
-      if (!n || $1 > hi) hi = $1
-      n++
+sick_label_visible() { # png, the run's log
+  # Glance.mc draws the word on a 199 px wide layout: right aligned 69 units in
+  # from the left of the Exertion bar, above it. Find the bar's corner (the first
+  # long blue run) and require near-white ink across the whole word there, inside
+  # the bezel. AMOLED watches render white as #FFFAFF.
+  local width
+  width=$(sed -n 's/^Raring demo draw glance \([0-9]*\)x.*/\1/p' <<<"$2" | tail -1)
+  [[ -n $width ]] || return 1
+  magick "$1" -depth 8 txt:- | awk -F'[,: ()]+' -v k="$width" '
+    NR == 1 { side = $5; k /= 199; next }
+    !found && /#0055FF/ {
+      if ($2 == y && $1 == x + 1) run++; else run = 1
+      x = $1; y = $2
+      if (run >= 15 * k) { found = 1; left = x - run + 1; top = y }
     }
-    END { exit !(n >= 100 && hi - lo >= 22) }'
+    $3 >= 240 && $4 >= 240 && $5 >= 240 { wx[++w] = $1; wy[w] = $2 }
+    END {
+      if (!found) exit 1
+      centre = (side - 1) / 2; rim = 124 * side / 260
+      for (i = 1; i <= w; i++) {
+        if (wx[i] < left + 35 * k || wx[i] > left + 72 * k || wy[i] < top - 24 * k || wy[i] >= top - k) continue
+        if ((wx[i] - centre) ^ 2 + (wy[i] - centre) ^ 2 >= rim * rim) continue
+        if (!n || wx[i] < lo) lo = wx[i]
+        if (!n || wx[i] > hi) hi = wx[i]
+        n++
+      }
+      exit !(n >= 75 * k * k && hi - lo >= 26 * k && hi - left <= 70 * k)
+    }'
+}
+
+# Ink inside the middle of the screen: a page that no longer exists captures black.
+page_drawn() {
+  magick "$1" -depth 8 txt:- | awk -F'[,: ()]+' '
+    NR == 1 { side = $5; next }
+    ($3 || $4 || $5) && ($1 - (side - 1) / 2) ^ 2 + ($2 - (side - 1) / 2) ^ 2 < (side * 100 / 260) ^ 2 { n++ }
+    END { exit n < 100 }'
+}
+
+# The system menu has no bright green; the dashboard under it has plenty.
+menu_covers_app() {
+  magick "$1" -depth 8 txt:- | awk -F'[,: ()]+' 'NR > 1 && $4 >= 200 && $3 <= 90 && $5 <= 90 { n++ } END { exit n > 200 }'
 }
 
 start_hint_clear() {
@@ -134,9 +164,14 @@ shot() { # name time open-screen fixture [extra demo keys]
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
     # The simulator sometimes never opens its port, or is captured before
     # its window paints: up to five tries.
+    local status
     for _ in 1 2 3 4 5; do
+      status=0
       log=$(env WATCH_SIM_TIME="$day $time:00" WATCH_SIM_CROP=1 WATCH_SIM_WALK="$walk" WATCH_APP_WALK="$name" \
-        WATCH_SIM_READY="$ready" scripts/watch-sim.sh "watch/build/$device/RARING-APP.prg" "$device" "$png" 12 2>&1) || { printf '%s\n' "$log" >&2; continue; }
+        WATCH_SIM_READY="$ready" scripts/watch-sim.sh "watch/build/$device/RARING-APP.prg" "$device" "$png" 12 2>&1) || status=$?
+      # 70 is a crashed app: it fails at once, where a simulator that did not start is tried again.
+      (( status != 70 )) || break
+      (( status == 0 )) || { printf '%s\n' "$log" >&2; continue; }
       printf '%s\n' "$log" >"$out/$name-$theme.log"
       # A capture of a window that hadn't painted is one flat colour.
       [[ $(magick "$png" -format '%[fx:standard_deviation > 0.01]' info:) == 1 ]] || continue
@@ -144,8 +179,13 @@ shot() { # name time open-screen fixture [extra demo keys]
         # The native menu must not cover the app view that logged the draw.
         [[ $(magick "$png" -format '%[fx:p{w*112/260,h*58/260}.r > p{w*112/260,h*58/260}.g]' info:) == 1 ]] || continue
       fi
+      # The menu can still be painting over the dashboard that pushed it.
+      [[ $name != menu* ]] || menu_covers_app "$png" || continue
       if grep -q 'demo draw' <<<"$log"; then drawn=1; break; fi
     done
+    if (( status == 70 )); then
+      printf '%s\n' "$log" >&2; echo "$name-$theme: the app crashed; not retried" >&2; failed=1; continue
+    fi
     if [[ -z $drawn ]]; then
       echo "$name-$theme: no successful simulator capture" >&2; failed=1; continue
     fi
@@ -166,8 +206,10 @@ shot() { # name time open-screen fixture [extra demo keys]
       echo "$name-$theme: the simulator reported an error" >&2; grep -A6 'Error' <<<"$log" >&2; failed=1
     elif grep -q 'Raring clip\|Raring ellipsis' <<<"$log"; then
       echo "$name-$theme: text past r 124 or an ellipsis" >&2; grep 'Raring clip\|Raring ellipsis' <<<"$log" >&2; failed=1
-    elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png"; then
+    elif [[ $name == glanceSick || $name == glanceSickNoBand || $name == glanceSickFull ]] && ! sick_label_visible "$png" "$log"; then
       echo "$name-$theme: the Sick label is missing or clipped" >&2; failed=1
+    elif [[ $open != glance ]] && ! page_drawn "$png"; then
+      echo "$name-$theme: the page is blank" >&2; failed=1
     elif [[ $far -gt 0 && $open != glance && $name != menu* ]]; then
       echo "$name-$theme: $far px of ink past r 123" >&2; failed=1
     else
@@ -255,7 +297,7 @@ shot review 07:20 review review
 shot reviewSick 07:20 review review '"sickLast" => true'
 shot sick 07:20 "" dashboard '"sick" => true'
 shot sickToday 19:40 today made '"sick" => true'
-shot sickEvening 19:20 evening trained '"sick" => true'
+shot sickEvening 19:20 "" bedtime '"sick" => true'
 shot sickWeek 17:20 week trained '"sick" => true'
 shot suggest 07:20 sleep night '"suggest" => true'
 shot glanceSick 07:20 glance trained '"snap" => {"e" => 18, "lo" => 14, "hi" => 22, "pv" => false, "rv" => false, "r" => 41, "sk" => true}'
