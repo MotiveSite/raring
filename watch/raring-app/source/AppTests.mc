@@ -1453,11 +1453,16 @@ function appCollectorReadsWorkoutsBeforeTheirHeartRateExpires(logger as Test.Log
             Test.assert(Collect.run(at));
             var rows = Store.day(d)["as"];
             Test.assert(rows.size() == i + 1 && rows[i][0] == runs[i] && rows[i][5] == 100);
-            // The summary waits a pass after one catch-up, never after two.
-            Test.assertEqual(i == 1, SnapText.get() != null);
+            // With a workout to tally as well, the summary waits.
+            Test.assert(SnapText.get() == null);
         }
-        Test.assertEqual(runs[1] + 21600, SnapText.get()["t"]);
-        var next = runs[1] + 21900;
+        // A catch-up with no workout doesn't wait twice running, and waits again after a summary.
+        var third = now + 21600;
+        Test.assert(Collect.run(third));
+        Test.assertEqual(third, SnapText.get()["t"]);
+        Test.assert(Collect.run(third + 21600));
+        Test.assertEqual(third, SnapText.get()["t"]);
+        var next = third + 21900;
         Test.assert(Collect.run(next));
         Test.assertEqual(next, SnapText.get()["t"]);
         Test.assertEqual(2, Store.day(d)["as"].size());

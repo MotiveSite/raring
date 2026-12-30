@@ -55,13 +55,14 @@ module Collect {
         var tz = Clock.offset(now);
         var day = Clock.day(now, tz);
         var owed = Store.get(OWED_NIGHT);
-        if (owed != null && owed != day) { night(owed); }
+        var owing = owed != null && owed != day;
+        if (owing) { night(owed); }
         var read = measure(now, tz);
-        ingest(Source.activities(now), now, tz);
+        var worked = ingest(Source.activities(now), now, tz);
         vo2(now, day);
-        // Heart rate expires, so a catch-up reads it and the workouts at once. What is worked out from
-        // storage then waits a pass to stay inside the watchdog, though never two passes running.
-        var late = read[3] > LONG_READ && Store.get("late") != true;
+        // Heart rate expires, so a catch-up reads it and the workouts at once, and today's night and
+        // summary wait a pass to stay inside the watchdog. Only a light catch-up refuses to wait twice.
+        var late = read[3] > LONG_READ && (worked > 0 || owing || Store.get("late") != true);
         Store.put("late", late);
         if (Store.get("sk") == 1) { markSick(day); }
         if (!late) {
