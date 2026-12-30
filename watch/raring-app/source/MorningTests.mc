@@ -172,3 +172,55 @@ function thisMorningKeepsThreeDaysAndSaysWhatHappened(logger as Test.Logger) as 
     Test.assertEqual("1 unanswered · Failed -400", Pages.MorningPage.lines(Pages.MorningPage.row(d), d)[3]);
     return true;
 }
+
+(:test)
+function openingKeepsWhatTheClosedReadsEndedOn(logger as Test.Logger) as Boolean {
+    var net = heldMorning(6, 0);
+    var now = Nav.clock;
+    var d = PersonalReads.today(now);
+    try {
+        Test.assert(PersonalReads.morning(now, null, false, true));
+        net.deliver();
+        gateAt(now + 600);
+        Nav.catchUp();
+        catchUpTicks();
+        net.deliver();
+        var r = Pages.MorningPage.row(d);
+        Test.assert(r[2] == 2 && r[6] == 1 && r.size() == 15 && r[14][0] == 200 && r[14][1] == 6 * 3600);
+        Test.assert(Pages.MorningPage.lines(r, d).indexOf("1 asked · 200 06:00") >= 0);
+        gateAt(now + 600 + PersonalReads.OPEN_GAP);
+        PersonalForegroundReads.expire();
+        net.deliver();
+        r = Pages.MorningPage.row(d);
+        Test.assert(r[2] == 3 && r[14][1] == 6 * 3600);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}
+
+(:test)
+function syncNowKeepsWhatTheClosedReadsEndedOn(logger as Test.Logger) as Boolean {
+    var net = heldMorning(6, 0);
+    var now = Nav.clock;
+    var d = PersonalReads.today(now);
+    try {
+        PersonalReads.note(now, 4, true);
+        PersonalReads.note(now, 2, null);
+        PersonalReads.note(now, 3, Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE);
+        gateAt(now + 600);
+        Test.assertEqual(:syncing, Menu.sync(now + 600, null));
+        catchUpTicks();
+        net.deliver();
+        var r = Pages.MorningPage.row(d);
+        Test.assert(r.size() == 15);
+        Test.assert(Pages.MorningPage.lines(r, d).indexOf("1 asked · -400 06:00") >= 0);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}

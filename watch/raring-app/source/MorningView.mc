@@ -56,7 +56,13 @@ module MorningPage {
             else if (earlier != null) { out.add("Earlier: " + earlier); }
         }
         out.add("Closed: " + r[4] + (r[5] == null ? "" : ", last " + time(r[5])));
-        if (r[4] > 0) { out.add(r[6] + " of them asked"); }
+        // Shares the line: the page holds no more rows.
+        var closed = r.size() > 14 ? r[14] : null;
+        if (closed != null && closed[0] != null) {
+            var failed = closed[2] == null || closed[2] == closed[0] ? "" : " · " + closed[2];
+            out.add(r[6] + " asked · " + closed[0] + " " + time(closed[1]) + failed);
+        }
+        else if (r[4] > 0) { out.add(r[6] + " of them asked"); }
         out.add("Sleep " + (r[7] == null ? "—" : time(r[7])) + " · HRV " + (r[8] == null ? "—" : time(r[8])));
         out.add("Recovery " + (r[9] == null ? "not ready" : time(r[9])));
         var why = blank(Store.readDay(Store.dayKey(d)));

@@ -797,10 +797,27 @@ class PersonalMorning extends PersonalReadJob {
 
 // Nested only to stay out of the global table the service loads, so left unindented.
 module PersonalForegroundReads {
+// Until the app makes a read of its own, every answer on today's row is the closed app's:
+// [code, time, last failure]. Done here so the service carries none of it.
+function keepClosed(now) {
+    var list = Store.get("tm");
+    if (!(list instanceof Array) || list.size() == 0) { return; }
+    var r = list[list.size() - 1];
+    if (r[0] != PersonalReads.today(now) || r[2] != r[6]) { return; }
+    var closed = [r[11], r[12], r[13]];
+    if (r.size() > 14) { r[14] = closed; } else { r.add(closed); }
+    Store.put("tm", list);
+}
+
 class PersonalSync extends PersonalMorning {
     private var _weighing = false;
 
     function initialize(now, r, done, own) { PersonalMorning.initialize(now, r, done, own, false, false); }
+
+    function start(key) {
+        keepClosed(_now);
+        PersonalMorning.start(key);
+    }
 
     // Sync now reads the recent weights after the nights.
     function morningDone(code) {
@@ -828,6 +845,11 @@ class PersonalOpening extends PersonalMorning {
     private var _readingAge = false;
 
     function initialize(now, r, done) { PersonalMorning.initialize(now, r, done, false, true, false); }
+
+    function start(key) {
+        keepClosed(_now);
+        PersonalMorning.start(key);
+    }
 
     function morningDone(code) {
         if (code == 200 && current() && Clock.secondOf(_now, Clock.offset(_now)) >= Bed.CUTOFF && PersonalForegroundReads.ageDue(_now)) {

@@ -106,7 +106,7 @@ module Demo {
         if (DEMO["connected"] == true) { Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"}); }
         // A morning that needed the phone, then had no heart rate counted: the longest page.
         if (DEMO["mornings"] == true) {
-            Store.put(Pages.MorningPage.KEY, [[d, 14460, 33, 31, 109, 30000, 27, 27600, null, null, null, 200, 30000, -104]]);
+            Store.put(Pages.MorningPage.KEY, [[d, 14460, 33, 31, 109, 30000, 27, 27600, null, null, null, 200, 30000, -104, [200, 29000, -1002]]]);
         }
         if (fixture == :empty) { return; }
         if (fixture == :firstWeek) {

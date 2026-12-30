@@ -3,6 +3,7 @@
 ## Unreleased
 
 - In the watch app, This morning now keeps an earlier failed read on screen when another request also went unanswered; opening Raring could hide why the closed app failed.
+- In the watch app, This morning's details now keep how the closed app's reads ended before Raring was first opened that day: the last status code, its time and any earlier failure.
 - The watch app now brings in your Garmin weight, and body fat where Garmin has it, for up to 100 days by itself while it is open; there is no "Read older entries" to choose. While older history is still coming in, Today keeps your scores and shows a short arc with Keep app open, Import paused or Import waiting. Tap it, or choose History import in the Start menu, to see how far it is or why it stopped. It carries on when you reopen Raring. With the app closed, Raring reads today's weight once the night is in.
 - The watch app now stays on Today when you open it, including the first time each morning, and syncs on Mondays too. The weekly review no longer stands in front of it or replaces the glance's scores: it waits in Week, where This week's link reads Review. Nothing is accepted until you keep or save it.
 - The watch app reads No phone, or Waiting for phone, for fewer kinds of failure: only Connect IQ's Bluetooth errors now. Other failed reads show their number or Couldn't sync.
