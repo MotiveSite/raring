@@ -1466,12 +1466,12 @@ function appCollectorLeavesSavedActivitiesForTheNextPassAfterALongRead(logger as
             Test.assertEqual(5 * 3600, Store.day(d - 1)["c"]);
             Test.assertEqual(later - midnight, Store.day(d)["c"]);
         }
-        // An hour behind is not too much to read them in the same pass.
+        // A quarter hour behind is not too much to read them in the same pass.
         fresh();
         Source.stepsFeed = 0;
         Source.scheduleFeed = [null, null];
         Source.activityFeed = new Lang.Method(Feed, :activityHistory);
-        Store.put("cs", {"at" => now - 3600});
+        Store.put("cs", {"at" => now - Collect.LONG_READ});
         Feed.history = [new FakeActivity(Activity.SPORT_RUNNING, start, 1800)];
         Test.assert(Collect.run(now));
         Test.assertEqual(1, Store.day(d - 1)["as"].size());

@@ -41,7 +41,7 @@ module Collect {
     const ACTIVITY_SAMPLES = 720;
     const ACTIVITIES_PER_RUN = 2;
     // Seconds of heart rate past which a pass leaves saved activities to the next one.
-    const LONG_READ = 3600;
+    const LONG_READ = 900;
     // Older saved activities are not read on first run.
     const ACTIVITY_AGE = 14 * 86400;
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
