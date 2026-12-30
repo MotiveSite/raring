@@ -1340,8 +1340,6 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
     Log.capture = [];
     var now = Time.now().value();
     var done = Collect.run(now);
-    // A first pass is a catch-up, which leaves the night to the next one.
-    Collect.run(now);
     var text = "";
     for (var i = 0; i < Log.capture.size(); i++) { text += Log.capture[i] + "\n"; }
     Log.off = true;
@@ -1350,7 +1348,7 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
     Test.assert(done);
     // The run says what it read and how well, including what it could not read.
     Test.assert(text.find("RUN at=" + now) != null && text.find("OBS night_hrv v=- q=na") != null && text.find("OBS night_score v=- q=na") != null);
-    // A further pass in the same hour repeats nothing in the log.
+    // A second pass in the same hour repeats nothing in the log.
     Log.off = false;
     Log.capture = [];
     Collect.run(now);
@@ -1456,13 +1454,11 @@ function appCollectorReadsWorkoutsBeforeTheirHeartRateExpires(logger as Test.Log
             // With a workout to tally as well, the summary waits.
             Test.assert(SnapText.get() == null);
         }
-        // A catch-up with no workout doesn't wait twice running, and waits again after a summary.
+        // A catch-up with no workout is summed up in the same pass.
         var third = now + 21600;
         Test.assert(Collect.run(third));
         Test.assertEqual(third, SnapText.get()["t"]);
-        Test.assert(Collect.run(third + 21600));
-        Test.assertEqual(third, SnapText.get()["t"]);
-        var next = third + 21900;
+        var next = third + 300;
         Test.assert(Collect.run(next));
         Test.assertEqual(next, SnapText.get()["t"]);
         Test.assertEqual(2, Store.day(d)["as"].size());
