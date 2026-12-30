@@ -50,8 +50,10 @@ module MorningPage {
             var last = r[11] == null ? "No answer yet" : result(r[11]) + " " + time(r[12]);
             out.add(last);
             var lost = r[2] - r[3];
-            if (lost > 0) { out.add(lost + " unanswered"); }
-            else if (r[13] != null && r[11] == 200) { out.add("Earlier: " + result(r[13])); }
+            // Opening the app answers last, so an earlier failure stays beside anything unanswered.
+            var earlier = r[13] != null && r[11] == 200 ? result(r[13]) : null;
+            if (lost > 0) { out.add(lost + " unanswered" + (earlier == null ? "" : " · " + earlier)); }
+            else if (earlier != null) { out.add("Earlier: " + earlier); }
         }
         out.add("Closed: " + r[4] + (r[5] == null ? "" : ", last " + time(r[5])));
         if (r[4] > 0) { out.add(r[6] + " of them asked"); }

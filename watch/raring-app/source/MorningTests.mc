@@ -163,5 +163,12 @@ function thisMorningKeepsThreeDaysAndSaysWhatHappened(logger as Test.Logger) as 
     Test.assertEqual("Failed -300", Pages.MorningPage.result(Communications.NETWORK_REQUEST_TIMED_OUT));
     Test.assertEqual("Failed -1002", Pages.MorningPage.result(Communications.UNSUPPORTED_CONTENT_TYPE_IN_RESPONSE));
     Test.assert(lines.indexOf("Recovery not ready") >= 0 && lines.indexOf("Exertion blank") >= 0);
+    // A closed read Garmin's reply could not be taken from, then the app opened and left with an ask out.
+    PersonalReads.note(local(d, 6, 20), 2, null);
+    PersonalReads.note(local(d, 6, 21), 3, Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE);
+    PersonalReads.note(local(d, 6, 30), 2, null);
+    PersonalReads.note(local(d, 6, 31), 3, 200);
+    PersonalReads.note(local(d, 6, 32), 2, null);
+    Test.assertEqual("1 unanswered · Failed -400", Pages.MorningPage.lines(Pages.MorningPage.row(d), d)[3]);
     return true;
 }
