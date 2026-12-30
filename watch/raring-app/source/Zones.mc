@@ -36,8 +36,6 @@ class Tally {
     var widest = 0;
     // When the newest reading in the window was taken.
     var last = 0;
-    private var _t = null;
-    private var _hr = null;
 
     // `rest` and `max` null leave the weights out (no effort is claimed);
     // `bounds` null leaves the zone seconds out.
@@ -49,70 +47,99 @@ class Tally {
         bounds = b;
     }
 
-    // One sample; false once it is at or past the window's end, and the
-    // pending hold has been closed.
-    function add(when, hr) {
-        if (when < from) { return true; }
-        if (when >= to) {
-            finish();
-            return false;
-        }
-        if (_t != null) {
-            close(when);
-            var gap = when - _t;
-            if (gap > widest) { widest = gap; }
-        }
-        samples++;
-        last = when;
-        _t = when;
-        _hr = hr;
-        Overnight.add(when, hr);
-        return true;
-    }
-
-    // Closes any open sample's hold at the window's end.
-    function finish() {
-        if (_t != null) { close(to); }
-        _t = null;
-    }
-
     // Reads the iterator until the window ends or `limit` samples are in.
     // Returns where the pass got to: `to` when the window is done, else the
     // time of the first sample left for the next pass (this window is then
     // closed there, so no second is counted twice).
     function consume(it, limit) {
         if (it == null) { return from; }
+        var f = from;
+        var end = to;
+        var base = rest;
+        var span = base != null && max != null && max > base ? max - base : null;
+        var zone = bounds;
+        var n = samples;
+        var at = null as Lang.Number or Null;
+        var held = null as Lang.Number or Null;
+        var w = weighted;
+        var seen = covered;
+        var lo = low;
+        var hd = hard;
+        var two = z2;
+        var top = z45;
+        var wide = widest;
+        var ring = Overnight._ring;
+        var newest = Overnight._top;
+        var bin = Overnight._bin;
+        var sum = Overnight._sum;
+        var bins = Overnight._n;
         var s = it.next();
-        while (s != null) {
-            var when = s.when.value();
-            if (samples >= limit && when >= from && when < to) {
-                close(when);
-                _t = null;
-                to = when;
-                return when;
+        while (true) {
+            var when = end;
+            var stop = true;
+            if (s != null) {
+                var t = s.when.value();
+                if (t < f) {
+                    s = it.next();
+                    continue;
+                }
+                if (t < end) {
+                    when = t;
+                    stop = n >= limit;
+                    if (stop) { end = t; }
+                }
             }
-            if (!add(when, s.data)) { return to; }
+            if (at != null) {
+                var sec = when - at;
+                if (!stop && sec > wide) { wide = sec; }
+                if (sec > Zones.HOLD) { sec = Zones.HOLD; }
+                if (sec > 0 && held != null && held >= Zones.HR_MIN && held <= Zones.HR_MAX) {
+                    seen += sec;
+                    if (span != null) {
+                        var x = (held - base).toFloat() / span;
+                        // Weighted minutes per minute at a share of heart-rate reserve.
+                        w += sec / 60.0 * (x >= 0.9 ? 5.0 : x >= 0.8 ? 4.0 : x >= 0.7 ? 3.0 : x >= 0.6 ? 2.0 : x >= 0.5 ? 1.0 : x >= 0.3 ? 0.25 : 0.0);
+                        if (x < 0.3) { lo += sec; }
+                        if (x >= 0.7) { hd += sec; }
+                    }
+                    if (zone != null) {
+                        if (held > zone[1] && held <= zone[2]) { two += sec; }
+                        if (held > zone[3]) { top += sec; }
+                    }
+                }
+            }
+            if (stop) { break; }
+            n++;
+            at = when;
+            var hr = s.data;
+            held = hr;
+            if (ring != null && hr != null && hr >= Zones.HR_MIN && hr <= Zones.HR_MAX) {
+                var k = when / Overnight.BIN;
+                if (k != bin) {
+                    newest = Overnight.fold(ring, newest, bin, sum, bins);
+                    bin = k;
+                    sum = 0;
+                    bins = 0;
+                }
+                sum += hr;
+                bins++;
+            }
             s = it.next();
         }
-        finish();
-        return to;
-    }
-
-    private function close(at) {
-        var s = at - _t;
-        if (s > Zones.HOLD) { s = Zones.HOLD; }
-        if (s <= 0 || _hr == null || _hr < Zones.HR_MIN || _hr > Zones.HR_MAX) { return; }
-        covered += s;
-        if (rest != null && max != null && max > rest) {
-            var x = (_hr - rest).toFloat() / (max - rest);
-            // Weighted minutes per minute at a share of heart-rate reserve.
-            weighted += s / 60.0 * (x >= 0.9 ? 5.0 : x >= 0.8 ? 4.0 : x >= 0.7 ? 3.0 : x >= 0.6 ? 2.0 : x >= 0.5 ? 1.0 : x >= 0.3 ? 0.25 : 0.0);
-            if (x < 0.3) { low += s; }
-            if (x >= 0.7) { hard += s; }
-        }
-        if (bounds != null) {
-            if (_hr > bounds[1] && _hr <= bounds[2]) { z2 += s; }
-            if (_hr > bounds[3]) { z45 += s; }
-        }
+        Overnight._top = newest;
+        Overnight._bin = bin;
+        Overnight._sum = sum;
+        Overnight._n = bins;
+        to = end;
+        samples = n;
+        if (at != null) { last = at; }
+        weighted = w;
+        covered = seen;
+        low = lo;
+        hard = hd;
+        z2 = two;
+        z45 = top;
+        widest = wide;
+        return end;
     }
 }

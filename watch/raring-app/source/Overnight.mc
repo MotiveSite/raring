@@ -28,32 +28,23 @@ module Overnight {
         }
     }
 
-    function add(when, hr) {
-        if (_ring == null || hr == null || hr < Zones.HR_MIN || hr > Zones.HR_MAX) { return; }
-        var b = when / BIN;
-        if (b != _bin) {
-            fold();
-            _bin = b;
+    // Puts a summed bin into `ring`, whose newest bin is `top`: its mean to the
+    // whole bpm, and for a bin an earlier pass holds, the mean of that value and
+    // this one. Returns the newest bin.
+    function fold(ring, top, bin, sum, n) {
+        if (n > 0 && bin > top - BINS) {
+            for (var i = top + 1; i <= bin && i <= top + BINS; i++) { ring[i % BINS] = 0; }
+            if (bin > top) { top = bin; }
+            var v = ring[bin % BINS];
+            ring[bin % BINS] = ((v == 0 ? 2 * sum : v * n + sum) + n) / (2 * n);
         }
-        _sum += hr;
-        _n++;
-    }
-
-    // Puts the bin summed so far into the ring: its mean to the whole bpm, and
-    // for a bin an earlier pass holds, the mean of that value and this one.
-    function fold() {
-        if (_n > 0 && _bin > _top - BINS) {
-            for (var i = _top + 1; i <= _bin && i <= _top + BINS; i++) { _ring[i % BINS] = 0; }
-            if (_bin > _top) { _top = _bin; }
-            var v = _ring[_bin % BINS];
-            _ring[_bin % BINS] = ((v == 0 ? 2 * _sum : v * _n + _sum) + _n) / (2 * _n);
-        }
-        _sum = 0;
-        _n = 0;
+        return top;
     }
 
     function close() {
-        fold();
+        _top = fold(_ring, _top, _bin, _sum, _n);
+        _sum = 0;
+        _n = 0;
         Store.save("hb", _ring);
         Store.save("hz", _top);
         _ring = null;
@@ -89,6 +80,23 @@ module Overnight {
 
 // Not in the service.
 module Overnight {
+    function add(when, hr) {
+        if (_ring == null || hr == null || hr < Zones.HR_MIN || hr > Zones.HR_MAX) { return; }
+        var b = when / BIN;
+        if (b != _bin) {
+            roll();
+            _bin = b;
+        }
+        _sum += hr;
+        _n++;
+    }
+
+    function roll() {
+        _top = fold(_ring, _top, _bin, _sum, _n);
+        _sum = 0;
+        _n = 0;
+    }
+
     // Bins the pairs from `from` up to `to` of `values`, Garmin's [ms, bpm|null], that lie inside [ws, we)
     // into the ring in `held`: [ring, its newest bin, the bin being summed, its sum, its count]. They
     // fall into the same bins and take the same rule (`low`) as the watch's own heart rate, so the two
@@ -110,7 +118,7 @@ module Overnight {
             var when = (ms / 1000).toNumber();
             if (when >= ws && when < we && pair[1] instanceof Number) { add(when, pair[1]); }
         }
-        if (end == values.size()) { fold(); }
+        if (end == values.size()) { roll(); }
         held[2] = _bin;
         held[3] = _sum;
         held[4] = _n;

@@ -199,9 +199,6 @@ function appEndpointClosesOnlyOneCappedHeartRateHold(logger as Test.Logger) as B
     Test.assertEqual(end, t.consume(new FakeIter([new FakeSample(T0, 120), new FakeSample(end, 175)]), 360));
     Test.assert(t.samples == 1 && t.covered == 120 && t.weighted == 2.0);
     Test.assert(t.z2 == 120 && t.z45 == 0);
-    t.finish();
-    Test.assert(t.samples == 1 && t.covered == 120 && t.weighted == 2.0);
-    Test.assert(t.z2 == 120 && t.z45 == 0);
     return true;
 }
 
@@ -1343,6 +1340,8 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
     Log.capture = [];
     var now = Time.now().value();
     var done = Collect.run(now);
+    // A first pass is a catch-up, which leaves the night to the next one.
+    Collect.run(now);
     var text = "";
     for (var i = 0; i < Log.capture.size(); i++) { text += Log.capture[i] + "\n"; }
     Log.off = true;
@@ -1351,10 +1350,8 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
     Test.assert(done);
     // The run says what it read and how well, including what it could not read.
     Test.assert(text.find("RUN at=" + now) != null && text.find("OBS night_hrv v=- q=na") != null && text.find("OBS night_score v=- q=na") != null);
-    // The first pass may leave saved activities to the second; a third in the same hour repeats nothing in the log.
+    // A further pass in the same hour repeats nothing in the log.
     Log.off = false;
-    Log.capture = [];
-    Collect.run(now);
     Log.capture = [];
     Collect.run(now);
     Test.assert(Log.capture.size() == 0);
@@ -1373,6 +1370,8 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
 module Feed {
     function steady(from, now) { return samples(from, now, 10, 120); }
     function minutely(from, now) { return samples(from, now, 60, 120); }
+    // As the watch keeps it: nothing older than six hours.
+    function kept(from, now) { return minutely(from > now - 21600 ? from : now - 21600, now); }
     function silent(from, now) { return null; }
     function endpoint(from, now) { return new FakeIter([new FakeSample(now, 175)]); }
     // The watch's activity history, in whatever order a test gives it.
@@ -1436,45 +1435,35 @@ function appCollectorImportsOnlyAvailableClosedDaysOnFirstPass(logger as Test.Lo
 }
 
 (:test)
-function appCollectorLeavesSavedActivitiesForTheNextPassAfterALongRead(logger as Test.Logger) as Boolean {
+function appCollectorReadsWorkoutsBeforeTheirHeartRateExpires(logger as Test.Logger) as Boolean {
     fresh();
     var tz = Clock.offset(T0);
     var d = Clock.day(T0, tz);
-    var midnight = Clock.start(d, tz);
-    var now = midnight + 3600;
-    var start = midnight - 7200;
-    Source.feed = new Lang.Method(Feed, :minutely);
+    var now = Clock.start(d, tz) + 8 * 3600;
+    var runs = [now - 21600, now];
+    Source.feed = new Lang.Method(Feed, :kept);
     Source.stepsFeed = 0;
     Source.scheduleFeed = [null, null];
     Source.activityFeed = new Lang.Method(Feed, :activityHistory);
-    Feed.history = [new FakeActivity(Activity.SPORT_TRAINING, start, 1800)];
     try {
-        Collect.receipt(Activity.SPORT_TRAINING, Activity.SUB_SPORT_STRENGTH_TRAINING, start + 1860);
-        // Six hours of heart rate: counted and published, with the workout still to read.
-        Test.assert(Collect.run(now));
-        Test.assert(Store.day(d - 1)["as"] == null && Store.day(d - 1)["sd"] == null);
-        Test.assertEqual(5 * 3600, Store.day(d - 1)["c"]);
-        Test.assertEqual(3600, Store.day(d)["c"]);
-        Test.assertEqual(now, SnapText.get()["t"]);
-        // The next pass keeps it on the day it started, once, and reads no heart rate twice.
-        for (var later = now + 300; later <= now + 600; later += 300) {
-            Test.assert(Collect.run(later));
-            var rows = Store.day(d - 1)["as"];
-            Test.assert(rows.size() == 1 && rows[0][0] == start && rows[0][2] == Act.STRENGTH);
-            Test.assertEqual(30, Store.day(d - 1)["sd"]);
-            Test.assert(Store.day(d)["as"] == null);
-            Test.assertEqual(5 * 3600, Store.day(d - 1)["c"]);
-            Test.assertEqual(later - midnight, Store.day(d)["c"]);
+        // Six hours behind, twice running, with a run at the oldest heart rate the watch still holds.
+        for (var i = 0; i < runs.size(); i++) {
+            var at = runs[i] + 21600;
+            Feed.history.add(new FakeActivity(Activity.SPORT_RUNNING, runs[i], 2700));
+            Test.assert(Collect.run(at));
+            var rows = Store.day(d)["as"];
+            Test.assert(rows.size() == i + 1 && rows[i][0] == runs[i] && rows[i][5] == 100);
+            // The summary waits a pass after one catch-up, never after two.
+            Test.assertEqual(i == 1, SnapText.get() != null);
         }
-        // A quarter hour behind is not too much to read them in the same pass.
-        fresh();
-        Source.stepsFeed = 0;
-        Source.scheduleFeed = [null, null];
-        Source.activityFeed = new Lang.Method(Feed, :activityHistory);
-        Store.put("cs", {"at" => now - Collect.LONG_READ});
-        Feed.history = [new FakeActivity(Activity.SPORT_RUNNING, start, 1800)];
-        Test.assert(Collect.run(now));
-        Test.assertEqual(1, Store.day(d - 1)["as"].size());
+        Test.assertEqual(runs[1] + 21600, SnapText.get()["t"]);
+        var next = runs[1] + 21900;
+        Test.assert(Collect.run(next));
+        Test.assertEqual(next, SnapText.get()["t"]);
+        Test.assertEqual(2, Store.day(d)["as"].size());
+        // An hour behind is summed up in the same pass.
+        Test.assert(Collect.run(next + Collect.LONG_READ));
+        Test.assertEqual(next + Collect.LONG_READ, SnapText.get()["t"]);
         return true;
     } finally {
         Source.feed = null;

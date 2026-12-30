@@ -82,7 +82,8 @@ module Source {
                     nulls++;
                     continue;
                 }
-                var start = unixStart(begun.value(), now);
+                var start = begun.value();
+                if (now - start > FIT_EPOCH / 2) { start = unixStart(start, now); }
                 if (prev != null && start != prev) { directions = directions | (start > prev ? 1 : 2); }
                 prev = start;
                 // Garmin does not promise an order. Kept sorted, a long history listed oldest first or newest first

@@ -40,8 +40,8 @@ module Collect {
     const SAMPLES = 360;
     const ACTIVITY_SAMPLES = 720;
     const ACTIVITIES_PER_RUN = 2;
-    // Seconds of heart rate past which a pass leaves saved activities to the next one.
-    const LONG_READ = 900;
+    // Seconds of heart rate past which a pass leaves today's night and summary to the next one.
+    const LONG_READ = 3600;
     // Older saved activities are not read on first run.
     const ACTIVITY_AGE = 14 * 86400;
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
@@ -57,13 +57,17 @@ module Collect {
         var owed = Store.get(OWED_NIGHT);
         if (owed != null && owed != day) { night(owed); }
         var read = measure(now, tz);
-        // Hours of heart rate and the saved activities together can trip the watchdog, which loses the rest of
-        // the pass and the morning request.
-        if (read[3] <= LONG_READ) { ingest(Source.activities(now), now, tz); }
+        ingest(Source.activities(now), now, tz);
         vo2(now, day);
-        night(day);
+        // Heart rate expires, so a catch-up reads it and the workouts at once. What is worked out from
+        // storage then waits a pass to stay inside the watchdog, though never two passes running.
+        var late = read[3] > LONG_READ && Store.get("late") != true;
+        Store.put("late", late);
         if (Store.get("sk") == 1) { markSick(day); }
-        Snap.refresh(now, false);
+        if (!late) {
+            night(day);
+            Snap.refresh(now, false);
+        }
         return read[1];
     }
 
