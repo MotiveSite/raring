@@ -224,7 +224,7 @@ module Nav {
                     if (owed != day) { Store.save(Collect.OWED_NIGHT, day); }
                     _day = day;
                 }
-                if (Collect.measure(now, offset)) {
+                if (Collect.measure(now, offset)[1]) {
                     _measuredAt = now;
                     _offset = offset;
                     _phase = :walk;

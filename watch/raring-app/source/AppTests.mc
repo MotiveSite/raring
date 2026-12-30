@@ -1351,8 +1351,10 @@ function appCollectorRunsOnWhateverTheWatchHolds(logger as Test.Logger) as Boole
     Test.assert(done);
     // The run says what it read and how well, including what it could not read.
     Test.assert(text.find("RUN at=" + now) != null && text.find("OBS night_hrv v=- q=na") != null && text.find("OBS night_score v=- q=na") != null);
-    // A second pass in the same hour repeats nothing in the log.
+    // The first pass may leave saved activities to the second; a third in the same hour repeats nothing in the log.
     Log.off = false;
+    Log.capture = [];
+    Collect.run(now);
     Log.capture = [];
     Collect.run(now);
     Test.assert(Log.capture.size() == 0);
@@ -1431,6 +1433,56 @@ function appCollectorImportsOnlyAvailableClosedDaysOnFirstPass(logger as Test.Lo
     Test.assert(Store.day(d)["est"] == null && Store.day(d - 8) == null);
     Test.assert(Plan.morning(Plan.ctx(start + 43260, tz)) == null);
     return true;
+}
+
+(:test)
+function appCollectorLeavesSavedActivitiesForTheNextPassAfterALongRead(logger as Test.Logger) as Boolean {
+    fresh();
+    var tz = Clock.offset(T0);
+    var d = Clock.day(T0, tz);
+    var midnight = Clock.start(d, tz);
+    var now = midnight + 3600;
+    var start = midnight - 7200;
+    Source.feed = new Lang.Method(Feed, :minutely);
+    Source.stepsFeed = 0;
+    Source.scheduleFeed = [null, null];
+    Source.activityFeed = new Lang.Method(Feed, :activityHistory);
+    Feed.history = [new FakeActivity(Activity.SPORT_TRAINING, start, 1800)];
+    try {
+        Collect.receipt(Activity.SPORT_TRAINING, Activity.SUB_SPORT_STRENGTH_TRAINING, start + 1860);
+        // Six hours of heart rate: counted and published, with the workout still to read.
+        Test.assert(Collect.run(now));
+        Test.assert(Store.day(d - 1)["as"] == null && Store.day(d - 1)["sd"] == null);
+        Test.assertEqual(5 * 3600, Store.day(d - 1)["c"]);
+        Test.assertEqual(3600, Store.day(d)["c"]);
+        Test.assertEqual(now, SnapText.get()["t"]);
+        // The next pass keeps it on the day it started, once, and reads no heart rate twice.
+        for (var later = now + 300; later <= now + 600; later += 300) {
+            Test.assert(Collect.run(later));
+            var rows = Store.day(d - 1)["as"];
+            Test.assert(rows.size() == 1 && rows[0][0] == start && rows[0][2] == Act.STRENGTH);
+            Test.assertEqual(30, Store.day(d - 1)["sd"]);
+            Test.assert(Store.day(d)["as"] == null);
+            Test.assertEqual(5 * 3600, Store.day(d - 1)["c"]);
+            Test.assertEqual(later - midnight, Store.day(d)["c"]);
+        }
+        // An hour behind is not too much to read them in the same pass.
+        fresh();
+        Source.stepsFeed = 0;
+        Source.scheduleFeed = [null, null];
+        Source.activityFeed = new Lang.Method(Feed, :activityHistory);
+        Store.put("cs", {"at" => now - 3600});
+        Feed.history = [new FakeActivity(Activity.SPORT_RUNNING, start, 1800)];
+        Test.assert(Collect.run(now));
+        Test.assertEqual(1, Store.day(d - 1)["as"].size());
+        return true;
+    } finally {
+        Source.feed = null;
+        Source.stepsFeed = null;
+        Source.scheduleFeed = null;
+        Source.activityFeed = null;
+        Feed.history = [];
+    }
 }
 
 (:test)

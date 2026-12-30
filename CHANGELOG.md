@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the watch app closed, a check no longer crashes partway when it has hours of heart rate to catch up on and the watch holds many saved activities, which also lost that check's scores and morning read. After such a catch-up, saved workouts are read on the next check, about five minutes later.
 - The watch app now brings in your Garmin weight, and body fat where Garmin has it, for up to 100 days by itself while it is open; there is no "Read older entries" to choose. While older history is still coming in, Today keeps your scores and shows a short arc with Keep app open, Import paused or Import waiting. Tap it, or choose History import in the Start menu, to see how far it is or why it stopped. It carries on when you reopen Raring. With the app closed, Raring reads today's weight once the night is in.
 - The watch app now stays on Today when you open it, including the first time each morning, and syncs on Mondays too. The weekly review no longer stands in front of it or replaces the glance's scores: it waits in Week, where This week's link reads Review. Nothing is accepted until you keep or save it.
 - The watch app reads No phone, or Waiting for phone, for fewer kinds of failure: only Connect IQ's Bluetooth errors now. Other failed reads show their number or Couldn't sync.
