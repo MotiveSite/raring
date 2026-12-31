@@ -360,6 +360,42 @@ def check_trial():
         'no score before the night arrives']['status'] == 'failed'
 
     check_exit_codes(data, asof, first_pass, good)
+    check_supervisor(data, asof, first_pass, good)
+
+
+def check_supervisor(data, asof, first_pass, good):
+    """The supervisor's own checkpoint and verdict, with only the simulator's files and screen replaced."""
+    real = trial.store.storage, trial.store.publications, trial.time.time
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / 'plan.json').write_text(json.dumps(data))
+        events = [{'at': first_pass, 'kind': 'install'}]
+        events += [{'at': at, 'kind': 'published', 'values': {'0': f'1|{at}|50'}} for at in good[0][1:]]
+        (root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events))
+        run = trial.Trial.__new__(trial.Trial)
+        run.root, run.tmp, run.plan, run.zone = root, root, data, expect.ZoneInfo(data['zone'])
+        run.events, run.lock = open(root / 'events.jsonl', 'a', buffering=1), trial.threading.Lock()
+        run.results, run.state = [], {'status': 'running'}
+        run.screenshot = lambda path: path.write_bytes(b'')
+        trial.store.storage = lambda tmp: {**good[1], 'personalKey': 'kept out of the evidence'}
+        trial.store.publications = lambda tmp: good[2]
+        trial.time.time = lambda: asof
+        try:
+            run.checkpoint('settled')
+            run.state['status'] = 'completed'
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert run.conclude() == 0, run.state
+        finally:
+            trial.store.storage, trial.store.publications, trial.time.time = real
+            run.events.close()
+        rows = judge.event_rows(root / 'events.jsonl')
+        assert run.state['checks']['failed'] == 0 and run.state['verdict'] == 'passed', run.state
+        assert {r['kind'] for r in rows if r.get('source') == 'check'} >= set(judge.REQUIRED), rows[-12:]
+        saved = next((root / 'checkpoints').iterdir())
+        assert 'kept out' not in gzip.open(saved / 'storage.json.gz', 'rt').read()
+        # The saved checkpoint judges the same when read back.
+        kept = judge.load_checkpoint(saved, rows, run.zone)
+        assert kept[0] == asof and kept[2] == good[2], kept[0]
 
 
 def check_exit_codes(data, asof, first_pass, good):

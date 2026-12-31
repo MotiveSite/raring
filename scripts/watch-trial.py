@@ -421,8 +421,7 @@ class Trial:
             return
         for row in rows:
             self.results.append(row)
-            self.event('check', row.pop('name'), checkpoint=label, **row)
-            row['name'] = self.results[-1]['name']
+            self.event('check', row['name'], checkpoint=label, **{k: v for k, v in row.items() if k != 'name'})
         _, summary = judge.summarise(self.results)
         self.save_state(checks=summary['checks'], known_app_failures=summary['known_app_failures'],
                         unexplained_failures=summary['unexplained_failures'])
