@@ -12,7 +12,8 @@ module RaringPages {
     const COL_X = 37;
     const COL_STEP = 13.8;
     const BASE = 172;
-    const PER_POINT = 0.85;
+    // A dot at 100 ends below the key.
+    const PER_POINT = 0.8;
 
     // ------------------------------------------------------------ what added up
 
@@ -181,11 +182,22 @@ module RaringPages {
         for (var i = 0; i < days.size(); i++) {
             if (i != at) { marks(dc, column(i), days[i], false); }
         }
+        // After every dot, so a neighbour's black surround cannot cut them.
+        for (var i = 0; i < days.size(); i++) {
+            if (i != at) { ears(dc, column(i), days[i], Draw.ink); }
+        }
         // Last, so its white lies over its neighbours.
         if (at != null) {
+            var cx = column(at);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(column(at) - 7, 90, 15, 99, 6);
-            marks(dc, column(at), days[at], true);
+            dc.fillRoundedRectangle(cx - 7, 90, 15, 100, 6);
+            dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(cx - 6, 178, 13, 11);
+            marks(dc, cx, days[at], true);
+            ears(dc, cx, days[at], Draw.paper);
+        }
+        for (var i = 0; i < days.size(); i++) {
+            if (days[i][:met] != null) { square(dc, column(i) - 5, 179, days[i][:met]); }
         }
         if (at != null) {
             var day = days[at];
@@ -201,57 +213,47 @@ module RaringPages {
         var out = days.size() - n[1];
         if (n[1] > 0 && out > 0) { Draw.centre(dc, 209, out + " left out", 18, Draw.ink); }
         if (n[3] == 0) { return; }
-        square(dc, 63, 220, true);
-        Pages.WeekPages.left(dc, 79, 231, "need met " + n[2] + "/" + n[3], 20, Draw.ink);
+        // Centred as one, so two-digit counts stay inside the round edge.
+        var met = "need met " + n[2] + "/" + n[3];
+        var px = met.length() > 13 ? 18 : 20;
+        var x = (130 - (16 + Draw.width(dc, met, px)) / 2).toNumber();
+        square(dc, x, 220, true);
+        Pages.WeekPages.left(dc, x + 16, 231, met, px, Draw.ink);
     }
 
-    // A day's Effort, its aim and its night. A dot stays on its own side of
-    // each limit, so in, over and under the aim read by shape as well as
-    // colour; one just outside moves out far enough to keep half. The picked
-    // day's aim is the negative of the others', on its white column.
+    // A day's aim, then its Effort over it: a whole dot at its own height,
+    // never moved or cut. The picked day's aim is the negative of the others',
+    // on its white column.
     function marks(dc, cx, day, picked) {
-        var lo = day[:lo];
-        var top = lo == null ? null : y(day[:hi]);
-        var bottom = lo == null ? null : y(lo);
-        var e = day[:e];
-        if (e != null) {
-            var mid = y(e);
-            var from = 0;
-            var to = 259;
-            if (lo != null) {
-                if (e > day[:hi]) {
-                    to = top - 4;
-                    if (mid > to) { mid = to; }
-                } else if (e < lo) {
-                    from = bottom + 4;
-                    if (mid < from) { mid = from; }
-                } else {
-                    from = top + 1;
-                    to = bottom - 1;
-                }
-            }
-            var state = lo == null ? 0 : Edge.aimState(e, lo, day[:hi]);
-            dc.setClip(0, from, 260, to - from + 1);
+        if (day[:lo] != null) {
+            limits(dc, cx, y(day[:hi]), y(day[:lo]), picked ? Draw.paper : Draw.ink, picked ? Draw.ink : Draw.paper);
+        }
+        if (day[:e] == null) { return; }
+        var mid = y(day[:e]);
+        var state = day[:lo] == null ? 0 : Edge.aimState(day[:e], day[:lo], day[:hi]);
+        dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, mid, 6);
+        dc.setColor(state == 0 ? Draw.ex : Draw.aimColour(state, false), Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, mid, 5);
+        // An estimate is hollow.
+        if (day[:est]) {
             dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx, mid, 6);
-            dc.setColor(state == 0 ? Draw.ex : Draw.aimColour(state, false), Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx, mid, 5);
-            // An estimate is hollow.
-            if (day[:est]) {
-                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(cx, mid, 2);
-            }
-            dc.setClip(0, 0, 260, 260);
+            dc.fillCircle(cx, mid, 2);
         }
-        if (lo != null) {
-            limits(dc, cx, top, bottom, picked ? Draw.paper : Draw.ink, picked ? Draw.ink : Draw.paper);
-        }
-        if (day[:met] != null) {
-            if (picked) {
-                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
-                dc.fillRectangle(cx - 6, 176, 13, 12);
-            }
-            square(dc, cx - 5, 177, day[:met]);
+    }
+
+    // An aim so narrow that its dot hides both limits shows as strokes beside
+    // the dot.
+    function ears(dc, cx, day, ink) {
+        if (day[:e] == null || day[:lo] == null) { return; }
+        var mid = y(day[:e]);
+        var top = y(day[:hi]) - 2;
+        var bottom = y(day[:lo]) + 1;
+        if (top + 1 < mid - 6 || bottom > mid + 6) { return; }
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        for (var side = -7; side <= 6; side += 13) {
+            dc.fillRectangle(cx + side, top, 2, 4);
+            dc.fillRectangle(cx + side, bottom - 2, 2, 4);
         }
     }
 
@@ -273,10 +275,10 @@ module RaringPages {
     // Sleep need met is solid; missed is an outline.
     function square(dc, x, top, filled) {
         dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x, top, 11, 11);
+        dc.fillRectangle(x, top, 11, 10);
         if (!filled) {
             dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(x + 3, top + 3, 5, 5);
+            dc.fillRectangle(x + 3, top + 3, 5, 4);
         }
     }
 

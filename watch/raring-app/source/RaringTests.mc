@@ -110,75 +110,168 @@ function fitDay(e, lo, hi, met, est) {
     return {:day => Clock.day(T0, TZ), :e => e, :est => est, :lo => lo, :hi => hi, :prov => false, :met => met};
 }
 
-// The colours of the circles centred on (x, y), in the order drawn.
+// Everything painted, in order, as [left, top, right, bottom, colour, radius]; a circle has a radius.
 (:debug)
-function discsAt(dc, x, y) {
-    var out = [];
-    for (var i = 0; i < dc.circles.size(); i++) {
-        if (dc.circles[i][0] == x && dc.circles[i][1] == y) { out.add(dc.circles[i][2]); }
-    }
-    return out;
+class PaintDc extends PageDc {
+    var ops = [];
+    function initialize() { PageDc.initialize(); }
+    function fillRectangle(x, y, w, h) { ops.add([x, y, x + w - 1, y + h - 1, _colour, null]); }
+    function fillRoundedRectangle(x, y, w, h, r) { ops.add([x, y, x + w - 1, y + h - 1, _colour, null]); }
+    function fillCircle(x, y, r) { ops.add([x - r, y - r, x + r, y + r, _colour, r]); }
 }
 
-// The first and last rows the circles centred on (x, y) could paint.
 (:debug)
-function rowsAt(dc, x, y) {
-    for (var i = 0; i < dc.circles.size(); i++) {
-        if (dc.circles[i][0] == x && dc.circles[i][1] == y) { return dc.circles[i][3]; }
+function painted(days, at) {
+    var dc = new PaintDc();
+    Pages.RaringPages.drawFit(dc, days, at);
+    return dc;
+}
+
+// The index of the colour disc of radius 5 centred on (x, y), or null.
+(:debug)
+function dotAt(dc, x, y) {
+    for (var i = 0; i < dc.ops.size(); i++) {
+        var o = dc.ops[i];
+        if (o[5] == 5 && o[0] == x - 5 && o[1] == y - 5 && o[4] != Draw.paper) { return i; }
     }
     return null;
 }
 
+// Whether anything painted after `from` reaches into the box.
 (:debug)
-function filled(dc, x, y, w, h, colour) {
-    for (var i = 0; i < dc.rects.size(); i++) {
-        var r = dc.rects[i];
-        if (r[0] == x && r[1] == y && r[2] == w && r[3] == h && r[4] == colour) { return true; }
+function covered(dc, from, left, top, right, bottom) {
+    for (var i = from + 1; i < dc.ops.size(); i++) {
+        var o = dc.ops[i];
+        if (o[0] <= right && o[2] >= left && o[1] <= bottom && o[3] >= top) { return true; }
     }
     return false;
 }
 
+(:debug)
+function filled(dc, x, y, w, h, colour) {
+    for (var i = 0; i < dc.ops.size(); i++) {
+        var o = dc.ops[i];
+        if (o[5] == null && o[0] == x && o[1] == y && o[2] == x + w - 1 && o[3] == y + h - 1 && o[4] == colour) { return true; }
+    }
+    return false;
+}
+
+// Every Effort near each limit of an aim and at both ends of the scale; a low of -1 is no aim.
+(:debug)
+function effortsNear(lo as Number, hi as Number) as Array<Number> {
+    var out = [] as Array<Number>;
+    for (var e = 0; e <= 100; e++) {
+        if (e <= 3 || e >= 97 || lo >= 0 && ((e - lo).abs() <= 9 || (e - hi).abs() <= 9)) { out.add(e); }
+    }
+    return out;
+}
+
+// Whether column i's Effort is a whole dot of its colour at its own height.
+(:debug)
+function dotIsWhole(dc as PaintDc, i as Number, e as Number, lo as Number, hi as Number) as Boolean {
+    var x = Pages.RaringPages.column(i);
+    var mid = Pages.RaringPages.y(e);
+    var state = lo < 0 ? 0 : Edge.aimState(e, lo, hi);
+    var colour = state == 0 ? Draw.ex : Draw.aimColour(state, false);
+    var dot = dotAt(dc, x, mid);
+    return dot != null && dc.ops[dot][4] == colour && !covered(dc, dot, x - 5, mid - 5, x + 5, mid + 5);
+}
+
+// Whether column i's aim can be seen: each limit clear of its dot is drawn
+// whole, and where the dot lies over both there are strokes beside it.
+(:debug)
+function aimShows(dc as PaintDc, i as Number, e as Number, lo as Number, hi as Number) as Boolean {
+    var x = Pages.RaringPages.column(i);
+    var mid = Pages.RaringPages.y(e);
+    var ink = i == 1 ? Draw.paper : Draw.ink;
+    var top = Pages.RaringPages.y(hi) - 2;
+    var bottom = Pages.RaringPages.y(lo) + 1;
+    var overTop = top + 1 >= mid - 6 && top <= mid + 6;
+    var overBottom = bottom + 1 >= mid - 6 && bottom <= mid + 6;
+    if (!overTop && !filled(dc, x - 5, top, 11, 2, ink)) { return false; }
+    if (!overBottom && !filled(dc, x - 5, bottom, 11, 2, ink)) { return false; }
+    if (!overTop || !overBottom) { return true; }
+    return filled(dc, x - 7, top, 2, 4, ink) && filled(dc, x + 6, top, 2, 4, ink)
+        && filled(dc, x - 7, bottom - 2, 2, 4, ink) && filled(dc, x + 6, bottom - 2, 2, 4, ink);
+}
+
+(:test)
+function raringTwoWeeksKeepsEveryDotWholeAtItsOwnHeight(logger as Test.Logger) as Boolean {
+    var lows = [-1, 0, 0, 0, 0, 7, 21, 43, 55, 60, 63, 84, 99, 100] as Array<Number>;
+    var highs = [-1, 0, 1, 3, 14, 19, 35, 57, 69, 60, 77, 98, 100, 100] as Array<Number>;
+    for (var a = 0; a < lows.size(); a++) {
+        var lo = lows[a];
+        var hi = highs[a];
+        var efforts = effortsNear(lo, hi);
+        for (var from = 0; from < efforts.size(); from += 7) {
+            // Each Effort on two neighbouring days, the second day picked.
+            var days = [] as Array<Dictionary>;
+            var read = [] as Array<Number>;
+            for (var i = 0; i < 14; i++) {
+                var e = efforts[(from + i / 2) % efforts.size()];
+                read.add(e);
+                days.add(fitDay(e, lo < 0 ? null : lo, lo < 0 ? null : hi, i % 2 == 0, false));
+            }
+            var dc = painted(days, 1);
+            for (var i = 0; i < 14; i++) {
+                var e = read[i];
+                var ok = dotIsWhole(dc, i, e, lo, hi);
+                if (ok && lo >= 0) { ok = aimShows(dc, i, e, lo, hi); }
+                if (!ok) {
+                    logger.debug("Effort " + e + " aim " + lo + "-" + hi + " column " + i);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 (:test)
 function raringTwoWeeksTellsItsMarksApartByShapeAndColour(logger as Test.Logger) as Boolean {
-    // Missing, no aim, estimated, on the top, a point under, well past, unread with an aim, a point over.
+    // Missing, no aim, estimated, on the top, a point under, well past, unread with an aim, a point over,
+    // on a narrow aim.
     var days = [fitDay(null, null, null, null, false), fitDay(30, null, null, false, false), fitDay(30, null, null, null, true),
         fitDay(69, 55, 69, true, false), fitDay(54, 55, 69, null, false), fitDay(92, 40, 52, null, false), fitDay(null, 40, 52, null, false),
-        fitDay(70, 55, 69, null, false)];
-    var dc = new PageDc();
-    Pages.RaringPages.drawFit(dc, days, null);
+        fitDay(70, 55, 69, null, false), fitDay(3, 0, 3, null, false)];
+    var dc = painted(days, null);
     var x = [] as Array<Number>;
     for (var i = 0; i < days.size(); i++) { x.add(Pages.RaringPages.column(i)); }
     var low = Pages.RaringPages.y(30);
     var top = Pages.RaringPages.y(69);
     var bottom = Pages.RaringPages.y(55);
-    Test.assert(discsAt(dc, x[0], low).size() == 0);
-    Test.assertEqual([Draw.paper, Draw.ex].toString(), discsAt(dc, x[1], low).toString());
-    Test.assertEqual([Draw.paper, Draw.ex, Draw.paper].toString(), discsAt(dc, x[2], low).toString());
-    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[3], top).toString());
-    Test.assertEqual([Draw.paper, Draw.ex].toString(), discsAt(dc, x[4], bottom + 4).toString());
-    Test.assertEqual([Draw.paper, Draw.caution].toString(), discsAt(dc, x[5], Pages.RaringPages.y(92)).toString());
-    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[7], top - 4).toString());
-    // Each dot keeps to its side of the limits: inside, under or over.
-    Test.assertEqual([top + 1, bottom - 1].toString(), rowsAt(dc, x[3], top).toString());
-    Test.assert(rowsAt(dc, x[4], bottom + 4)[0] == bottom + 4);
-    Test.assert(rowsAt(dc, x[5], Pages.RaringPages.y(92))[1] == Pages.RaringPages.y(52) - 4);
-    Test.assert(rowsAt(dc, x[7], top - 4)[1] == top - 4);
-    Test.assertEqual([0, 259].toString(), rowsAt(dc, x[1], low).toString());
+    Test.assert(dotAt(dc, x[0], low) == null);
+    Test.assert(dc.ops[dotAt(dc, x[1], low)][4] == Draw.ex);
+    Test.assert(dc.ops[dotAt(dc, x[3], top)][4] == Draw.good);
+    Test.assert(dc.ops[dotAt(dc, x[4], Pages.RaringPages.y(54))][4] == Draw.ex);
+    Test.assert(dc.ops[dotAt(dc, x[5], Pages.RaringPages.y(92))][4] == Draw.caution);
+    Test.assert(dc.ops[dotAt(dc, x[7], Pages.RaringPages.y(70))][4] == Draw.good);
+    // Only the estimate has a hole in it.
+    Test.assert(filledDisc(dc, x[2], low, 2, Draw.paper) && !filledDisc(dc, x[1], low, 2, Draw.paper));
     // Each limit lies just outside its range; a day without an aim has none.
     Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.ink));
     Test.assert(!filled(dc, x[1] - 5, top - 2, 11, 2, Draw.ink) && !filled(dc, x[2] - 5, top - 2, 11, 2, Draw.ink));
     Test.assert(filled(dc, x[6] - 5, Pages.RaringPages.y(52) - 2, 11, 2, Draw.ink));
+    // Strokes beside a dot only where it hides the whole aim.
+    Test.assert(!filled(dc, x[3] - 7, top - 2, 2, 4, Draw.ink) && !filled(dc, x[3] + 6, top - 2, 2, 4, Draw.ink));
+    Test.assert(filled(dc, x[8] - 7, Pages.RaringPages.y(3) - 2, 2, 4, Draw.ink) && filled(dc, x[8] + 6, Pages.RaringPages.y(0) - 1, 2, 4, Draw.ink));
     // Slept enough is solid; short of it has a black middle.
-    Test.assert(filled(dc, x[3] - 5, 177, 11, 11, Draw.sleep) && !filled(dc, x[3] - 2, 180, 5, 5, Draw.paper));
-    Test.assert(filled(dc, x[1] - 5, 177, 11, 11, Draw.sleep) && filled(dc, x[1] - 2, 180, 5, 5, Draw.paper));
+    Test.assert(filled(dc, x[3] - 5, 179, 11, 10, Draw.sleep) && !filled(dc, x[3] - 2, 182, 5, 4, Draw.paper));
+    Test.assert(filled(dc, x[1] - 5, 179, 11, 10, Draw.sleep) && filled(dc, x[1] - 2, 182, 5, 4, Draw.paper));
     // A picked day stands on white, its aim in black and its Effort as before.
-    dc = new PageDc();
-    Pages.RaringPages.drawFit(dc, days, 3);
-    var column = false;
-    for (var i = 0; i < dc.bars.size(); i++) { column = column || dc.bars[i][0] == x[3] - 7 && dc.bars[i][3] == Draw.ink; }
-    Test.assert(column);
+    dc = painted(days, 3);
+    Test.assert(filled(dc, x[3] - 7, 90, 15, 100, Draw.ink));
     Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.paper) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.paper));
     Test.assert(!filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink));
-    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[3], top).toString());
+    Test.assert(dc.ops[dotAt(dc, x[3], top)][4] == Draw.good);
     return true;
+}
+
+(:debug)
+function filledDisc(dc, x, y, r, colour) {
+    for (var i = 0; i < dc.ops.size(); i++) {
+        var o = dc.ops[i];
+        if (o[5] == r && o[0] == x - r && o[1] == y - r && o[4] == colour) { return true; }
+    }
+    return false;
 }

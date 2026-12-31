@@ -2215,8 +2215,7 @@ class ChartsDc extends TextDc {
     var circles = [];
     var rects = [];
     var outlines = 0;
-    private var _colour;
-    private var _clip = null;
+    var _colour;
 
     function initialize() { TextDc.initialize(); }
     function setColor(fg, bg) { _colour = fg; }
@@ -2227,8 +2226,7 @@ class ChartsDc extends TextDc {
     function drawArc(x, y, r, direction, from, to) {}
     function fillRoundedRectangle(x, y, w, h, r) { bars.add([x, y, w, _colour]); }
     function drawLine(x, y, tx, ty) { segments.add([x, y, tx, ty, _colour]); }
-    function setClip(x, y, w, h) { _clip = [y, y + h - 1]; }
-    function fillCircle(x, y, r) { circles.add([x, y, _colour, _clip]); }
+    function fillCircle(x, y, r) { circles.add([x, y, _colour]); }
     function drawText(x, y, font, t, just) {
         text.add([x, t, _colour]);
         colours[t] = _colour;
