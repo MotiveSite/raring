@@ -111,7 +111,8 @@ module Collect {
             var end = weigh ? Clock.start(d + 1, tz) : now;
             if (end > now) { end = now; }
             var tally = new Tally(cursor, end, rest, max, null);
-            var it = Source.hr(cursor, now);
+            // From one hold back: the reading before the cursor may still speak past it.
+            var it = Source.hr(cursor - Zones.HOLD, now);
             var reached = end;
             if (it == null) {
                 if (Log.changed("hr", hour)) { Log.obs("hr", null, "na", "SensorHistory.getHeartRateHistory", now, null); }
@@ -136,7 +137,7 @@ module Collect {
             if (end == now) {
                 // Time the watch has handed over no reading for yet is read again: its history
                 // can trail the clock. A reading speaks for no longer than Zones.HOLD.
-                if (tally.samples > 0) { cursor = tally.last + Zones.HOLD < end ? tally.last + Zones.HOLD : end; }
+                if (tally.last > 0) { cursor = tally.last + Zones.HOLD < end ? tally.last + Zones.HOLD : end; }
                 break;
             }
             cursor = end;

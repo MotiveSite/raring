@@ -3,6 +3,7 @@
 ## Unreleased
 
 - In the watch app, Bigger picture no longer crashes when you weigh in nearly every day: with more than about 80 days of readings, its overview and Weight pages could run past the watch's time limit.
+- In the watch app, Exertion no longer leaves out some of your heart rate between one check and the next, so the same day can read a little higher than before.
 - In the watch app, Stress's Last hour no longer calls an old gap current, says "Couldn't read history" when it cannot refresh an old chart, and where it read "Gap" now says "No history" with the times when the chart ends early, or "No readings" for a gap inside it.
 - In the watch app, Stress today answers as soon as any time since 7 am is measured, without waiting for two hours. It leads with the time in medium or high stress and how much was measured, and a swipe further shows the time in Resting, Low, Medium and High. Time between a reading on each side of a range boundary now counts, half to each, where it used to be left out.
 - In the watch app, Fitness Age now shows the latest figure Garmin has, with its date, instead of staying empty or old when Garmin dates it before the day Raring asked about. Its 30-day change is hidden once the figure is more than a week old.

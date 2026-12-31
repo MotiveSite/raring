@@ -80,6 +80,12 @@ class Tally {
             if (s != null) {
                 var t = s.when.value();
                 if (t < f) {
+                    // A collector pass (its ring is open) follows an earlier one, so what is left of the last
+                    // reading's hold is still to count. A workout counts its own readings only.
+                    if (ring != null && n == 0 && t > f - Zones.HOLD) {
+                        at = t;
+                        held = s.data;
+                    }
                     s = it.next();
                     continue;
                 }
@@ -93,6 +99,8 @@ class Tally {
                 var sec = when - at;
                 if (!stop && sec > wide) { wide = sec; }
                 if (sec > Zones.HOLD) { sec = Zones.HOLD; }
+                // An earlier pass counted the part before the window.
+                if (at < f) { sec -= f - at; }
                 if (sec > 0 && held != null && held >= Zones.HR_MIN && held <= Zones.HR_MAX) {
                     seen += sec;
                     if (span != null) {

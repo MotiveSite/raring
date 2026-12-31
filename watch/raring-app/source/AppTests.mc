@@ -228,6 +228,264 @@ function appLongWindowReadsInPasses(logger as Test.Logger) as Boolean {
     return true;
 }
 
+// A heart-rate history on a grid from `start` to `stop`, less its holes, handed over `lag` seconds late.
+// Like the watch's, it holds the same samples wherever a read starts.
+(:debug)
+module PassFeed {
+    var start;
+    var stop;
+    var every;
+    var lag;
+    var varied;
+    var holes;
+
+    function begin(from, to, spacing) {
+        fresh();
+        start = from;
+        stop = to;
+        every = spacing;
+        lag = 0;
+        varied = true;
+        holes = [];
+        Store.put("cs", {"at" => from});
+        Source.feed = new Lang.Method(PassFeed, :feed);
+        Source.stepsFeed = 0;
+    }
+
+    function end() {
+        Source.feed = null;
+        Source.stepsFeed = null;
+    }
+
+    function feed(from, now) {
+        var t = from <= start ? start : start + (from - start + every - 1) / every * every;
+        return new PassIter(t, now - lag < stop ? now - lag : stop);
+    }
+
+    // One uninterrupted tally up to `to` of every reading, however late it came.
+    function whole(to) {
+        var late = lag;
+        lag = 0;
+        var t = new Tally(start, to, Source.usualRestingHr(), Source.maxHr(), null);
+        t.consume(feed(start, to), 100000);
+        lag = late;
+        return t;
+    }
+
+    // Passes at `first`, then every `step` seconds up to `last`. After each, the days hold what one tally
+    // up to the cursor holds.
+    function run(first, step, last) {
+        var tz = Clock.offset(start);
+        var d = Clock.day(start, tz);
+        var midnight = Clock.start(d + 1, tz);
+        var cursor = start;
+        for (var now = first; now <= last; now += step) {
+            // Each pass reads its cursor and days back from storage, as after a restart.
+            Store.flush();
+            var read = Collect.measure(now, tz);
+            while (!read[1]) { read = Collect.measure(now, tz); }
+            cursor = read[0];
+            var one = whole(cursor);
+            var a = Store.day(d);
+            var b = Store.day(d + 1);
+            var c = Score.num(a == null ? null : a["c"]) + Score.num(b == null ? null : b["c"]);
+            var w = Score.num(a == null ? null : a["t"]) + Score.num(b == null ? null : b["t"]);
+            Test.assertEqualMessage(one.covered, c.toNumber(), "covered " + every + "/" + step + " at " + (now - start));
+            Test.assertMessage((w - one.weighted).abs() < 0.01, "weighted " + every + "/" + step + " at " + (now - start));
+            if (cursor > midnight) {
+                Test.assertEqualMessage(whole(midnight).covered, a["c"].toNumber(), "covered before midnight");
+            }
+        }
+        return cursor;
+    }
+
+    // Each pass offset in the temporal event's five minutes, over an hour.
+    function offsets(spacing) {
+        var at = [0, 1, 17, 59, 119];
+        for (var i = 0; i < at.size(); i++) {
+            begin(T0, T0 + 3600, spacing);
+            run(T0 + 300 + at[i], 300, T0 + 4200);
+        }
+        end();
+    }
+}
+
+(:debug)
+class PassIter {
+    var _t;
+    var _last;
+    function initialize(t, last) {
+        _t = t;
+        _last = last;
+    }
+    function next() {
+        while (_t <= _last) {
+            var t = _t;
+            _t += PassFeed.every;
+            var held = true;
+            for (var i = 0; i < PassFeed.holes.size(); i++) {
+                var s = t - PassFeed.start;
+                if (s >= PassFeed.holes[i][0] && s < PassFeed.holes[i][1]) { held = false; }
+            }
+            if (held) {
+                return new FakeSample(t, !PassFeed.varied || (t - PassFeed.start) / PassFeed.every % 5 == 0 ? 165 : 110);
+            }
+        }
+        return null;
+    }
+}
+
+(:test)
+function appPassesLoseNothingBetweenOneAnother(logger as Test.Logger) as Boolean {
+    // A reading a minute and a pass at 17 s past it: none of the 43 s to the next reading is lost.
+    PassFeed.begin(T0, T0 + 3600, 60);
+    PassFeed.varied = false;
+    var cursor = PassFeed.run(T0 + 317, 300, T0 + 3917);
+    var d = Clock.day(T0, Clock.offset(T0));
+    logger.debug("covered " + Store.day(d)["c"] + " of " + (cursor - T0) + " s");
+    Test.assertEqual(cursor - T0, Store.day(d)["c"]);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appSplitPassesMatchOneTallyOfFrequentReadings(logger as Test.Logger) as Boolean {
+    PassFeed.offsets(10);
+    PassFeed.offsets(30);
+    return true;
+}
+
+(:test)
+function appSplitPassesMatchOneTallyOfReadingsWithinTheHold(logger as Test.Logger) as Boolean {
+    PassFeed.offsets(60);
+    PassFeed.offsets(90);
+    PassFeed.offsets(120);
+    return true;
+}
+
+(:test)
+function appSplitPassesMatchOneTallyOfReadingsBeyondTheHold(logger as Test.Logger) as Boolean {
+    PassFeed.offsets(150);
+    PassFeed.offsets(300);
+    return true;
+}
+
+(:test)
+function appPassesWithoutAReadingCountNothingTwice(logger as Test.Logger) as Boolean {
+    // Passes closer together than the readings, some of them exactly on one.
+    var steps = [[60, 30, 0], [60, 30, 17], [90, 40, 0], [150, 50, 0], [60, 100, 40]];
+    for (var i = 0; i < steps.size(); i++) {
+        PassFeed.begin(T0, T0 + 900, steps[i][0]);
+        PassFeed.run(T0 + steps[i][1] + steps[i][2], steps[i][1], T0 + 1200);
+    }
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appSplitPassesLeaveRealGapsEmpty(logger as Test.Logger) as Boolean {
+    var d = Clock.day(T0, Clock.offset(T0));
+    var at = [0, 17, 119];
+    for (var i = 0; i < at.size(); i++) {
+        // Dropouts, one across a pass, and twenty minutes off the wrist.
+        PassFeed.begin(T0, T0 + 3600, 60);
+        PassFeed.varied = false;
+        PassFeed.holes = [[240, 480], [600, 780], [1500, 2700]];
+        var cursor = PassFeed.run(T0 + 300 + at[i], 300, T0 + 3900 + at[i]);
+        // Holes of four, three and twenty minutes, less the hold of the reading before each.
+        Test.assertEqual(T0 + 3600 + Zones.HOLD, cursor);
+        Test.assertEqual(3600 + Zones.HOLD - 180 - 120 - 1140, Store.day(d)["c"]);
+    }
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appSplitPassesDivideAReadingAtMidnight(logger as Test.Logger) as Boolean {
+    var tz = Clock.offset(T0);
+    var midnight = Clock.start(Clock.day(T0, tz) + 1, tz);
+    var holes = [[], [[1740, 1860]], [[1740, 2400]]];
+    var at = [0, 17, 100];
+    for (var i = 0; i < holes.size(); i++) {
+        for (var j = 0; j < at.size(); j++) {
+            // Readings 43 s either side of midnight.
+            PassFeed.begin(midnight - 1757, midnight + 1800, 60);
+            PassFeed.holes = holes[i];
+            PassFeed.run(midnight - 1500 + at[j], 300, midnight + 2100 + at[j]);
+        }
+    }
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appLateReadingsAreNotCountedTwice(logger as Test.Logger) as Boolean {
+    var d = Clock.day(T0, Clock.offset(T0));
+    var late = [17, 60, 130, 600];
+    var every = [60, 90];
+    for (var i = 0; i < late.size(); i++) {
+        for (var j = 0; j < every.size(); j++) {
+            PassFeed.begin(T0, T0 + 3600, every[j]);
+            PassFeed.lag = late[i];
+            PassFeed.varied = false;
+            var cursor = PassFeed.run(T0 + 317, 300, T0 + 4517);
+            Test.assert(Store.day(d)["c"] == cursor - T0 && cursor >= T0 + 3600);
+        }
+    }
+    // Readings that turn up after later ones add nothing behind the cursor, neither twice nor at all.
+    PassFeed.begin(T0, T0 + 1800, 60);
+    PassFeed.varied = false;
+    PassFeed.holes = [[480, 600]];
+    var tz = Clock.offset(T0);
+    Collect.measure(T0 + 617, tz);
+    var before = Store.day(d)["c"];
+    PassFeed.holes = [];
+    Collect.measure(T0 + 617, tz);
+    Test.assertEqual(before, Store.day(d)["c"]);
+    var end = Collect.measure(T0 + 917, tz)[0];
+    // The minute before the reading at 600 s was empty when the cursor passed it, and stays so.
+    Test.assertEqual(end - T0 - 60, Store.day(d)["c"]);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appSampleLimitedPassesCountEachSecondOnce(logger as Test.Logger) as Boolean {
+    // A dense backlog read a limit at a time, some limits ending between readings of a hold.
+    PassFeed.begin(T0, T0 + 1800, 1);
+    var tz = Clock.offset(T0);
+    var d = Clock.day(T0, tz);
+    var passes = 1;
+    while (!Collect.measure(T0 + 1917, tz)[1]) { passes++; }
+    var one = PassFeed.whole(Store.get("cs")["at"]);
+    Test.assert(passes == 6 && Store.day(d)["c"] == one.covered);
+    Test.assert((Store.day(d)["t"] - one.weighted).abs() < 0.05);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appAWorkoutCountsNoReadingFromBeforeItsStart(logger as Test.Logger) as Boolean {
+    var tz = Clock.offset(T0);
+    var d = Clock.day(T0, tz);
+    // Readings at 43 s before the start and 17 s after it.
+    PassFeed.begin(T0 - 1243, T0 + 3600, 60);
+    Collect.ingest([[Activity.SPORT_RUNNING, T0, 1800]], T0 + 3600, tz);
+    var row = Store.day(d)["as"][0];
+    // Also when the history hands over the reading before the start.
+    var one = new Tally(T0, T0 + 1800, Source.usualRestingHr(), Source.maxHr(), null);
+    one.consume(PassFeed.feed(T0 - Zones.HOLD, T0 + 3600), 100000);
+    Test.assert(one.covered == 1783 && row[6] == one.weighted);
+    // The ring of overnight bins takes a pass's own readings, not the one carried into it.
+    Overnight.open();
+    var next = new Tally(T0, T0 + 10, 50, 190, null);
+    next.consume(PassFeed.feed(T0 - Zones.HOLD, T0 + 10), 360);
+    Test.assert(next.covered == 10 && next.samples == 0 && Overnight._n == 0);
+    Overnight.close();
+    PassFeed.end();
+    return true;
+}
+
 (:test)
 function appExertionAndTheAim(logger as Test.Logger) as Boolean {
     fresh();
@@ -2815,7 +3073,7 @@ module CatchUpFeed {
     function start(now, i) { return now - 18000 - i * 3600; }
 
     function pulse(from, now) {
-        if (from >= now - PULSE_SPAN) { return samples(from, now, 10, 55); }
+        if (from >= now - PULSE_SPAN - Zones.HOLD) { return samples(from, now, 10, 55); }
         return samples(from, from + 1800, 10, 145);
     }
 
