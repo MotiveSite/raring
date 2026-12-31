@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+"""A real-time, stateful trial of the watch app and Raring Face in the Connect IQ simulator.
+
+    nix develop .#watch -c scripts/watch-trial.py build ROOT
+    nix develop .#watch -c scripts/watch-trial.py start ROOT [--hours 48]
+    scripts/watch-trial.py status ROOT
+    scripts/watch-trial.py stop ROOT
+
+`start` stays in the foreground as the trial's supervisor, inside scripts/watch-trial-sandbox.sh and a
+memory- and CPU-capped scope. The app is installed, set up once, closed, and never opened again; Raring
+Face stays up like a worn watch face, and the simulator runs the app's background service on its own
+timer. The Garmin data is invented and served on the sandbox's loopback. Nothing is ever restarted: if the
+simulator or a helper dies, the trial records it and ends.
+
+ROOT/events.jsonl marks each event's source: `native` (the simulator did it unprompted), `driven` (the
+supervisor fired a simulator menu action), `injected` (an input this trial made up) or `check`.
+"""
+import argparse
+import gzip
+import hashlib
+import importlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+SCRIPTS = Path(__file__).resolve().parent
+REPO = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+garmin = importlib.import_module('watch-trial-garmin')
+plan = importlib.import_module('watch-trial-plan')
+store = importlib.import_module('watch-trial-store')
+
+DEVICE = 'fenix9prosolar47mm'
+ZONE = 'America/Toronto'
+EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
+CHECKPOINTS = ('00:10', '05:00', '08:15', '09:15', '12:00', '16:00', '19:00', '22:00')
+# A background pass is due every five minutes; three missed is a stall.
+STALE = 960
+ERRORS = re.compile(r'Error:|Out Of Memory|Unexpected Type|Watchdog Tripped|Stack Overflow|Symbol Not Found|'
+                    r'Unhandled Exception|Too Many (Objects|Arguments)|Permission Required', re.I)
+
+
+class Failure(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise Failure(message)
+
+
+def run(command, **kwargs):
+    return subprocess.run(command, check=True, **kwargs)
+
+
+# ---------------------------------------------------------------- build (outside the sandbox)
+
+def credentials(root):
+    """A test certificate authority and server certificate in ROOT/tls, and a disposable signing key."""
+    tls = root / 'tls'
+    quiet = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', '/CN=Raring trial CA',
+         '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', tls / 'ca.key', '-out', tls / 'ca.pem'], **quiet)
+    run(['openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', f'/CN={garmin.HOST}',
+         '-keyout', tls / 'server.key', '-out', tls / 'server.csr'], **quiet)
+    (tls / 'server.ext').write_text(f'subjectAltName=DNS:{garmin.HOST}\nextendedKeyUsage=serverAuth\n')
+    run(['openssl', 'x509', '-req', '-in', tls / 'server.csr', '-CA', tls / 'ca.pem', '-CAkey', tls / 'ca.key',
+         '-CAcreateserial', '-days', '30', '-extfile', tls / 'server.ext', '-out', tls / 'server.pem'], **quiet)
+    key = root / 'disposable.der'
+    pem = subprocess.run(['openssl', 'genrsa', '4096'], check=True, capture_output=True).stdout
+    run(['openssl', 'pkcs8', '-topk8', '-inform', 'PEM', '-outform', 'DER', '-nocrypt', '-out', key], input=pem)
+    return key
+
+
+def build(root):
+    require(os.environ.get('RARING_WATCH_SHELL') == '1', 'run in the pinned watch shell')
+    require(not root.exists(), f'{root} exists; a trial never reuses one')
+    for name in ('tls', 'prg', 'src/watch'):
+        (root / name).mkdir(parents=True)
+    root.chmod(0o700)
+    key = credentials(root)
+
+    zone = ZoneInfo(ZONE)
+    first = datetime.now(zone).date()
+    work = plan.workouts(first, ZONE)
+
+    def at(offset, hour, minute=0):
+        day = first + timedelta(days=offset)
+        return int(datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).timestamp())
+
+    scenario = {
+        'zone': ZONE, 'first': str(first), 'workouts': work,
+        # HRV two hours behind sleep on the second morning; both late on the third. Others at wake + 30 min.
+        'arrivals': {str(first + timedelta(days=1)): {'hrv': at(1, 9)},
+                     str(first + timedelta(days=2)): {'sleep': at(2, 8), 'hrv': at(2, 8)}},
+        'faults': [{'from': at(0, 23, 30), 'to': at(1, 0, 40), 'status': 503}],
+    }
+    (root / 'plan.json').write_text(json.dumps(scenario, indent=1))
+
+    revision = subprocess.check_output(['git', '-C', REPO, 'rev-parse', 'HEAD'], text=True).strip()
+    changed = subprocess.check_output(['git', '-C', REPO, 'status', '--porcelain', '--', 'watch'], text=True)
+    require(not changed, 'watch/ has uncommitted changes; the trial names an exact revision')
+
+    for name in ('raring-app', 'shared'):
+        shutil.copytree(REPO / 'watch' / name, root / 'src/watch' / name, ignore=shutil.ignore_patterns('gen'))
+    app = root / 'src/watch/raring-app'
+    (app / 'source/TrialInputs.mc').write_text(plan.overlay(work))
+    main = app / 'source/RaringApp.mc'
+    text = main.read_text()
+    for before, after in (
+            ('function getServiceDelegate() { return [new RaringService()]; }',
+             'function getServiceDelegate() { TrialInputs.install(); return [new RaringService()]; }'),
+            ('function getInitialView() { return Launch.open(self); }',
+             'function getInitialView() { TrialInputs.install(); return Launch.open(self); }')):
+        require(text.count(before) == 1, 'RaringApp.mc no longer matches the trial overlay')
+        text = text.replace(before, after)
+    main.write_text(text)
+    (app / 'gen').mkdir()
+    (app / 'gen/BuildInfo.mc').write_text(subprocess.check_output(
+        ['bash', SCRIPTS / 'watch-build-info.sh', f'{first} {revision[:7]}+trial', 'null'], text=True))
+    run([REPO / 'scripts/heavy', '--memory-gb', '3', 'monkeyc', '-f', 'monkey.jungle', '-d', DEVICE, '-y', key,
+         '-o', root / 'prg/RARING-APP.prg', '-r', '-O', '2z', '-w'], cwd=app)
+    run([REPO / 'scripts/heavy', '--memory-gb', '3', SCRIPTS / 'watch-build.sh', 'raring-face', DEVICE], cwd=REPO,
+        env={**os.environ, 'CIQ_DEVELOPER_KEY': str(key), 'WATCH_BUILD_OUT_DIR': str(root / 'prg')})
+    hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root / 'prg').glob('*.prg'))}
+    (root / 'build.json').write_text(json.dumps({
+        'revision': revision, 'device': DEVICE, 'sdk': subprocess.check_output(['ciq-sdk-home'], text=True).strip(),
+        'packages': hashes,
+        'app_overlay': 'Source.feed and Source.activityFeed replaced by invented readings; strength completion '
+                       'receipts added by the overlay; everything else is release code'}, indent=1))
+    print(json.dumps(hashes, indent=1))
+
+
+# ---------------------------------------------------------------- supervisor (inside the sandbox)
+
+class Trial:
+    def __init__(self, root, hours):
+        self.root = root
+        self.tmp = root / 'tmp'
+        self.plan = json.loads((root / 'plan.json').read_text())
+        self.zone = ZoneInfo(self.plan['zone'])
+        self.hours = hours
+        self.children = []
+        self.events = open(root / 'events.jsonl', 'a', buffering=1)
+        self.requests = open(root / 'requests.jsonl', 'a', buffering=1)
+        self.lock = threading.Lock()
+        self.last_request = 0
+        self.state = {'status': 'starting', 'checks_passed': 0, 'checks_failed': 0, 'publishes': 0, 'stalls': 0,
+                      'driven': 0, 'app_errors': 0}
+        self.log_at = {}
+        self.simulator = None
+        self.keys = json.loads((Path.home() / f'.Garmin/ConnectIQ/Devices/{DEVICE}/simulator.json').read_text())
+        work = self.plan['workouts']
+        self.world = garmin.World(self.plan['zone'], self.plan['arrivals'], self.plan['faults'],
+                                  bpm=lambda when: plan.bpm(when, work, self.plan['zone']))
+
+    def local(self, when):
+        return datetime.fromtimestamp(when, self.zone)
+
+    def event(self, source, kind, **detail):
+        now = int(time.time())
+        row = {'at': now, 'local': self.local(now).isoformat(timespec='seconds'), 'source': source, 'kind': kind,
+               **detail}
+        with self.lock:
+            self.events.write(json.dumps(row, default=str) + '\n')
+        return row
+
+    def save_state(self, **changes):
+        self.state.update(changes, heartbeat=int(time.time()))
+        temp = self.root / 'state.json.new'
+        temp.write_text(json.dumps(self.state, indent=1))
+        temp.replace(self.root / 'state.json')
+
+    def record_request(self, row):
+        self.last_request = time.time()
+        with self.lock:
+            self.requests.write(json.dumps(row) + '\n')
+
+    def spawn(self, name, command, **kwargs):
+        log = open(self.root / f'{name}.log', 'ab')
+        child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, **kwargs)
+        self.children.append((name, child))
+        return child
+
+    def wait(self, predicate, seconds, message):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            require(self.simulator is None or self.simulator.poll() is None, 'simulator exited during ' + message)
+            require(not (self.root / 'stop').exists(), 'stop requested during ' + message)
+            if value := predicate():
+                return value
+            time.sleep(0.5)
+        raise Failure('timed out: ' + message)
+
+    def pause(self, seconds):
+        time.sleep(seconds)
+
+    # ---- the simulator's window
+
+    def window_ready(self):
+        return self.simulator is not None and any(n == 'xvfb' and c.poll() is None for n, c in self.children)
+
+    def window(self, name='^CIQ Simulator'):
+        found = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', name], capture_output=True,
+                               text=True, timeout=10).stdout.split()
+        return found[0] if found else None
+
+    def tap(self, x, y):
+        run(['xdotool', 'mousemove', str(x), str(y)], timeout=10)
+        self.pause(0.3)
+        run(['xdotool', 'mousedown', '1'], timeout=10)
+        self.pause(0.15)
+        run(['xdotool', 'mouseup', '1'], timeout=10)
+        self.pause(1)
+
+    def key(self, name):
+        run(['xdotool', 'key', name], timeout=10)
+        self.pause(0.4)
+
+    def button(self, name):
+        spot = next(k['location'] for k in self.keys['keys'] if k['id'] == name)
+        self.tap(1 + spot['x'] + spot['width'] // 2, 26 + spot['y'] + spot['height'] // 2)
+
+    def screenshot(self, path):
+        run(['import', '-window', 'root', '-crop', '480x620+0+0', str(path)], timeout=30)
+
+    def fire_activity_completed(self):
+        """Simulation > Background Events > Raring > Activity Completed Event, as verified by hand.
+
+        The simulator always reports a treadmill run, so this vouches for no strength session.
+        """
+        before = len(store.storage(self.tmp).get('cr') or [])
+        self.tap(160, 12)
+        self.tap(214, 155)
+        require(self.window('^Background Events'), 'the Background Events dialog did not open')
+        self.tap(337, 323)
+        self.key('Up')
+        self.key('Return')
+        self.pause(0.6)
+        self.tap(200, 256)
+        for _ in range(8):
+            self.key('Down')
+        self.key('Return')
+        self.pause(0.6)
+        self.tap(300, 369)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            rows = store.storage(self.tmp).get('cr') or []
+            if len(rows) > before or (rows and rows[-1][0] >= time.time() - 30):
+                return True
+            self.pause(1)
+        if self.window('^Background Events'):
+            self.tap(209, 369)
+        return False
+
+    # ---- one-time setup: the only times the app is ever in front
+
+    def close_app(self, monkeydo):
+        for _ in range(4):
+            if monkeydo.poll() is not None:
+                return
+            self.button('esc')
+            self.pause(4)
+        # File > Kill App
+        self.tap(20, 12)
+        self.tap(75, 62)
+        self.wait(lambda: monkeydo.poll() is not None, 60, 'closing the app')
+
+    def setup(self):
+        run(['xauth', '-q', 'add', ':100', 'MIT-MAGIC-COOKIE-1', os.urandom(16).hex()], timeout=10)
+        self.spawn('xvfb', ['Xvfb', ':100', '-auth', os.environ['XAUTHORITY'], '-screen', '0', '1280x1024x24',
+                            '-nolisten', 'tcp', '-nolisten', 'unix'])
+        garmin.serve(self.world, self.root / 'tls', self.record_request, time.time)
+        config = Path.home() / '.Garmin/ConnectIQ/simulator.ini'
+        config.write_text('Glance=0\n')
+        logs = store.apps_dir(self.tmp) / 'LOGS'
+        logs.mkdir(parents=True)
+        app_log = logs / 'RARING-APP.TXT'
+        app_log.touch()
+        self.pause(1)
+        self.simulator = self.spawn('sim', ['simulator'], cwd=self.root)
+
+        def listening():
+            return any(line.split()[1].endswith(':04D2') and line.split()[3] == '0A'
+                       for line in Path('/proc/net/tcp').read_text().splitlines()[1:])
+
+        self.wait(listening, 180, 'the simulator transport')
+        prg = self.root / 'prg'
+        self.event('driven', 'install', package='RARING-APP.prg')
+        first = self.spawn('app', ['monkeydo', prg / 'RARING-APP.prg', DEVICE], cwd=self.root)
+        self.wait(lambda: 'PUBLISH 2' in app_log.read_text(errors='replace'), 240, 'the first launch')
+        self.pause(3)
+        self.tap(208, 391)
+        self.pause(5)
+        if not store.storage(self.tmp).get('rv'):
+            for name in ('down', 'down', 'down', 'enter'):
+                self.button(name)
+            self.pause(4)
+        require(store.storage(self.tmp).get('rv'), 'the weekly goals were not accepted')
+        self.event('driven', 'goals accepted', goals=store.storage(self.tmp).get('gl'))
+        self.screenshot(self.root / 'setup-1-goals-kept.png')
+        self.close_app(first)
+        self.pause(3)
+        self.screenshot(self.root / 'setup-2-closed.png')
+
+        settings = store.apps_dir(self.tmp) / 'SETTINGS/RARING-APP.SET'
+        settings.unlink(missing_ok=True)
+        run([sys.executable, '-B', SCRIPTS / 'personal-key-settings', settings],
+            input=garmin.API_KEY + '\n', text=True, stdout=subprocess.DEVNULL, timeout=30)
+        self.event('injected', 'synthetic key written to the closed app settings')
+
+        check = importlib.import_module('watch-personal-check')
+        launcher = self.root / 'launcher'
+        launcher.mkdir()
+        os.environ['WATCH_PRIVATE_CIQ_FHS'] = os.environ['WATCH_TRIAL_CIQ_FHS']
+        env = dict(os.environ)
+        check.cold_launcher(env, launcher, 'RARING-APP')
+        self.event('driven', 'open once to import history')
+        # The package alone: monkeydo would push a settings file beside it, which the cold launcher refuses.
+        shutil.copyfile(prg / 'RARING-APP.prg', launcher / 'RARING-APP.prg')
+        second = self.spawn('app', [launcher / 'monkeydo', launcher / 'RARING-APP.prg', DEVICE], env=env,
+                            cwd=launcher)
+        self.pause(30)
+        self.screenshot(self.root / 'setup-3-reopened.png')
+        # Unexplained: this cold reopen shows the first-run goals although they are stored, and the import waits.
+        self.tap(208, 391)
+        self.event('driven', 'tapped Keep this week again after the cold reopen')
+        self.wait(lambda: store.storage(self.tmp).get('historyImported') and time.time() - self.last_request > 45,
+                  1200, 'the history import')
+        self.screenshot(self.root / 'setup-4-imported.png')
+        self.close_app(second)
+        self.event('driven', 'app closed; it is not opened again')
+
+        self.event('driven', 'install and show Raring Face', package='RARING-FACE.prg')
+        face_log = self.root / 'face.log'
+        self.spawn('face', ['monkeydo', prg / 'RARING-FACE.prg', DEVICE], cwd=self.root)
+        self.wait(lambda: face_log.exists() and 'RaringFace' in face_log.read_text(errors='replace'), 180,
+                  'the face')
+        self.pause(5)
+        require(store.storage(self.tmp).get('personalKey'), 'installing the face lost the app storage')
+        self.screenshot(self.root / 'setup-5-face.png')
+
+    # ---- checks
+
+    def check(self, name, problems, **detail):
+        key = 'checks_failed' if problems else 'checks_passed'
+        self.state[key] += 1
+        self.event('check', name, passed=not problems, problems=problems, **detail)
+
+    def checkpoint(self, label):
+        now = int(time.time())
+        day = self.local(now).date()
+        values = store.storage(self.tmp)
+        published = store.publications(self.tmp)
+        folder = self.root / 'checkpoints' / f'{self.local(now):%Y%m%d-%H%M}-{label}'
+        folder.mkdir(parents=True, exist_ok=True)
+        self.screenshot(folder / 'face.png')
+        kept = {k: v for k, v in values.items() if k not in ('personalKey', 'personalToken', 'hb')}
+        with gzip.open(folder / 'storage.json.gz', 'wt') as out:
+            json.dump(kept, out, default=list)
+        (folder / 'publications.json').write_text(json.dumps(published, ensure_ascii=False, indent=1))
+
+        recovery = published.get(0, '').split('|')
+        problems = []
+        if len(recovery) < 3:
+            problems.append('no Recovery publication')
+        elif now - int(recovery[1]) > STALE:
+            problems.append(f'publication is {now - int(recovery[1])} s old')
+        self.check('freshness', problems, checkpoint=label, published=published)
+
+        number = day.toordinal() - EPOCH_ORDINAL
+        record = values.get(f'd{number}') or {}
+        arrived = [self.world.arrived(day, kind, now - 900) for kind in ('sleep', 'hrv')]
+        expected = garmin.night(day)
+        if all(arrived):
+            problems = []
+            for field, want, slack in (('sl', expected['sleep_s'] // 60, 0), ('hv', expected['hrv'], 0),
+                                       ('nd', expected['need_min'], 0), ('ss', expected['score'], 0),
+                                       ('rh', garmin.low_heart(day), 1)):
+                got = record.get(field)
+                if got is None or abs(got - want) > slack:
+                    problems.append(f'{field}={got}, expected {want}')
+            shown = recovery[2] if len(recovery) > 2 else None
+            if not isinstance(record.get('rc'), int) or shown != str(record.get('rc')):
+                problems.append(f"Recovery stored {record.get('rc')}, published {shown}")
+            self.check('night scored', problems, checkpoint=label, day=str(day), recovery=record.get('rc'),
+                       inputs={k: record.get(k) for k in ('sl', 'hv', 'nd', 'ss', 'rh')})
+        elif not self.world.arrived(day, 'hrv', now):
+            problems = [] if record.get('rc') is None and (len(recovery) < 3 or recovery[2] == '—') else [
+                f"Recovery {record.get('rc')} / published {recovery[2:3]} before HRV arrived"]
+            self.check('no score before the night arrives', problems, checkpoint=label, day=str(day))
+
+        zones = values.get('trialZones')
+        if zones:
+            rows = {r[0]: r for k, v in values.items() if re.fullmatch(r'd\d+', k) and isinstance(v, dict)
+                    for r in (v.get('as') or [])}
+            problems, totals = plan.check_rows(self.plan['workouts'], rows, zones, now)
+            self.check('workout credit', problems, checkpoint=label, expected_so_far=totals,
+                       rows=sorted(r[:6] for r in rows.values()), zones=zones)
+
+    # ---- the long wait
+
+    def schedule(self):
+        first = date.fromisoformat(self.plan['first'])
+        start, end = self.state['start'], self.state['end']
+        due = []
+        for offset in range(int(self.hours // 24) + 3):
+            day = first + timedelta(days=offset)
+            for clock in CHECKPOINTS:
+                hour, minute = map(int, clock.split(':'))
+                when = datetime(day.year, day.month, day.day, hour, minute, tzinfo=self.zone).timestamp()
+                due.append((int(when), 'checkpoint', clock.replace(':', '')))
+        for i, row in enumerate(self.plan['workouts']):
+            finish = row['start'] + row['seconds']
+            self.event('injected', 'workout scheduled', name=row['name'], start=self.local(row['start']).isoformat(),
+                       minutes=row['seconds'] // 60, sport=row['sport'], vouched=row['vouched'], drive=row['drive'])
+            if row['drive']:
+                due.append((finish + 60, 'drive', i))
+            due.append((finish + 720, 'checkpoint', f'after-workout-{i}'))
+        for name, rows in self.plan['arrivals'].items():
+            self.event('injected', 'late night data', day=name,
+                       arrives={k: self.local(v).isoformat() for k, v in rows.items()})
+        for fault in self.plan['faults']:
+            self.event('injected', 'server fault window', status=fault['status'],
+                       start=self.local(fault['from']).isoformat(), end=self.local(fault['to']).isoformat())
+        due.append((start + 1500, 'checkpoint', 'settled'))
+        due.append((end - 60, 'checkpoint', 'final'))
+        return sorted((d for d in due if start < d[0] < end), key=lambda d: d[0])
+
+    def scan_logs(self):
+        logs = [self.root / n for n in ('sim.log', 'app.log', 'face.log')]
+        logs += list((store.apps_dir(self.tmp) / 'LOGS').glob('*'))
+        for path in logs:
+            size = path.stat().st_size if path.exists() else 0
+            seen = self.log_at.get(path, 0)
+            if size < seen:
+                seen = 0
+            if size > seen:
+                with open(path, 'rb') as handle:
+                    handle.seek(seen)
+                    text = handle.read(1 << 20).decode(errors='replace')
+                for line in text.splitlines():
+                    if ERRORS.search(line):
+                        self.state['app_errors'] += 1
+                        if self.state['app_errors'] <= 200:
+                            self.event('native', 'error line', file=path.name, line=line[:300])
+            # The simulator's own logs are bounded here; the app bounds its file itself.
+            if path.parent == self.root and size > 5_000_000:
+                shutil.copyfile(path, path.with_suffix('.log.1'))
+                os.truncate(path, 0)
+                size = 0
+            self.log_at[path] = size
+
+    def health(self):
+        rss = 0
+        for status in Path('/proc').glob('[0-9]*/status'):
+            try:
+                match = re.search(r'VmRSS:\s+(\d+)', status.read_text())
+            except OSError:
+                continue
+            rss += int(match[1]) if match else 0
+        used = sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file())
+        return {'memory_mb': rss // 1024, 'disk_mb': used // (1 << 20)}
+
+    def loop(self):
+        start = int(time.time())
+        self.state.update(status='running', start=start, end=start + int(self.hours * 3600),
+                          start_local=self.local(start).isoformat(),
+                          end_local=self.local(start + int(self.hours * 3600)).isoformat())
+        due = self.schedule()
+        published = store.publications(self.tmp)
+        last_publish, driven_at = time.time(), 0
+        stalled = False
+        next_health = 0
+        watched = {'sim', 'xvfb'}
+        self.event('driven', 'trial running', end=self.state['end_local'])
+        while time.time() < self.state['end']:
+            if (self.root / 'stop').exists():
+                self.save_state(status='stopped on request')
+                return
+            for name, child in self.children:
+                if name in watched and child.poll() is not None:
+                    self.event('native', 'process died', process=name, code=child.returncode)
+                    raise Failure(f'{name} exited with {child.returncode}; not restarted')
+            now = time.time()
+            current = store.publications(self.tmp)
+            if current and current != published:
+                published = current
+                self.state['publishes'] += 1
+                self.event('driven' if now - driven_at < 30 else 'native', 'published', values=current,
+                           **({'after_gap_s': int(now - last_publish)} if stalled else {}))
+                last_publish, stalled = now, False
+            elif not stalled and now - last_publish > STALE:
+                stalled = True
+                self.state['stalls'] += 1
+                self.event('native', 'stall: no background publish', seconds=int(now - last_publish))
+            while due and due[0][0] <= now:
+                when, action, argument = due.pop(0)
+                if now - when > 600:
+                    self.event('check', 'missed action', action=action, argument=argument, late_s=int(now - when))
+                elif action == 'drive':
+                    row = self.plan['workouts'][argument]
+                    driven_at = time.time()
+                    ok = self.fire_activity_completed()
+                    self.state['driven'] += ok
+                    self.event('driven', 'activity completed event' if ok else 'activity completed event FAILED',
+                               workout=row['name'])
+                    driven_at = time.time()
+                else:
+                    self.checkpoint(argument)
+            if now >= next_health:
+                next_health = now + 60
+                self.scan_logs()
+                self.save_state(last_publish=int(last_publish), last_request=int(self.last_request),
+                                next_action=[self.local(due[0][0]).isoformat(), due[0][1], due[0][2]] if due else None,
+                                **self.health())
+            time.sleep(3)
+        self.save_state(status='completed')
+
+    def close(self):
+        for _, child in reversed(self.children):
+            if child.poll() is None:
+                os.killpg(child.pid, signal.SIGTERM)
+        deadline = time.monotonic() + 20
+        for _, child in reversed(self.children):
+            try:
+                child.wait(max(1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+
+
+def supervise(root, hours):
+    require(os.environ.get('WATCH_TRIAL_ROOT') == str(root), 'run through `start`, inside the sandbox')
+    require(not (root / 'events.jsonl').exists(), 'this root already ran; trials are not restarted')
+    os.environ.update(DISPLAY=':100', XAUTHORITY=str(root / 'Xauthority'))
+    (root / 'Xauthority').touch(mode=0o600)
+    trial = Trial(root, hours)
+
+    def interrupted(number, _):
+        raise Failure(f'supervisor got signal {number}')
+
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        trial.save_state()
+        trial.setup()
+        trial.loop()
+    except BaseException as error:
+        trial.save_state(status='failed', error=f'{type(error).__name__}: {error}')
+        trial.event('native', 'trial failed', error=f'{type(error).__name__}: {error}')
+        if trial.window_ready():
+            trial.screenshot(root / 'failure.png')
+        raise
+    finally:
+        trial.event('driven', 'trial ended', status=trial.state['status'])
+        trial.close()
+
+
+# ---------------------------------------------------------------- control (outside the sandbox)
+
+def start(root, hours):
+    require(os.environ.get('RARING_WATCH_SHELL') == '1', 'run in the pinned watch shell')
+    require((root / 'build.json').exists(), 'build first')
+    require(not (root / 'events.jsonl').exists(), 'this root already ran; trials are not restarted')
+    # The scope, the namespaces and the sandbox all exec, so this stays the process to watch.
+    (root / 'host.pid').write_text(str(os.getpid()))
+    os.execvp('systemd-run', [
+        'systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', 'MemoryMax=4G', '-p', 'MemorySwapMax=0',
+        '-p', 'CPUQuota=200%', '--', 'nice', '-n', '10', str(SCRIPTS / 'watch-trial-sandbox.sh'), str(root),
+        'python3', str(SCRIPTS / 'watch-trial.py'), 'run', str(root), '--hours', str(hours)])
+
+
+def supervisor_pid(root):
+    try:
+        pid = int((root / 'host.pid').read_text())
+        command = Path(f'/proc/{pid}/cmdline').read_bytes()
+    except (OSError, ValueError):
+        return None
+    return pid if str(root).encode() in command else None
+
+
+def status(root):
+    state = json.loads((root / 'state.json').read_text()) if (root / 'state.json').exists() else {}
+    pid = supervisor_pid(root)
+    age = int(time.time() - state['heartbeat']) if 'heartbeat' in state else None
+    print(json.dumps({'supervisor_pid': pid, 'heartbeat_age_s': age, **state}, indent=1))
+    if (root / 'events.jsonl').exists():
+        rows = [json.loads(line) for line in (root / 'events.jsonl').read_text().splitlines()]
+        failed = [r for r in rows if r['source'] == 'check' and not r.get('passed', False)]
+        print(f'-- {len(failed)} failed checks; latest:')
+        for row in failed[-5:]:
+            print(row['local'], row['kind'], row.get('checkpoint'), row.get('problems'))
+        print('-- latest events:')
+        for row in rows[-6:]:
+            print(row['local'], row['source'], row['kind'], row.get('passed', ''))
+
+
+def stop(root):
+    pid = supervisor_pid(root)
+    if pid is None:
+        print('not running')
+        return
+    (root / 'stop').touch()
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        if supervisor_pid(root) is None:
+            print('stopped')
+            return
+        time.sleep(1)
+    raise Failure(f'still running; supervisor pid {pid}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('command', choices=('build', 'start', 'run', 'status', 'stop'))
+    parser.add_argument('root', type=Path)
+    parser.add_argument('--hours', type=float, default=48)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    try:
+        if args.command == 'build':
+            build(root)
+        elif args.command == 'start':
+            start(root, args.hours)
+        elif args.command == 'run':
+            supervise(root, args.hours)
+        elif args.command == 'status':
+            status(root)
+        else:
+            stop(root)
+    except Failure as error:
+        print(f'watch trial: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
