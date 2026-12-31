@@ -362,6 +362,8 @@ module Stress {
         // [time, value, recording] read as Last hour appeared, until a read begun since publishes.
         var glance;
         var pending = true;
+        // The last read failed, so what is held is all there is until one succeeds.
+        var failed = false;
         private var _page;
         private var _timer;
         private var _due;
@@ -413,6 +415,8 @@ module Stress {
                 due = hour.at + Stress.REFRESH;
             }
             if (opened) { pending = due <= now; }
+            // A day read from before 7 am has nothing of today: don't wait out the minute.
+            if (dayVisible() && result != null && result.at <= result.dayFrom && now > result.dayFrom && _since == result.at) { due = now; }
             if (due <= now) {
                 if (_due != null) { _timer.stop(); }
                 schedule(50);
@@ -448,6 +452,7 @@ module Stress {
                 glance = null;
                 _since = null;
                 pending = true;
+                failed = false;
             }
             return changed;
         }
@@ -480,6 +485,7 @@ module Stress {
             for (var i = 0; i < 3 && !done; i++) { done = read.step(); }
             if (!done) { return; }
             hour = read;
+            failed = false;
             // A read begun earlier would replace these with older readings.
             _read = null;
         }
@@ -517,6 +523,7 @@ module Stress {
             if (done != null && glance != null && _read.at >= glance[0]) { glance = null; }
             if (done == :hour) {
                 hour = _read.preview;
+                failed = false;
                 schedule(50);
                 if (_page == :stress) { repaint(); }
                 return;
@@ -529,7 +536,9 @@ module Stress {
                 result = _read;
                 hour = null;
                 _since = result.at;
+                failed = false;
             } else {
+                failed = true;
                 // Keep the chart a failed read leaves, and say so once it is stale.
                 redraw = hour == null || now - hour.at >= Stress.REFRESH;
                 _since = now;

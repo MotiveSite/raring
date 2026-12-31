@@ -505,12 +505,12 @@ function stressKeepsTheChartAndSaysItIsStaleWhenReadsEndEarly(logger as Test.Log
         screen.later();
         Test.assert(screen.s.paints > paints);
         screen.assertCurrent();
-        Test.assert(screen.says("90") && screen.starts("High at ") && !screen.says("Couldn't read history"));
+        Test.assert(screen.says("90") && screen.starts("High at ") && screen.says("Couldn't read") && screen.says("history"));
         Test.assert(screen.shown.segments.size() > 3);
     }
     screen.later();
     screen.assertCurrent();
-    Test.assert(screen.says("90") && !screen.starts("High at "));
+    Test.assert(screen.says("90") && !screen.starts("High at ") && !screen.says("Couldn't read"));
     screen.s.stop();
     fresh();
     return true;
@@ -791,6 +791,62 @@ function stressSaysAFailedHistoryReadFailed(logger as Test.Logger) as Boolean {
     return true;
 }
 
+(:test)
+function stressDatesAnOldGapAndSaysTheRereadFailed(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.s.quietAfter = Nav.clock - 900;
+        screen.paint();
+        screen.settle();
+        Test.assert(screen.says("No readings") && screen.starts("since ") && !screen.says("Couldn't read"));
+        screen.s.stop();
+        Nav.clock += 2 * 3600;
+        screen.s.script = [];
+        for (var i = 0; i < screen.s.calls + 8; i++) { screen.s.script.add(:none); }
+        screen.paint();
+        // The held gap ended two hours ago, not now.
+        Test.assert(screen.says("No readings") && !screen.starts("since "));
+        screen.settle();
+        Test.assert(screen.says("47") && screen.says("Couldn't read") && screen.says("history") && !screen.says("No readings"));
+        screen.s.script = [];
+        screen.later();
+        Test.assert(!screen.says("Couldn't read"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressDoesNotDenyTheReadingItShows(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.s.quietAfter = Nav.clock - 2 * 3600;
+        screen.paint();
+        screen.settle();
+        Test.assert(screen.says("47") && screen.says("No earlier readings") && !screen.says("No readings this hour"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressTodayRereadsAtOnceAfterSeven(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.page = :stressToday;
+        var d = Calendar.parse("2026-12-15");
+        Nav.clock = local(d, 6, 59) + 40;
+        screen.paint();
+        screen.settle();
+        Nav.clock = local(d, 7, 0) + 10;
+        screen.paint();
+        Test.assertEqual("Reading today's stress", Stress.todayWhy(screen.s, Nav.context()));
+        Test.assertEqual(0, screen.wait());
+        screen.settle();
+        Test.assert(screen.s.result.at == Nav.clock);
+        Test.assert(!Stress.todayWhy(screen.s, Nav.context()).equals("Couldn't read today"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
 // The range is said once: by the top line, or beside the value when that line advises.
 (:test)
 function stressSaysTheRangeOnce(logger as Test.Logger) as Boolean {
@@ -853,6 +909,36 @@ function stressMessagesKeepTheirSpace(logger as Test.Logger) as Boolean {
             Draw.pageDots(dc, 3, 0);
             Draw.startHint(dc);
             Test.assertEqual(0, dc.faults("lasthour/state" + i) + dc.rimFaults("lasthour/state" + i));
+        } finally { stressDone(screen); }
+    }
+    return true;
+}
+
+(:test)
+function stressGapAndFailureNoticesKeepTheirSpace(logger as Test.Logger) as Boolean {
+    // [seconds since the last reading in history, whether the next reread fails]
+    var states = [[900, false], [2700, false], [900, true]];
+    for (var i = 0; i < states.size(); i++) {
+        var screen = stressFirstFrame(47);
+        try {
+            Nav.clock = local(Calendar.parse("2026-12-15"), 12, 48);
+            screen.s.quietAfter = Nav.clock - states[i][0];
+            screen.paint();
+            screen.settle();
+            if (states[i][1]) {
+                Nav.clock += 120;
+                screen.s.script = [];
+                for (var k = 0; k < screen.s.calls + 8; k++) { screen.s.script.add(:none); }
+                screen.paint();
+                screen.settle();
+            }
+            var dc = new LayoutDc();
+            Stress.drawLastHour(dc, screen.s, Nav.context());
+            Draw.dots(dc, 5, 1, 118);
+            Draw.pageDots(dc, 3, 0);
+            Draw.startHint(dc);
+            Test.assert(dc.wrote(states[i][1] ? "history" : "No readings"));
+            Test.assertEqual(0, dc.faults("lasthour/notice" + i) + dc.rimFaults("lasthour/notice" + i));
         } finally { stressDone(screen); }
     }
     return true;

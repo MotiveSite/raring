@@ -189,8 +189,10 @@ function todaySoFarWaitsForSeven(logger as Test.Logger) as Boolean {
         Nav.clock = local(d, 7, 0);
         Test.assertEqual("Today starts at " + Stress.sevenText(), Stress.todayWhy(s, Nav.context()));
         // What was read before seven says nothing about today.
-        Nav.clock = local(d, 7, 1);
+        Nav.clock = local(d, 7, 0) + 10;
         Test.assertEqual("Reading today's stress", Stress.todayWhy(s, Nav.context()));
+        s.failed = true;
+        Test.assertEqual("Couldn't read today", Stress.todayWhy(s, Nav.context()));
     } finally { fresh(); }
     return true;
 }

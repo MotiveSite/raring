@@ -158,7 +158,8 @@ module Stress {
                 out[:last] = "Last " + result.lastValue + " at " + clock(result.lastAt);
             }
         }
-        out[:unread] = result != null && result.unread;
+        // No history ever, or a reread that failed once what is held had aged.
+        out[:unread] = result != null && (result.unread || old && s.failed);
         if (plot != null && plot.samples > 0) {
             out[:gap] = hourGap(plot);
             var list = activities(c, plot.from);
@@ -196,32 +197,43 @@ module Stress {
         if (plot == null || plot.samples == 0) {
             if (supportsHistory()) {
                 Draw.centre(dc, 164, plot == null && s.pending ? "Reading the last hour" :
-                    plot == null || p[:unread] ? "Couldn't read history" : "No readings this hour", 22, Draw.ink);
+                    plot == null || p[:unread] ? "Couldn't read history" :
+                    value != null ? "No earlier readings" : "No readings this hour", 22, Draw.ink);
             }
             return;
         }
         hourChart(dc, plot);
         var activity = p[:activity];
-        if (activity != null) {
+        var gap = p[:gap];
+        // Too long for one line this low on the circle, so the time labels make room.
+        var notice = null;
+        if (p[:bed] == null) {
+            if (p[:unread]) { notice = ["Couldn't read", "history"]; }
+            else if (activity == null && gap != null && !(p[:last] != null && gap[1] >= plot.until)) {
+                var open = gap[1] >= plot.until && c[:now] - plot.until < REFRESH;
+                notice = ["No readings", open ? "since " + clock(gap[0]) : span(gap[0], gap[1])];
+            }
+        }
+        if (activity != null && notice == null) {
             var a = plot.x(Stats.clamp(activity[:start], plot.from, plot.until));
             var b = plot.x(Stats.clamp(activity[:end], plot.from, plot.until));
             dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(hourX(a), 189, b > a ? hourX(b) - hourX(a) : 3, 6, 3);
         }
-        Draw.text(dc, 50, 212, clock(plot.from), 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, 212, 212, clock(plot.until), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-        var gap = p[:gap];
+        var times = notice == null ? 212 : 201;
+        Draw.text(dc, 50, times, clock(plot.from), 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.text(dc, 212, times, clock(plot.until), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         if (p[:bed] != null) {
             Pages.RecoveryPages.action(dc, 234, "Bed by " + clock(p[:bed]), 22);
+        } else if (notice != null) {
+            Draw.centre(dc, 217, notice[0], 18, Draw.ink);
+            Draw.centre(dc, 237, notice[1], 18, Draw.ink);
         } else if (activity != null) {
             var line = activity[:name] + " " + span(activity[:start], activity[:end]);
             // A long name leaves no room for the end time inside the round edge.
             if (Draw.width(dc, line, 20) > 130) { line = activity[:name] + " " + clock(activity[:start]); }
             Draw.savedMark(dc, 122 - Draw.width(dc, line, 20) / 2, 230);
             Draw.text(dc, 138, 230, line, 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
-        } else if (gap != null && !(p[:last] != null && gap[1] >= plot.until)) {
-            // Low on the circle there is only room for the short word.
-            Draw.centre(dc, 231, "Gap " + clock(gap[0]) + "–" + (gap[1] >= plot.until ? "now" : clock(gap[1])), 20, Draw.ink);
         }
     }
 
@@ -422,7 +434,7 @@ module Stress {
         if (r == null) {
             // A read from before 7 am says nothing about today; the next one does.
             var early = s.result != null && s.result.at <= s.result.dayFrom;
-            return s.pending || early ? "Reading today's stress" : "Couldn't read today";
+            return s.pending || early && !s.failed ? "Reading today's stress" : "Couldn't read today";
         }
         if (measured(r) >= 60) { return null; }
         if (r.unread) { return "Couldn't read today"; }
