@@ -595,6 +595,6 @@ class PersonalReadingsCheckRun {
             return;
         }
         _index++;
-        _timer.start(method(:next), 1, false);
+        _timer.start(method(:next), 50, false);
     }
 }

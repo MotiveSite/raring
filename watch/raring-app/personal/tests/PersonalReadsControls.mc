@@ -485,7 +485,7 @@ class PersonalReadsControlRun {
         } else {
             Overnight.open();
             for (var t = NIGHT_FIRST; t < NIGHT_END + 3600; t += step) { Overnight.add(t, nightHr(t)); }
-            Overnight.fold();
+            Overnight.roll();
             rh = Overnight.low(Overnight._ring, Overnight._top, NIGHT_START, NIGHT_END);
             Overnight._ring = null;
         }
