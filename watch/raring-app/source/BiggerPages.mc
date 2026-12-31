@@ -135,7 +135,9 @@ module Pages {
             var colour = better(d, true);
             arrow(dc, 160, 110, d, colour);
             WeekPages.left(dc, 175, 117, tenth(d.abs()), 22, colour);
-            WeekPages.middle(dc, 180, 136, "in 30 days", 18, Draw.ink);
+            WeekPages.middle(dc, 186, 136, "30d to " + ageDate(age), 18, Draw.ink);
+        } else if (age[:v] != null) {
+            WeekPages.middle(dc, 180, 122, ageDate(age), 18, Draw.ink);
         }
 
         month(dc, p, p[:rhr], 72, "Rest HR", true);
@@ -171,9 +173,11 @@ module Pages {
         WeekPages.middle(dc, x, 224, (s[:at] - s[:first]) + " mo", 18, Draw.ink);
     }
 
+    // The title says which number this is: the trend's full name is too wide for the cell.
     function drawScale(dc, w) {
-        WeekPages.middle(dc, 194, 162, "Weight ›", 18, Draw.ink);
         var last = w[:latest];
+        var title = last == null ? "Weight ›" : last[2] == null ? "Wt scale ›" : last[3] ? "Wt trend ›" : "Wt limited ›";
+        WeekPages.middle(dc, 198, 162, title, 18, Draw.ink);
         if (last == null) {
             WeekPages.middle(dc, 194, 189, w[:checking] ? "checking" : "--", w[:checking] ? 18 : 30, Draw.ink);
             return;
@@ -182,10 +186,10 @@ module Pages {
         WeekPages.middle(dc, 194, 189, Weight.fmt(trend == null ? last[1] : trend, Weight.WEIGHT, w[:pounds], false), 26,
             trend == null ? AMBER : Draw.ink);
         plot(dc, w, 170, 218, 196, 204, 1);
-        if (w[:change] != null) {
+        if (w[:today] - last[0] > 3) {
+            WeekPages.middle(dc, 180, 224, Weight.date(last[0]), 18, Draw.ink);
+        } else if (w[:change] != null) {
             WeekPages.middle(dc, 180, 224, Weight.fmt(w[:change][0], Weight.WEIGHT, w[:pounds], true) + "/mo", 18, Draw.ink);
-        } else if (trend == null) {
-            WeekPages.middle(dc, 180, 224, "no trend", 18, Draw.ink);
         }
     }
 
@@ -376,10 +380,21 @@ module Pages {
 
     // ------------------------------------------------------------ Fitness Age
 
+    // Garmin's date for the figure: its month for the old monthly series, and
+    // once a day and month could be last year's.
+    function ageDate(p) {
+        var day = p[:at];
+        if (day == null) { return Calendar.monthName(p[:month]) + " " + p[:month] / 12; }
+        if (p[:today] - day < 365) { return WeekPages.date(day); }
+        var info = WeekPages.info(day);
+        return Calendar.monthName(info.month - 1) + " " + info.year;
+    }
+
     function drawAge(dc, p) {
         WeekPages.title(dc, "Fitness age");
         var v = p[:v];
-        WeekPages.middle(dc, 130, 82, v == null ? "--" : tenth(v), 48, Draw.ink);
+        WeekPages.middle(dc, 130, 78, v == null ? "--" : tenth(v), 48, Draw.ink);
+        if (v != null) { Draw.centre(dc, 95, ageDate(p), 18, Draw.ink); }
         if (v == null) {
             Draw.centre(dc, 130, "No Fitness Age", 20, Draw.ink);
             Draw.centre(dc, 156, "read from Garmin yet", 18, Draw.ink);
@@ -389,13 +404,13 @@ module Pages {
         var actual = d == null ? null : d["actual"];
         var change = p[:change] == null ? null : (p[:change] == 0 ? "Unchanged" : (p[:change] > 0 ? "+" : "-") + tenth(p[:change].abs())) + " in 30 days";
         if (actual == null) {
-            if (change != null) { Draw.centre(dc, 112, change, 20, better(p[:change], true)); }
+            if (change != null) { Draw.centre(dc, 122, change, 20, better(p[:change], true)); }
             Draw.centre(dc, 156, "Age and goal arrive", 20, Draw.ink);
             Draw.centre(dc, 180, "with the next weekly read", 18, Draw.ink);
             return;
         }
         var gap = actual * 10 - v;
-        Draw.centre(dc, 105, gap == 0 ? "Same as your age " + actual : tenth(gap.abs()) + " years " + (gap > 0 ? "under " : "over ") + actual, 20, Draw.ink);
+        Draw.centre(dc, 110, gap == 0 ? "Same as your age " + actual : tenth(gap.abs()) + " years " + (gap > 0 ? "under " : "over ") + actual, 20, Draw.ink);
         var best = d["best"];
         var lo = best != null && best < v ? best : v;
         if (actual * 10 < lo) { lo = actual * 10; }
@@ -458,8 +473,8 @@ module Pages {
     }
 
     // One factor: where it is against Garmin's aim, and the Fitness Age Garmin
-    // gives for reaching it. `v` is today's Fitness Age in tenths.
-    function drawFactor(dc, part, v, biggest) {
+    // gives for reaching it. `v` is the latest Fitness Age in tenths, `dated` its date.
+    function drawFactor(dc, part, v, dated, biggest) {
         WeekPages.title(dc, "Garmin's factors");
         var key = part[0];
         var target = part[2];
@@ -487,7 +502,7 @@ module Pages {
             Draw.tick(dc, 130 - (w + 24) / 2, 203, 16, Draw.good);
             WeekPages.left(dc, 130 - (w + 24) / 2 + 24, 210, "On target", 22, Draw.good);
         } else if (age != null && v != null && age < v) {
-            Draw.centre(dc, 204, "Fitness age", 18, Draw.ink);
+            Draw.centre(dc, 204, "Fitness age " + dated, 18, Draw.ink);
             Draw.centre(dc, 228, tenth(v) + " to " + tenth(age), 22, Draw.ink);
         } else {
             Draw.centre(dc, 210, "No age estimate", 20, Draw.ink);
@@ -503,12 +518,15 @@ module Pages {
         var parts;
         var top = 0;
         private var _v;
+        private var _age;
         private var _biggest = false;
 
         function initialize(parts_) {
             View.initialize();
             parts = parts_;
-            _v = Plan.ageNow()[:v];
+            var age = Plan.ageNow(Nav.context()[:d]);
+            _v = age[:v];
+            _age = age[:v] == null ? null : ageDate(age);
             // Garmin's first-ranked step leads; the others keep their order.
             var step = Plan.biggestStep({"parts" => parts});
             if (step != null) {
@@ -534,7 +552,7 @@ module Pages {
         function tap(x, y) { return true; }
         function onUpdate(screen) {
             var dc = Draw.begin(screen);
-            drawFactor(dc, parts[top], _v, _biggest && top == 0 && !met(parts[top]));
+            drawFactor(dc, parts[top], _v, _age, _biggest && top == 0 && !met(parts[top]));
             if (parts.size() > 1) { Draw.scroll(dc, top, parts.size()); }
         }
     }
@@ -605,19 +623,22 @@ module Pages {
             Draw.centre(dc, 76, delta.equals("0.0") ? "Level" : delta + " " + (metric == Weight.WEIGHT ? unit : "pts"), 40, Draw.ink);
             Draw.centre(dc, 97, "trend, " + period(span), 18, Draw.ink);
             var from = Weight.fmt(last[2] - w[:change][0], metric, pounds, false);
-            var xs = Draw.runs(dc, 120, [18, [from + " to " + Weight.fmt(last[2], metric, pounds, false) + tail(metric, unit), 18, Draw.ink],
-                22, [Weight.fmt(last[1], metric, pounds, false), 18, Draw.ink]], 130);
+            var scale = "scale " + Weight.fmt(last[1], metric, pounds, false);
+            // The change above names the unit, and "scale" needs the room a second one would take.
+            var percent = metric == Weight.WEIGHT ? "" : unit;
+            var xs = Draw.runs(dc, 120, [18, [from + " to " + Weight.fmt(last[2], metric, pounds, false) + percent, 18, Draw.ink],
+                22, [scale, 18, Draw.ink]], 130);
             line(dc, xs[0], 113, xs[0] + 12, 113, 3, BLUE);
-            circle(dc, xs[1] - Draw.width(dc, Weight.fmt(last[1], metric, pounds, false), 18) - 11, 113, 5, 2, AMBER);
+            circle(dc, xs[1] - Draw.width(dc, scale, 18) - 11, 113, 5, 2, AMBER);
         } else if (span > Weight.DAYS && last[2] != null && w[:problem] == null) {
             Draw.centre(dc, 76, Weight.fmt(last[2], metric, pounds, false) + tail(metric, unit), 36, Draw.ink);
-            Draw.centre(dc, 100, "trend, " + Weight.date(last[0]), 18, Draw.ink);
+            Draw.centre(dc, 100, (last[3] ? "trend, " : "limited trend, ") + Weight.date(last[0]), 18, Draw.ink);
             Draw.centre(dc, 122, "Only " + Weight.DAYS + " days are kept", 18, Draw.ink);
         } else {
             Draw.centre(dc, 76, Weight.fmt(last[1], metric, pounds, false) + tail(metric, unit), 36, Draw.ink);
             Draw.centre(dc, 100, "scale, " + Weight.date(last[0]), 18, Draw.ink);
-            Draw.centre(dc, 122, problem != null ? problem :
-                last[2] == null || !last[3] ? "Not enough for a trend" : "No " + period(span) + " change yet", 18, Draw.ink);
+            Draw.centre(dc, 122, problem != null ? problem : last[2] == null ? "Not enough for a trend" :
+                !last[3] ? "Limited data" : "No " + period(span) + " change yet", 18, Draw.ink);
         }
         if (last != null) { graph(dc, w); }
         for (var i = 0; i < SPANS.size(); i++) {

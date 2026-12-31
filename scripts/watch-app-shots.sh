@@ -119,9 +119,9 @@ readable_text() {
     windDown|windLate)
       expected=$'22 Bed by\n52 10:55\n22 Wake 7:20 AM\n18 Put the phone down' ;;
     fitness|fitnessRising|fitnessFlat)
-      expected=$'18 VO2 max ›\n40 42.0\n18 in 30 days\n18 Rest HR ›\n18 -2\n18 1 mo\n18 HRV ›' ;;
+      expected=$'18 VO2 max ›\n40 42.0\n18 30d to 8 Dec\n18 Rest HR ›\n18 -2\n18 1 mo\n18 HRV ›' ;;
     fitnessWideAge)
-      expected=$'40 42.0\n22 11.0\n18 in 30 days' ;;
+      expected=$'40 42.0\n22 11.0\n18 30d to 8 Dec' ;;
     fitnessWide)
       expected=$'40 58\n18 +12\n22 11.0\n30 64\n18 -6\n30 120\n18 +10\n18 1 mo' ;;
     fitnessSparse)

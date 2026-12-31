@@ -156,6 +156,7 @@ module Plan {
                     row[1] instanceof Number && row[1] > 0 && (month == null || row[0] > month)) {
                     month = row[0];
                     out[:v] = row[1];
+                    out[:month] = month;
                 }
             }
             return out;

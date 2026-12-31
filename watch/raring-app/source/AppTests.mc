@@ -2650,6 +2650,8 @@ function connected(now) {
 
 (:debug)
 class PersonalTestReads {
+    // The day Garmin dates its Fitness Age; null dates it on the day asked about.
+    var ageStamp = null;
     var baseline = null;
     var wake = null;
     var changedDay = null;
@@ -2757,7 +2759,7 @@ class PersonalTestReads {
             if (wake != null) { return [200, [{"calendarDate" => date, "sleepEndTimestampLocal" => wake}]]; }
             return [200, []];
         }
-        if (url.find("fitnessage") != null) { return [200, [{"lastUpdated" => date, "fitnessAge" => 41.4}]]; }
+        if (url.find("fitnessage") != null) { return [200, [{"lastUpdated" => ageStamp == null ? date : Clock.iso(ageStamp), "fitnessAge" => 41.4}]]; }
         if (url.find("maxmet") != null) { return vo2 ? [200, []] : [404, null]; }
         if (url.find(Weight.PATH) != null) {
             if (PersonalAppHost.actions != null) { shown.add(PersonalAppHost.actions.historyStatus()); }

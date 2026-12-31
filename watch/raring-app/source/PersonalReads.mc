@@ -432,11 +432,10 @@ module PersonalForegroundReads {
     }
 
     function saveAge(now, body) {
-        var d = PersonalReads.today(now);
-        var v = PersonalForegroundReads.PersonalFitness.age(body, d);
+        var v = PersonalForegroundReads.PersonalFitness.age(body, PersonalReads.today(now));
         if (v != null) {
-            Pages.Reads.putAge(d, v);
-            Plan.takeAge(body, d);
+            Pages.Reads.putAge(v[0], v[1]);
+            Plan.takeAge(body, v[0]);
         }
         Store.put("fx", now);
     }
@@ -1038,7 +1037,7 @@ class PersonalHistory extends PersonalReadJob {
         if (code != 200) { ended(code); return; }
         if (kind == :age) {
             _q["fitness"] = PersonalForegroundReads.PersonalFitness.age(body, _from);
-            if (_q["fitness"] != null) { Plan.takeAge(body, _from); }
+            if (_q["fitness"] != null) { Plan.takeAge(body, _q["fitness"][0]); }
         } else if (kind == :vo2) {
             _q["fitness"] = PersonalForegroundReads.PersonalFitness.running(body, Calendar.firstOf(_from), _to);
         } else if (kind == :hr) {
@@ -1058,7 +1057,9 @@ class PersonalHistory extends PersonalReadJob {
     private function commitFitness() {
         var value = _q["fitness"];
         if (_q["phase"] == 3) {
-            if (value != null) { Pages.Reads.putAge(_from, value); }
+            // A cursor saved before an update holds the tenths alone, dated as asked.
+            if (value instanceof Array) { Pages.Reads.putAge(value[0], value[1]); }
+            else if (value != null) { Pages.Reads.putAge(_from, value); }
             if (_q["next"] == 0) { _q["next"] = 1; }
             else { _q["phase"] = 4; _q["next"] = Clock.month(_q["end"]) - Pages.Reads.MONTHS + 1; Store.put("fx", _now); }
         } else {

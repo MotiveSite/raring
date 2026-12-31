@@ -230,7 +230,10 @@ module Weight {
         }
 
         function trend(dc) {
-            Draw.crumb(dc, metric == Weight.WEIGHT ? "Weight trend" : "Body fat trend");
+            var newest = _points.size() == 0 ? null : _points[_points.size() - 1];
+            var limited = newest != null && newest[2] != null && !newest[3];
+            Draw.crumb(dc, metric == Weight.WEIGHT ? (limited ? "Limited trend" : "Weight trend") :
+                limited ? "Limited fat trend" : "Body fat trend");
             if (_points.size() == 0) {
                 var verified = fresh();
                 var empty = metric == Weight.WEIGHT ? (_older ? "No recent weight" : "No Garmin weight yet") :
@@ -372,7 +375,7 @@ module Weight {
                     Weight.next(_saved, _today, 30) == null ? "Not enough readings" : historyText();
                 Draw.centre(dc, 130, why, 20, Draw.ink);
                 if (verified && last != null) {
-                    Draw.centre(dc, 156, (last[2] == null ? "Last reading " : "Trend through ") + Weight.date(last[0]), 18, Draw.ink);
+                    Draw.centre(dc, 156, (last[2] == null ? "Last reading " : !last[3] ? "Limited trend to " : "Trend through ") + Weight.date(last[0]), 18, Draw.ink);
                 }
             }
             Draw.centre(dc, 237, "Options ›", 20, Draw.link);

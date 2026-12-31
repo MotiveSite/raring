@@ -207,15 +207,14 @@ def watch_age_cases():
         # The live reply: a local timestamp on the requested date, with a fraction and no zone.
         ('timestamp', {'fitnessAge': 38.76, 'lastUpdated': f'{today}T08:14:31.0'}, 'match', 388, 0),
         ('timestamp-whole-seconds', [{'fitnessAge': 38.76, 'lastUpdated': f'{today}T23:59:59'}], 'match', 388, 0),
-        ('timestamp-earlier-date', dict(dated, lastUpdated=f'{WATCH_TODAY - DAY}T08:14:31.0'),
-         'present but unverified', 415, -1),
+        ('timestamp-earlier-date', dict(dated, lastUpdated=f'{WATCH_TODAY - DAY}T08:14:31.0'), 'match', 415, -1),
         ('timestamp-zone', {'fitnessAge': 38.76, 'lastUpdated': f'{today}T00:30:00+02:00'},
          'present but unverified', 388, None),
         ('timestamp-bad-time', dict(dated, lastUpdated=f'{today}T24:00:00.0'), 'invalid/ambiguous', None, 0),
         ('timestamp-empty-fraction', dict(dated, lastUpdated=f'{today}T08:14:31.'), 'invalid/ambiguous', None, 0),
         ('absent-date', {'fitnessAge': 42.34, 'invalidReason': ''}, 'present but unverified', 423, None),
         ('missing-age', [{'lastUpdated': today}], 'missing response field', None, 0),
-        ('earlier-date', dict(dated, lastUpdated=str(WATCH_TODAY - DAY)), 'present but unverified', 415, -1),
+        ('earlier-date', dict(dated, lastUpdated=str(WATCH_TODAY - DAY)), 'match', 415, -1),
         ('future-date', dict(dated, lastUpdated=str(WATCH_TODAY + DAY)), 'invalid/ambiguous', None, 1),
         ('invalid-reason', [dict(dated, invalidReason='synthetic-invalid')], 'invalid/ambiguous', None, 0),
         ('nonnumeric-age', dict(dated, fitnessAge='41.45'), 'invalid/ambiguous', None, 0),
@@ -728,8 +727,8 @@ def monkey_fixture(mode, base_url, controls=False):
              '    function controls(done) { ' + ('PersonalReadsControls.run(done);' if controls else '') + ' }',
              '    function ageCases() { return [']
     if mode == 'fitness-age':
-        for name, body, outcome, tenths, _ in watch_age_cases():
-            lines.append(f'        {monkey_literal([name, body, tenths if outcome == "match" else None])},')
+        for name, body, outcome, tenths, offset in watch_age_cases():
+            lines.append(f'        {monkey_literal([name, body, tenths if outcome == "match" else None, offset])},')
     lines.extend(['    ]; }', '    function expected(index) {', '        switch (index) {'])
     for index in range(WATCH_DAYS):
         readings = mode_expected(mode, index)
