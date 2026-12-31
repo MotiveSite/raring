@@ -183,11 +183,12 @@ function dotIsWhole(dc as PaintDc, i as Number, e as Number, lo as Number, hi as
 function aimShows(dc as PaintDc, i as Number, e as Number, lo as Number, hi as Number) as Boolean {
     var x = Pages.RaringPages.column(i);
     var mid = Pages.RaringPages.y(e);
-    var ink = i == 1 ? Draw.paper : Draw.ink;
     var top = Pages.RaringPages.y(hi) - 2;
     var bottom = Pages.RaringPages.y(lo) + 1;
     var overTop = top + 1 >= mid - 6 && top <= mid + 6;
     var overBottom = bottom + 1 >= mid - 6 && bottom <= mid + 6;
+    // The picked column (1) turns the aim black, except where strokes stand in for it.
+    var ink = i == 1 && !(overTop && overBottom) ? Draw.paper : Draw.ink;
     if (!overTop && !filled(dc, x - 5, top, 11, 2, ink)) { return false; }
     if (!overBottom && !filled(dc, x - 5, bottom, 11, 2, ink)) { return false; }
     if (!overTop || !overBottom) { return true; }
@@ -264,6 +265,10 @@ function raringTwoWeeksTellsItsMarksApartByShapeAndColour(logger as Test.Logger)
     Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.paper) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.paper));
     Test.assert(!filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink));
     Test.assert(dc.ops[dotAt(dc, x[3], top)][4] == Draw.good);
+    // Picked, a buried aim keeps white strokes on black within the column.
+    dc = painted(days, 8);
+    Test.assert(filled(dc, x[8] - 7, Pages.RaringPages.y(3) - 8, 15, 17, Draw.paper));
+    Test.assert(filled(dc, x[8] - 7, Pages.RaringPages.y(3) - 2, 2, 4, Draw.ink) && filled(dc, x[8] + 6, Pages.RaringPages.y(0) - 1, 2, 4, Draw.ink));
     return true;
 }
 

@@ -184,7 +184,7 @@ module RaringPages {
         }
         // After every dot, so a neighbour's black surround cannot cut them.
         for (var i = 0; i < days.size(); i++) {
-            if (i != at) { ears(dc, column(i), days[i], Draw.ink); }
+            if (i != at) { ears(dc, column(i), days[i]); }
         }
         // Last, so its white lies over its neighbours.
         if (at != null) {
@@ -193,8 +193,12 @@ module RaringPages {
             dc.fillRoundedRectangle(cx - 7, 90, 15, 99, 6);
             dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(cx - 6, 178, 13, 11);
-            marks(dc, cx, days[at], true);
-            ears(dc, cx, days[at], Draw.paper);
+            // Black strokes would be lost at the column's edge, so a buried aim
+            // keeps its white ones in a black window.
+            var window = buried(days[at]);
+            if (window) { dc.fillRectangle(cx - 7, y(days[at][:e]) - 8, 15, 17); }
+            marks(dc, cx, days[at], !window);
+            ears(dc, cx, days[at]);
         }
         for (var i = 0; i < days.size(); i++) {
             if (days[i][:met] != null) { square(dc, column(i) - 5, 179, days[i][:met]); }
@@ -222,8 +226,8 @@ module RaringPages {
     }
 
     // A day's aim, then its Effort over it: a whole dot at its own height,
-    // never moved or cut. The picked day's aim is the negative of the others',
-    // on its white column.
+    // never moved or cut. `picked` draws the aim as the negative of the others',
+    // for the white column.
     function marks(dc, cx, day, picked) {
         if (day[:lo] != null) {
             limits(dc, cx, y(day[:hi]), y(day[:lo]), picked ? Draw.paper : Draw.ink, picked ? Draw.ink : Draw.paper);
@@ -242,15 +246,19 @@ module RaringPages {
         }
     }
 
-    // An aim so narrow that its dot hides both limits shows as strokes beside
-    // the dot.
-    function ears(dc, cx, day, ink) {
-        if (day[:e] == null || day[:lo] == null) { return; }
+    // Whether an aim is so narrow that its dot hides both limits.
+    function buried(day) {
+        if (day[:e] == null || day[:lo] == null) { return false; }
         var mid = y(day[:e]);
+        return y(day[:hi]) - 1 >= mid - 6 && y(day[:lo]) + 1 <= mid + 6;
+    }
+
+    // A buried aim shows as strokes beside its dot.
+    function ears(dc, cx, day) {
+        if (!buried(day)) { return; }
         var top = y(day[:hi]) - 2;
         var bottom = y(day[:lo]) + 1;
-        if (top + 1 < mid - 6 || bottom > mid + 6) { return; }
-        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
         for (var side = -7; side <= 6; side += 13) {
             dc.fillRectangle(cx + side, top, 2, 4);
             dc.fillRectangle(cx + side, bottom - 2, 2, 4);
