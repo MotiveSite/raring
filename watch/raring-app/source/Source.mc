@@ -42,7 +42,7 @@ module Source {
 
     function activities(now) { return activitySlice(now, [null, [], 0, 0, 0, null], WALK_MAX); }
 
-    // Walk state: [iterator, newest rows, walked, nulls, direction flags, previous start].
+    // Walk state: [iterator, newest rows oldest first, walked, nulls, direction flags, previous start].
     // The service reads in one pass. The foreground yields even after opening
     // the native iterator. False means more to read; null means unavailable.
     function activitySlice(now, walk, limit) {
@@ -82,35 +82,36 @@ module Source {
                     nulls++;
                     continue;
                 }
-                var start = unixStart(begun.value(), now);
+                var start = begun.value();
+                if (now - start > FIT_EPOCH / 2) { start = unixStart(start, now); }
                 if (prev != null && start != prev) { directions = directions | (start > prev ? 1 : 2); }
                 prev = start;
-                if (rows.size() < ACTIVITY_ROWS) {
-                    rows.add([sport, start, length.value()]);
+                // Garmin does not promise an order. Kept sorted, a long history listed oldest first or newest first
+                // costs one comparison a row; searching the rows for the oldest each time trips the watchdog.
+                var n = rows.size();
+                if (n == ACTIVITY_ROWS && start <= rows[0][1]) { continue; }
+                var j = n;
+                while (j > 0 && rows[j - 1][1] > start) { j--; }
+                var row = [sport, start, length.value()];
+                if (j == n) {
+                    rows.add(row);
                 } else {
-                    // Garmin does not promise an order; replace the first oldest slot.
-                    var low = 0;
-                    for (var i = 1; i < ACTIVITY_ROWS; i++) { if (rows[i][1] < rows[low][1]) { low = i; } }
-                    if (start > rows[low][1]) { rows[low] = [sport, start, length.value()]; }
+                    var newer = rows.slice(j, null);
+                    rows = rows.slice(0, j);
+                    rows.add(row);
+                    rows.addAll(newer);
                 }
+                if (n == ACTIVITY_ROWS) { rows = rows.slice(1, null); }
             }
             if (walked == stop && stop < WALK_MAX) {
+                walk[1] = rows;
                 walk[2] = walked;
                 walk[3] = nulls;
                 walk[4] = directions;
                 walk[5] = prev;
                 return false;
             }
-            // Newest first, preserving slot order for ties.
-            for (var i = 1; i < rows.size(); i++) {
-                var row = rows[i];
-                var j = i - 1;
-                while (j >= 0 && rows[j][1] < row[1]) {
-                    rows[j + 1] = rows[j];
-                    j--;
-                }
-                rows[j + 1] = row;
-            }
+            rows = rows.reverse();
             var order = ["-", "oldest-first", "newest-first", "mixed"][directions];
             var n = rows.size();
             note(now, "rows=" + walked + " kept=" + n + " newest=" + (n == 0 ? "-" : describe(rows[0])) +

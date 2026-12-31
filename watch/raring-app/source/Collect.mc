@@ -40,6 +40,8 @@ module Collect {
     const SAMPLES = 360;
     const ACTIVITY_SAMPLES = 720;
     const ACTIVITIES_PER_RUN = 2;
+    // Seconds of heart rate past which a pass with other work leaves today's night and summary to the next one.
+    const LONG_READ = 3600;
     // Older saved activities are not read on first run.
     const ACTIVITY_AGE = 14 * 86400;
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
@@ -53,17 +55,22 @@ module Collect {
         var tz = Clock.offset(now);
         var day = Clock.day(now, tz);
         var owed = Store.get(OWED_NIGHT);
-        if (owed != null && owed != day) { night(owed); }
-        var done = measure(now, tz);
-        var list = Source.activities(now);
-        ingest(list, now, tz);
+        var owing = owed != null && owed != day;
+        if (owing) { night(owed); }
+        var read = measure(now, tz);
+        var worked = ingest(Source.activities(now), now, tz);
         vo2(now, day);
-        night(day);
         if (Store.get("sk") == 1) { markSick(day); }
-        Snap.refresh(now, false);
-        return done;
+        // Heart rate expires, so a catch-up reads it and the workouts at once. With a workout to tally
+        // or an owed night as well, today's night and summary wait a pass to stay inside the watchdog.
+        if (read[3] <= LONG_READ || (worked == 0 && !owing)) {
+            night(day);
+            Snap.refresh(now, false);
+        }
+        return read[1];
     }
 
+    // Returns what `beats` read.
     function measure(now, tz) {
         var cs = Store.get("cs");
         var at = cs instanceof Dictionary && cs["at"] instanceof Number ? cs["at"] : null;
@@ -83,7 +90,7 @@ module Collect {
         if (at == null) { seedEffort(Clock.day(now, tz), Source.dailyTotals()); }
         Store.put("cs", {"at" => cursor});
         if (done) { stepCredit(now, tz, read[2], read[3]); }
-        return done;
+        return read;
     }
 
     // Reads the heart rate from `from` toward `now`, a day at a time, into the
