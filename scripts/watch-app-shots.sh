@@ -103,9 +103,9 @@ readable_text() {
     trendsEdges)
       expected=$'25 10 of 12 days fit\n18 2 left out\n20 need met 5/12' ;;
     trendsNear)
-      expected=$'20 need met 11/14' ;;
+      expected=$'18 need met 11/14' ;;
     trendsExtremes)
-      expected=$'20 need met 14/14' ;;
+      expected=$'18 need met 14/14' ;;
     trendsFresh|trendsFirstWeek)
       expected=$'22 No aim to compare' ;;
     overviewLearning)
