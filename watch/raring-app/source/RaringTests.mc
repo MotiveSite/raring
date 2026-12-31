@@ -104,3 +104,81 @@ function raringTwoWeeksSelectsADayByTapOrStart(logger as Test.Logger) as Boolean
     Nav.clock = null;
     return true;
 }
+
+(:debug)
+function fitDay(e, lo, hi, met, est) {
+    return {:day => Clock.day(T0, TZ), :e => e, :est => est, :lo => lo, :hi => hi, :prov => false, :met => met};
+}
+
+// The colours of the circles centred on (x, y), in the order drawn.
+(:debug)
+function discsAt(dc, x, y) {
+    var out = [];
+    for (var i = 0; i < dc.circles.size(); i++) {
+        if (dc.circles[i][0] == x && dc.circles[i][1] == y) { out.add(dc.circles[i][2]); }
+    }
+    return out;
+}
+
+// The first and last rows the circles centred on (x, y) could paint.
+(:debug)
+function rowsAt(dc, x, y) {
+    for (var i = 0; i < dc.circles.size(); i++) {
+        if (dc.circles[i][0] == x && dc.circles[i][1] == y) { return dc.circles[i][3]; }
+    }
+    return null;
+}
+
+(:debug)
+function filled(dc, x, y, w, h, colour) {
+    for (var i = 0; i < dc.rects.size(); i++) {
+        var r = dc.rects[i];
+        if (r[0] == x && r[1] == y && r[2] == w && r[3] == h && r[4] == colour) { return true; }
+    }
+    return false;
+}
+
+(:test)
+function raringTwoWeeksTellsItsMarksApartByShapeAndColour(logger as Test.Logger) as Boolean {
+    // Missing, no aim, estimated, on the top, a point under, well past, unread with an aim, a point over.
+    var days = [fitDay(null, null, null, null, false), fitDay(30, null, null, false, false), fitDay(30, null, null, null, true),
+        fitDay(69, 55, 69, true, false), fitDay(54, 55, 69, null, false), fitDay(92, 40, 52, null, false), fitDay(null, 40, 52, null, false),
+        fitDay(70, 55, 69, null, false)];
+    var dc = new PageDc();
+    Pages.RaringPages.drawFit(dc, days, null);
+    var x = [] as Array<Number>;
+    for (var i = 0; i < days.size(); i++) { x.add(Pages.RaringPages.column(i)); }
+    var low = Pages.RaringPages.y(30);
+    var top = Pages.RaringPages.y(69);
+    var bottom = Pages.RaringPages.y(55);
+    Test.assert(discsAt(dc, x[0], low).size() == 0);
+    Test.assertEqual([Draw.paper, Draw.ex].toString(), discsAt(dc, x[1], low).toString());
+    Test.assertEqual([Draw.paper, Draw.ex, Draw.paper].toString(), discsAt(dc, x[2], low).toString());
+    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[3], top).toString());
+    Test.assertEqual([Draw.paper, Draw.ex].toString(), discsAt(dc, x[4], bottom + 4).toString());
+    Test.assertEqual([Draw.paper, Draw.caution].toString(), discsAt(dc, x[5], Pages.RaringPages.y(92)).toString());
+    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[7], top - 4).toString());
+    // Each dot keeps to its side of the limits: inside, under or over.
+    Test.assertEqual([top + 1, bottom - 1].toString(), rowsAt(dc, x[3], top).toString());
+    Test.assert(rowsAt(dc, x[4], bottom + 4)[0] == bottom + 4);
+    Test.assert(rowsAt(dc, x[5], Pages.RaringPages.y(92))[1] == Pages.RaringPages.y(52) - 4);
+    Test.assert(rowsAt(dc, x[7], top - 4)[1] == top - 4);
+    Test.assertEqual([0, 259].toString(), rowsAt(dc, x[1], low).toString());
+    // Each limit lies just outside its range; a day without an aim has none.
+    Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.ink));
+    Test.assert(!filled(dc, x[1] - 5, top - 2, 11, 2, Draw.ink) && !filled(dc, x[2] - 5, top - 2, 11, 2, Draw.ink));
+    Test.assert(filled(dc, x[6] - 5, Pages.RaringPages.y(52) - 2, 11, 2, Draw.ink));
+    // Slept enough is solid; short of it has a black middle.
+    Test.assert(filled(dc, x[3] - 5, 177, 11, 11, Draw.sleep) && !filled(dc, x[3] - 2, 180, 5, 5, Draw.paper));
+    Test.assert(filled(dc, x[1] - 5, 177, 11, 11, Draw.sleep) && filled(dc, x[1] - 2, 180, 5, 5, Draw.paper));
+    // A picked day stands on white, its aim in black and its Effort as before.
+    dc = new PageDc();
+    Pages.RaringPages.drawFit(dc, days, 3);
+    var column = false;
+    for (var i = 0; i < dc.bars.size(); i++) { column = column || dc.bars[i][0] == x[3] - 7 && dc.bars[i][3] == Draw.ink; }
+    Test.assert(column);
+    Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.paper) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.paper));
+    Test.assert(!filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink));
+    Test.assertEqual([Draw.paper, Draw.good].toString(), discsAt(dc, x[3], top).toString());
+    return true;
+}

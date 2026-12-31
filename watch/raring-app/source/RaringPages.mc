@@ -166,11 +166,10 @@ module RaringPages {
         if (at != null) { Draw.centre(dc, 62, Pages.WeekPages.dated(days[at][:day]), 22, Draw.ink); }
         else { Draw.centre(dc, 62, n[1] == 0 ? "No aim to compare" : n[0] + " of " + n[1] + (n[1] == 1 ? " day fit" : " days fit"), n[1] == 0 ? 22 : 25, Draw.ink); }
         // The key draws the two marks it names.
-        dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(66, 78, 5);
         Pages.WeekPages.left(dc, 76, 84, "effort", 18, Draw.ink);
-        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(147, 71, 10, 15, 3);
+        limits(dc, 152, 75, 82, Draw.ink, Draw.paper);
         Pages.WeekPages.left(dc, 163, 84, "aim", 18, Draw.ink);
         dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
         for (var gx = 36; gx < 220; gx += 7) {
@@ -180,27 +179,13 @@ module RaringPages {
         Pages.WeekPages.middle(dc, 236, y(20) + 6, "20", 18, Draw.ink);
         Pages.WeekPages.middle(dc, 236, y(60) + 6, "60", 18, Draw.ink);
         for (var i = 0; i < days.size(); i++) {
-            var day = days[i];
-            var cx = column(i);
-            if (i == at) {
-                dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(cx - 7, 90, 14, 99, 5);
-            }
-            if (day[:lo] != null) {
-                dc.setColor(i == at ? Draw.paper : Draw.track, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(cx - 5, y(day[:hi]), 10, y(day[:lo]) - y(day[:hi]), 3);
-            }
-            if (day[:e] != null) {
-                if (day[:est]) {
-                    dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                    dc.drawCircle(cx, y(day[:e]), 4);
-                } else {
-                    var state = day[:lo] == null ? 0 : Edge.aimState(day[:e], day[:lo], day[:hi]);
-                    dc.setColor(Draw.aimColour(state, false), Graphics.COLOR_TRANSPARENT);
-                    dc.fillCircle(cx, y(day[:e]), 5);
-                }
-            }
-            if (day[:met] != null) { square(dc, cx - 5, 178, day[:met]); }
+            if (i != at) { marks(dc, column(i), days[i], false); }
+        }
+        // Last, so its white lies over its neighbours.
+        if (at != null) {
+            dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(column(at) - 7, 90, 15, 99, 6);
+            marks(dc, column(at), days[at], true);
         }
         if (at != null) {
             var day = days[at];
@@ -216,17 +201,82 @@ module RaringPages {
         var out = days.size() - n[1];
         if (n[1] > 0 && out > 0) { Draw.centre(dc, 209, out + " left out", 18, Draw.ink); }
         if (n[3] == 0) { return; }
-        square(dc, 63, 221, true);
+        square(dc, 63, 220, true);
         Pages.WeekPages.left(dc, 79, 231, "need met " + n[2] + "/" + n[3], 20, Draw.ink);
     }
 
+    // A day's Effort, its aim and its night. A dot stays on its own side of
+    // each limit, so in, over and under the aim read by shape as well as
+    // colour; one just outside moves out far enough to keep half. The picked
+    // day's aim is the negative of the others', on its white column.
+    function marks(dc, cx, day, picked) {
+        var lo = day[:lo];
+        var top = lo == null ? null : y(day[:hi]);
+        var bottom = lo == null ? null : y(lo);
+        var e = day[:e];
+        if (e != null) {
+            var mid = y(e);
+            var from = 0;
+            var to = 259;
+            if (lo != null) {
+                if (e > day[:hi]) {
+                    to = top - 4;
+                    if (mid > to) { mid = to; }
+                } else if (e < lo) {
+                    from = bottom + 4;
+                    if (mid < from) { mid = from; }
+                } else {
+                    from = top + 1;
+                    to = bottom - 1;
+                }
+            }
+            var state = lo == null ? 0 : Edge.aimState(e, lo, day[:hi]);
+            dc.setClip(0, from, 260, to - from + 1);
+            dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, mid, 6);
+            dc.setColor(state == 0 ? Draw.ex : Draw.aimColour(state, false), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, mid, 5);
+            // An estimate is hollow.
+            if (day[:est]) {
+                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(cx, mid, 2);
+            }
+            dc.setClip(0, 0, 260, 260);
+        }
+        if (lo != null) {
+            limits(dc, cx, top, bottom, picked ? Draw.paper : Draw.ink, picked ? Draw.ink : Draw.paper);
+        }
+        if (day[:met] != null) {
+            if (picked) {
+                dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(cx - 6, 176, 13, 12);
+            }
+            square(dc, cx - 5, 177, day[:met]);
+        }
+    }
+
+    // An aim's two limits with short ends, just outside the range from `top` to
+    // `bottom`, each with a gap round it.
+    function limits(dc, cx, top, bottom, ink, gap) {
+        dc.setColor(gap, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(cx - 6, top - 3, 13, 4);
+        dc.fillRectangle(cx - 6, bottom, 13, 4);
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(cx - 5, top - 2, 11, 2);
+        dc.fillRectangle(cx - 5, bottom + 1, 11, 2);
+        for (var side = -5; side <= 4; side += 9) {
+            dc.fillRectangle(cx + side, top, 2, 2);
+            dc.fillRectangle(cx + side, bottom - 1, 2, 2);
+        }
+    }
+
+    // Sleep need met is solid; missed is an outline.
     function square(dc, x, top, filled) {
         dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
-        if (filled) { dc.fillRectangle(x, top, 10, 10); }
-        else {
-            dc.setPenWidth(2);
-            dc.drawRectangle(x + 1, top + 1, 8, 8);
-            dc.setPenWidth(1);
+        dc.fillRectangle(x, top, 11, 11);
+        if (!filled) {
+            dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x + 3, top + 3, 5, 5);
         }
     }
 
