@@ -168,6 +168,83 @@ function readinessMarksAReadingWorseThanUsual(logger as Test.Logger) as Boolean 
     return true;
 }
 
+(:debug)
+class TriangleDc extends TopicDc {
+    var triangles = [];
+    private var _ink;
+
+    function initialize() { TopicDc.initialize(); }
+    function setColor(fg, bg) {
+        _ink = fg;
+        TopicDc.setColor(fg, bg);
+    }
+    function fillPolygon(points) { triangles.add([points[0][1], points[1][1], _ink]); }
+
+    // [points up, colour] of the triangle on the row written at `y`, or null.
+    function mark(y) {
+        for (var i = 0; i < triangles.size(); i++) {
+            var t = triangles[i];
+            if (t[0] > y - 20 && t[0] <= y) { return [t[1] < t[0], t[2]]; }
+        }
+        return null;
+    }
+}
+
+(:test)
+function readinessTrianglesFollowTheNumberNotWhetherItIsGood(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var d = Calendar.civil(2027, 1, 19);
+        Nav.clock = local(d, 8, 0);
+        // Each case: tonight's sleep, need, HRV and resting HR, then the
+        // direction (null for no triangle) on the Slept, HRV and Rest HR rows.
+        var cases = [
+            [500, 480, 50, 52, true, true, false],
+            [420, 480, 38, 60, false, false, true],
+            [480, 480, 44, 55, null, null, null],
+            [null, 480, null, null, null, null, null],
+            [450, null, 45, 54, null, true, false]];
+        for (var i = 1; i <= 20; i++) { Store.putDay(d - i, {"hv" => 44, "rh" => 55, "sl" => 460, "nd" => 480}); }
+        for (var n = 0; n < cases.size(); n++) {
+            var row = cases[n];
+            var keys = ["sl", "nd", "hv", "rh"];
+            var night = {"rc" => 60};
+            for (var k = 0; k < keys.size(); k++) { if (row[k] != null) { night[keys[k]] = row[k]; } }
+            Store.putDay(d, night);
+            var dc = new TriangleDc();
+            Draw.begin(dc);
+            Pages.RecoveryPages.drawReadiness(dc, Nav.context());
+            var p = Pages.RecoveryPages.readiness(Nav.context());
+            var rows = [[148, p[:sleptLevel]], [175, p[:hrvLevel]], [202, p[:rhrLevel]]];
+            var count = 0;
+            for (var r = 0; r < rows.size(); r++) {
+                var mark = dc.mark(rows[r][0]);
+                var up = row[4 + r];
+                logger.debug("case " + n + " row " + r + " " + mark);
+                if (up == null) {
+                    Test.assert(mark == null);
+                    continue;
+                }
+                count++;
+                Test.assert(mark != null && mark[0] == up && mark[1] == Pages.RecoveryPages.rowColour(rows[r][1]));
+            }
+            Test.assertEqual(count, dc.triangles.size());
+            // A favourable fall stays green and an unfavourable rise does not.
+            if (n == 0) { Test.assert(dc.mark(202)[1] == Draw.good); }
+            if (n == 1) { Test.assert(dc.mark(202)[1] != Draw.good); }
+        }
+        // With no earlier nights there is no usual, so nothing to point from.
+        for (var i = 1; i <= 20; i++) { Store.drop(Store.dayKey(d - i)); }
+        Store.drop(Store.USUAL);
+        Store.putDay(d, {"rc" => 60, "hv" => 50, "rh" => 52});
+        var dc = new TriangleDc();
+        Draw.begin(dc);
+        Pages.RecoveryPages.drawReadiness(dc, Nav.context());
+        Test.assert(dc.says("52") && dc.triangles.size() == 0);
+    } finally { fresh(); }
+    return true;
+}
+
 (:test)
 function sleepVsNeedCountsOnlyNightsWithBoth(logger as Test.Logger) as Boolean {
     fresh();

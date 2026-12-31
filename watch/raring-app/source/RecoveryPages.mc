@@ -106,9 +106,9 @@ module RecoveryPages {
         if (values) {
             dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
             dc.drawLine(58, 125, 210, 125);
-            readingRow(dc, 148, "Slept", p[:slept] == null ? "–" : hm(p[:slept]), p[:sleptLevel], p[:slept] == p[:need]);
-            readingRow(dc, 175, "HRV", p[:hrv] == null ? "–" : p[:hrv].toString(), p[:hrvLevel], p[:hrv] == p[:uhrv]);
-            readingRow(dc, 202, "Rest HR", p[:rhr] == null ? "–" : p[:rhr].toString(), p[:rhrLevel], p[:rhr] == p[:urhr]);
+            readingRow(dc, 148, "Slept", p[:slept] == null ? "–" : hm(p[:slept]), p[:sleptLevel], p[:slept], p[:need]);
+            readingRow(dc, 175, "HRV", p[:hrv] == null ? "–" : p[:hrv].toString(), p[:hrvLevel], p[:hrv], p[:uhrv]);
+            readingRow(dc, 202, "Rest HR", p[:rhr] == null ? "–" : p[:rhr].toString(), p[:rhrLevel], p[:rhr], p[:urhr]);
             // One mark for all three rows: any of them opens Last night.
             dc.setColor(Draw.link, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(3);
@@ -121,14 +121,15 @@ module RecoveryPages {
         if (!waiting || !values) { action(dc, 235, "Tonight", 22); }
     }
 
-    // What each reading is compared with is on Last night; the arrow says
-    // which side of it this one is on.
-    function readingRow(dc, y, name, value, level, same) {
+    // What each reading is compared with is on Last night. The triangle says
+    // which side of it the number is on; only the colour says if that is good.
+    function readingRow(dc, y, name, value, level, v, ref) {
+        var same = v == ref;
         var colour = same ? Draw.ink : rowColour(level);
         Draw.text(dc, 62, y, name, 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         Draw.text(dc, 193, y + 1, value, 27, colour, Graphics.TEXT_JUSTIFY_RIGHT);
         if (level == null || same) { return; }
-        var up = level == 2;
+        var up = v > ref;
         var base = up ? y - 2 : y - 14;
         var tip = up ? y - 14 : y - 2;
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the watch app, the triangles on Recovery now point the way the number went: up when last night's sleep, HRV or resting heart rate is above your need or usual, down when below. The colour still says whether that is good, so a low resting heart rate is a green ▼, not ▲.
 - In the watch app, This morning now keeps an earlier failed read on screen when another request also went unanswered; opening Raring could hide why the closed app failed.
 - In the watch app, This morning's details now keep how the closed app's reads ended before Raring was first opened that day: the last status code, its time and any earlier failure.
 - With the watch app closed, a check that has hours of heart rate to catch up on, or many saved activities to go through, is less likely to crash partway and lose that check's scores and morning read; it can still happen with very unusual histories. After catching up on more than an hour of heart rate that includes a new workout, the watch face and glance can update a check later, usually about five minutes.
