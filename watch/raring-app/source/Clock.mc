@@ -28,11 +28,6 @@ module Clock {
     // The UTC second a local day starts.
     function start(d, tz) { return d * DAY - tz; }
 
-    // 0 Monday ... 6 Sunday; 1970-01-01 was a Thursday.
-    function weekday(d) { return (d + 3) % 7; }
-
-    function weekStart(d) { return d - weekday(d); }
-
     // Seconds into the local day.
     function secondOf(t, tz) { return (t + tz) % DAY; }
 
@@ -48,6 +43,14 @@ module Clock {
         var i = Gregorian.utcInfo(new Time.Moment(d * DAY + 43200), Time.FORMAT_SHORT);
         return i.year + "-" + i.month.format("%02d") + "-" + i.day.format("%02d");
     }
+}
+
+// Foreground only.
+module Clock {
+    // 0 Monday ... 6 Sunday; 1970-01-01 was a Thursday.
+    function weekday(d) { return (d + 3) % 7; }
+
+    function weekStart(d) { return d - weekday(d); }
 }
 
 // Not in the service.
@@ -70,9 +73,6 @@ module Calendar {
     // The first day of month `m`, as a day number.
     function firstOf(m) { return civil(m / 12, m % 12 + 1, 1); }
 
-    // "Mon 8", "Tue 9": the day's weekday and date for a day number.
-    function weekdayName(d) { return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Clock.weekday(d)]; }
-
     function monthName(m) {
         return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m % 12];
     }
@@ -80,6 +80,9 @@ module Calendar {
 
 // Foreground only.
 module Calendar {
+    // "Mon 8", "Tue 9": the day's weekday and date for a day number.
+    function weekdayName(d) { return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Clock.weekday(d)]; }
+
     // The day number of a "2026-12-10" date, or null for anything else.
     function parse(s) {
         if (!(s instanceof String) || s.length() != 10 || !s.substring(4, 5).equals("-") || !s.substring(7, 8).equals("-")) { return null; }

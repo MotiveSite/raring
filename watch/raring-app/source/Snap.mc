@@ -49,16 +49,6 @@ module Snap {
     // Whether I'm sick is on.
     function sick() { return Store.get("sk") == 1; }
 
-    // The week a review is owed for: the setting confirmed for week `wk`
-    // goes stale on the first open in a later week. Null when nothing is
-    // owed. With no confirmed week yet this is the first setup.
-    function reviewOwed(today) {
-        var rv = Store.get("rv");
-        var ws = Clock.weekStart(today);
-        if (!(rv instanceof Dictionary)) { return ws; }
-        return rv["wk"] < ws ? ws : null;
-    }
-
     // The day's aim: kept once the day's Exertion reaches its low edge, so
     // choosing rest never lowers the aim under effort already spent. A kept
     // aim made under the other state of I'm sick is replaced at once; one
@@ -122,6 +112,19 @@ module Snap {
         return out;
     }
 
+}
+
+// Foreground only.
+module Snap {
+    // The week a review is owed for: the setting confirmed for week `wk`
+    // goes stale on the first open in a later week. Null when nothing is
+    // owed. With no confirmed week yet this is the first setup.
+    function reviewOwed(today) {
+        var rv = Store.get("rv");
+        var ws = Clock.weekStart(today);
+        if (!(rv instanceof Dictionary)) { return ws; }
+        return rv["wk"] < ws ? ws : null;
+    }
 }
 
 // The glance and pages; not in the service.
