@@ -136,6 +136,20 @@ module Demo {
                     [null, null, null, 495], [null, 40, 52, 500], [8, 0, 14, 470], [100, 86, 100, 485],
                     [61, 55, 69, 490], [63, 55, 69, 460]];
             }
+            // A few points either side of an aim's limits and of the 20 and 60 lines; 11 nights met.
+            if (DEMO["near"] == true) {
+                days = [[58, 43, 57, 485], [62, 63, 77, 485], [58, null, null, 485], [62, null, null, 485],
+                    [54, 55, 69, 485], [55, 55, 69, 470], [69, 55, 69, 485], [70, 55, 69, 470],
+                    [20, 21, 35, 485], [19, 7, 19, 485], [20, 7, 19, 470], [18, 19, 33, 485],
+                    [60, 60, 74, 485], [59, 60, 74, 485]];
+            }
+            // Zero and narrow aims, and Efforts at the top under the key; 14 nights met.
+            if (DEMO["extremes"] == true) {
+                days = [[0, 0, 0, 485], [0, 0, 1, 485], [100, 99, 100, 485], [99, 99, 100, 485],
+                    [100, 84, 98, 485], [2, 0, 3, 485], [4, 0, 3, 485], [40, 0, 0, 485],
+                    [100, 100, 100, 485], [100, null, null, 485], [99, 84, 98, 485], [3, 0, 3, 485],
+                    [0, 0, 14, 485], [0, 55, 69, 485]];
+            }
             var gaps = DEMO["gaps"] == true;
             for (var i = 0; i < days.size(); i++) {
                 var row = days[i];

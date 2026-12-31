@@ -39,8 +39,8 @@ if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; the
   exit 0
 fi
 
-if [[ ${WATCH_APP_WALK:-} == trendsStatesPicked* ]]; then
-  # Effort vs aim's columns: the second is exactly on its aim's top, the third mid-aim.
+if [[ ${WATCH_APP_WALK:-} == trends*Picked* ]]; then
+  # Effort vs aim's second column, or its third.
   column=50
   [[ $WATCH_APP_WALK != *Mid ]] || column=64
   show trends "$(at_x "$column")" "$(at_y 130)"
