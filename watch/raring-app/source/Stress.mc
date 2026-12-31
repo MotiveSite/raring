@@ -349,7 +349,7 @@ module Stress {
             var appeared = page == :stress && (_timer == null || _page != :stress);
             _page = page;
             var reset = observe(now, tz);
-            // Last hour's first frame has the watch's value; only the history waits.
+            // Last hour's first frame has the watch's value and hour; only the day waits.
             var shown = hour == null ? result : hour;
             if ((appeared || reset && page == :stress) && (shown == null || shown.at < now)) {
                 attempt(GLANCE, now, tz);
@@ -441,6 +441,23 @@ module Stress {
         function readHistory(period) { return Stress.history(period); }
         function readLive() { return Stress.live(); }
 
+        // The hour's own readings are few enough to be in the frame that opens Last hour.
+        private function readHour(now, tz) {
+            var read = new Read(now, tz, false);
+            var history = readHistory(read.period());
+            if (history == null) { return; }
+            read.current = glance[1];
+            read.recording = glance[2];
+            read.attach(history, false);
+            // A scan and a slice cover an hour; anything longer is left to the paced read.
+            var done = false;
+            for (var i = 0; i < 3 && !done; i++) { done = read.step(); }
+            if (!done) { return; }
+            hour = read;
+            // A read begun earlier would replace these with older readings.
+            _read = null;
+        }
+
         // A native API can fail independently of the other reading. Keep one handler:
         // Connect IQ includes the foreground exception table in the background image.
         private function attempt(read, now, tz) {
@@ -449,6 +466,8 @@ module Stress {
                 if (read == GLANCE) {
                     var recording = Stress.recording();
                     glance = [now, recording ? null : readLive(), recording];
+                    var shown = hour == null ? result : hour;
+                    if (Stress.supportsHistory() && (shown == null || now - shown.at >= Stress.REFRESH)) { readHour(now, tz); }
                     return true;
                 }
                 if (read == LIVE) { return readLive(); }

@@ -2040,8 +2040,10 @@ function stressDiscardsAnInFlightReadWhenTheClockRewinds(logger as Test.Logger) 
         Test.assert(s.pending && s.result == null);
         for (var i = 0; s.pending && i < 60; i++) { s.step(); }
         Test.assert(!s.pending && s.result != null && s.result.at == rewound);
-        s.start(rewound, Clock.offset(rewound) + 3600, :stress);
-        Test.assert(s.pending && s.result == null && s.hour == null);
+        var moved = Clock.offset(rewound) + 3600;
+        s.start(rewound, moved, :stress);
+        // Only the hour read as the page reappears, under the new offset.
+        Test.assert(s.pending && s.result == null && (s.hour == null || s.hour.tz == moved));
         return true;
     } finally { s.stop(); fresh(); }
 }

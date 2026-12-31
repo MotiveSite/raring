@@ -484,7 +484,8 @@ function stressKeepsTheChartAndSaysItIsStaleWhenReadsEndEarly(logger as Test.Log
     Nav.clock = local(Calendar.parse("2026-12-15"), 12, 0);
     var screen = new StressScreen();
     screen.s.reading = 90;
-    screen.s.script = [:breaks, :breaks, :none, :breaks];
+    // The hour read as the page opens succeeds, then four paced reads fail.
+    screen.s.script = [null, :breaks, :breaks, :none, :breaks];
     screen.paint();
     screen.settle();
     Test.assert(screen.says("90") && !screen.starts("As of ") && !screen.says("No recent history"));
@@ -524,14 +525,14 @@ function stressPreparesEveryFiveMinutesBehindOtherPages(logger as Test.Logger) a
     screen.s.reading = 31;
     screen.paint();
     Test.assert(screen.says("31") && !screen.says("25") && !screen.starts("As of ") && screen.wait() == 0);
-    Test.assert(!screen.says("No clear change") && screen.shown.segments.size() > 3);
+    Test.assert(screen.says("No clear change") && screen.shown.segments.size() > 3);
     screen.settle();
     screen.assertCurrent();
     for (var i = 0; i < 3; i++) {
         Test.assertEqual(60, screen.wait());
         screen.later();
     }
-    Test.assertEqual(8, screen.s.calls);
+    Test.assertEqual(9, screen.s.calls);
     Nav.clock += 30;
     screen.page = :today;
     screen.paint();
@@ -539,7 +540,7 @@ function stressPreparesEveryFiveMinutesBehindOtherPages(logger as Test.Logger) a
     screen.page = :stress;
     screen.paint();
     Test.assertEqual(30, screen.wait());
-    Test.assertEqual(8, screen.s.calls);
+    Test.assertEqual(9, screen.s.calls);
     screen.s.stop();
 
     // A failed preparation waits too, but opening Stress asks again at once.
@@ -585,12 +586,13 @@ function stressAdvises(screen) {
 }
 
 (:test)
-function stressFirstFrameShowsTheValueWithoutWaitingForHistoryOrCatchUp(logger as Test.Logger) as Boolean {
+function stressFirstFrameHasTheValueHourAndTrendWithoutWaitingForCatchUp(logger as Test.Logger) as Boolean {
     var screen = stressFirstFrame(47);
     try {
         screen.paint();
-        Test.assertEqual(0, screen.s.calls);
-        Test.assert(screen.says("47") && screen.says("Low") && screen.says("Reading history"));
+        Test.assertEqual(1, screen.s.calls);
+        Test.assert(screen.says("47") && screen.says("Low") && screen.says("Steady") && !screen.says("Reading history"));
+        Test.assert(screen.shown.segments.size() > 3);
         Test.assert(!stressAdvises(screen) && !screen.says("Look again later") && !screen.says("No trend yet") && !screen.says("No reading now"));
         screen.settle();
         Test.assert(screen.says("47") && screen.says("Steady") && !stressAdvises(screen));
@@ -695,6 +697,7 @@ function stressWaitsBeforeSayingThereIsNoReading(logger as Test.Logger) as Boole
         var screen = stressFirstFrame(null);
         try {
             if (i == 1) { screen.s.quietAfter = Nav.clock - 2 * 3600; }
+            screen.s.script = [:none];
             screen.paint();
             Test.assert(screen.says("Reading stress") && screen.says("Reading history"));
             Test.assert(!screen.says("No reading now") && !screen.says("Check back later") && !screen.says("0"));
@@ -703,6 +706,63 @@ function stressWaitsBeforeSayingThereIsNoReading(logger as Test.Logger) as Boole
             Test.assert(i == 0 ? screen.starts("Last 66 at ") : screen.says("No recent history") && !screen.starts("Last "));
         } finally { stressDone(screen); }
     }
+    return true;
+}
+
+// A read begun behind Today and left unfinished holds older readings than the hour read on opening.
+(:test)
+function stressOpensOnFreshReadingsOverAnUnfinishedRead(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        screen.page = :today;
+        screen.paint();
+        screen.tick();
+        screen.tick();
+        Test.assert(screen.s.result == null && screen.s.hour == null);
+        screen.s.stop();
+        Nav.clock += 30;
+        screen.page = :stress;
+        screen.paint();
+        var opened = Nav.clock;
+        Test.assert(screen.s.hour.at == opened && screen.shown.segments.size() > 3 && !screen.says("Reading history"));
+        for (var i = 0; i < 60 && screen.wait() == 0; i++) {
+            screen.tick();
+            var held = screen.s.hour == null ? screen.s.result : screen.s.hour;
+            Test.assert(held.at >= opened);
+        }
+        Test.assert(screen.s.result.at >= opened);
+    } finally { stressDone(screen); }
+    return true;
+}
+
+(:test)
+function stressHasTheHourInTheFirstFrameAfterMidnight(logger as Test.Logger) as Boolean {
+    var screen = stressFirstFrame(47);
+    try {
+        Nav.clock = local(Calendar.parse("2026-12-15"), 23, 59);
+        screen.paint();
+        screen.settle();
+        Nav.clock += 120;
+        screen.paint();
+        Test.assert(screen.s.result == null && screen.s.hour.at == Nav.clock);
+        Test.assert(screen.says("47") && screen.shown.segments.size() > 3 && !screen.says("Reading history"));
+    } finally { stressDone(screen); }
+    return true;
+}
+
+// Stress reads only the watch's own history, whatever the Garmin import is doing.
+(:test)
+function stressOpensItsHourWhileTheHistoryImportIsUnfinished(logger as Test.Logger) as Boolean {
+    var net = importWeightRead(500)[0];
+    var requests = net.count;
+    Nav.clock = T0 + 5;
+    Nav.boot = true;
+    var screen = new StressScreen();
+    try {
+        screen.paint();
+        Test.assert(PersonalAppHost.historyPending(Nav.now()) && net.count == requests);
+        Test.assert(screen.shown.segments.size() > 3 && !screen.says("Reading history"));
+    } finally { stressDone(screen); }
     return true;
 }
 
