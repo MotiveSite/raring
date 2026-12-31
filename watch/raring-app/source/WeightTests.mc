@@ -65,7 +65,7 @@ function weightShowsALateManualEntryFromAGarminGramReply(logger as Test.Logger) 
     Test.assert(Weight.start(T0, tail, net.method(:done)));
     net.deliver(200, "header.payload.signature");
     net.deliver(200, WeightTestData.reply([]));
-    Test.assert(biggerPage(topic, Nav.context(), :longer).indexOf("no trend") < 0);
+    Test.assert(biggerPage(topic, Nav.context(), :longer).indexOf("Wt scale ›") < 0);
     var empty = biggerPage(topic, Nav.context(), :weight);
     Test.assert(empty.indexOf("No Garmin weight") >= 0 && empty.indexOf("in the last 15 days") >= 0);
 
@@ -79,7 +79,7 @@ function weightShowsALateManualEntryFromAGarminGramReply(logger as Test.Logger) 
         "latestWeight" => entry}], "totalAverage" => {"weight" => 70443.0}});
     Test.assertEqual(200, net.status);
     var overview = biggerPage(topic, Nav.context(), :longer);
-    Test.assert(overview.indexOf("70.4") >= 0 && overview.indexOf("no trend") >= 0);
+    Test.assert(overview.indexOf("70.4") >= 0 && overview.indexOf("Wt scale ›") >= 0);
     var page = biggerPage(topic, Nav.context(), :weight);
     Test.assert(page.indexOf("70.4 kg") >= 0 && page.indexOf("scale, " + Weight.date(day - 1)) >= 0 &&
         page.indexOf("Not enough for a trend") >= 0);
@@ -247,7 +247,8 @@ function weightAndFatTrendsLimitNoiseAndRequireDatedSupport(logger as Test.Logge
     rows[18] = [82500, 270];
     var saved = Weight.save(1, d, d - 45, rows, T0);
     var s = Weight.series(saved, d, Weight.WEIGHT);
-    var spike = Weight.point(saved, d - 27, 82500, Weight.WEIGHT);
+    var spike = null;
+    for (var i = 0; i < s.size(); i++) { if (s[i][0] == d - 27) { spike = s[i]; } }
     Test.assert(spike[1] == 82500 && spike[2] < 80500 && spike[3]);
     Test.assert(s[s.size() - 1][2] < 79800);
     Test.assert(Weight.change(saved, s, d, 7)[0] < 0 && Weight.change(saved, s, d, 30)[0] < 0);

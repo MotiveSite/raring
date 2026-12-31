@@ -39,6 +39,12 @@ if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; the
   exit 0
 fi
 
+if [[ ${WATCH_APP_WALK:-} == weighedDaily ]]; then
+  show bigger "$(at_x 200)" "$(at_y 190)"
+  echo 'Weight opens from the overview with a full history'
+  exit 0
+fi
+
 if [[ ${WATCH_APP_WALK:-} == trends*Picked* ]]; then
   # Effort vs aim's second column, or its third.
   column=50

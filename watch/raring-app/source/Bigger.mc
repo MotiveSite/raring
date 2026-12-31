@@ -12,6 +12,7 @@ module Plan {
     // A month's mean needs this many of its days.
     const MONTH_DAYS = 14;
     const KEEP_MONTHS = 12;
+    const AGE_CURRENT = 7;
     // A half of VO2 max's six months, and a half of the eight weeks, compare with this many readings.
     const HALF_MONTHS = 2;
     const HALF_WEEKS = 3;
@@ -146,16 +147,19 @@ module Plan {
 
     // ------------------------------------------------------------ Fitness Age
 
-    // {:v (tenths or null), :change (tenths since the reading nearest 30 days
-    // before, within 7 days, or null), :detail}. The detail counts only when it
+    // {:v (tenths or null), :at (Garmin's date for it, null in the old monthly
+    // series, which has :month), :change (tenths since the reading nearest 30
+    // days before, within 7 days, or null), :detail}. No change once the figure
+    // is older than the weekly read's interval. The detail counts only when it
     // came with the latest reading.
-    function ageNow() {
+    function ageNow(today) {
         var saved = Store.get("fa");
         var points = saved instanceof Dictionary ? saved["days"] : null;
         if (!(points instanceof Array) || points.size() == 0) {
             // The old monthly series: the value in whole years, and no change.
-            var old = fitnessAge(saved)[:v];
-            return {:v => old == null ? null : old * 10, :change => null, :detail => null};
+            var old = fitnessAge(saved);
+            return {:v => old[:v] == null ? null : old[:v] * 10, :at => null, :month => old[:month], :today => today, :change => null,
+                :detail => null};
         }
         var latest = points[points.size() - 1];
         var target = latest[0] - Pages.Reads.AGE_SPAN;
@@ -168,8 +172,9 @@ module Plan {
                 change = latest[1] - points[i][1];
             }
         }
+        if (today - latest[0] > AGE_CURRENT) { change = null; }
         var detail = Store.get(DETAIL_KEY);
-        return {:v => latest[1], :change => change,
+        return {:v => latest[1], :at => latest[0], :today => today, :change => change,
             :detail => detail instanceof Dictionary && detail["d"] == latest[0] ? detail : null};
     }
 
@@ -301,8 +306,8 @@ module Plan {
         }
         var covered = 0;
         while (all.size() == 0 && covered < Weight.DAYS && Weight.row(saved, today - covered) != null) { covered++; }
-        // Six months are more than the days kept, so they show no change.
-        var change = problem != null || span > Weight.DAYS ? null : Weight.change(saved, all, today, span);
+        // A span of all the days kept or more has no earlier point to compare with.
+        var change = problem != null || span >= Weight.DAYS ? null : Weight.change(saved, all, today, span);
         return {:points => points, :change => change, :latest => all.size() == 0 ? null : all[all.size() - 1],
             :read => read, :covered => covered, :problem => problem, :today => today, :span => span, :metric => metric,
             :pounds => Weight.pounds()};
@@ -314,7 +319,7 @@ module Plan {
         var month = Clock.month(c[:d]);
         var rows = {:vo => monthSeries(monthly("vo", month), month),
             :rhr => monthSeries(monthlyMean("rh", month), month), :hrv => monthSeries(monthlyMean("hv", month), month),
-            :age => ageNow(), :weight => weightPage(c, Weight.WEIGHT, Weight.DAYS), :month => month};
+            :age => ageNow(c[:d]), :weight => weightPage(c, Weight.WEIGHT, Weight.DAYS), :month => month};
         var first = null;
         var names = [:vo, :rhr, :hrv];
         for (var i = 0; i < names.size(); i++) {

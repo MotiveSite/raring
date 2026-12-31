@@ -41,7 +41,7 @@ module PersonalReadingsCheck {
             :personalSleepTextAcceptsTheEscapeLimit,
             :personalSleepTextRejectsOneEscapeMore,
             :personalHrvOnlyMapsDatedLastNightValues,
-            :personalAgeOnlyStoresSameDayVerifiedTenths,
+            :personalAgeKeepsVerifiedTenthsUnderGarminsDate,
             :personalRunningTakesLatestEligiblePointInEachCalendarWindow
         ];
     }
@@ -504,20 +504,28 @@ module PersonalReadingsCheck {
         return true;
     }
 
-    function personalAgeOnlyStoresSameDayVerifiedTenths() {
+    function dated(day, tenths, value) {
+        expect(value != null);
+        equal(day, value[0]);
+        equal(tenths, value[1]);
+    }
+
+    function personalAgeKeepsVerifiedTenthsUnderGarminsDate() {
         var d = Calendar.civil(2024, 2, 29);
         var row = {"fitnessAge" => 41.45, "lastUpdated" => "2024-02-29"};
-        equal(415, PersonalForegroundReads.PersonalFitness.age(row, d));
-        equal(415, PersonalForegroundReads.PersonalFitness.age([row], d));
+        dated(d, 415, PersonalForegroundReads.PersonalFitness.age(row, d));
+        dated(d, 415, PersonalForegroundReads.PersonalFitness.age([row], d));
+        // An earlier date is kept as Garmin gave it.
+        dated(d - 1, 388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-28T08:14:31.0"}, d));
+        dated(d - 366, 415, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 41.45, "lastUpdated" => "2023-02-28"}, d));
         // The live reply dates the reading with a local timestamp on the requested day.
-        equal(388, PersonalForegroundReads.PersonalFitness.age({"chronologicalAge" => 47, "fitnessAge" => 38.76, "achievableFitnessAge" => 36.2,
+        dated(d, 388, PersonalForegroundReads.PersonalFitness.age({"chronologicalAge" => 47, "fitnessAge" => 38.76, "achievableFitnessAge" => 36.2,
             "components" => {"rhr" => {"value" => 52, "stale" => false}}, "lastUpdated" => "2024-02-29T08:14:31.0"}, d));
-        equal(388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T23:59:59.125"}, d));
-        equal(388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T00:00:00"}, d));
+        dated(d, 388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T23:59:59.125"}, d));
+        dated(d, 388, PersonalForegroundReads.PersonalFitness.age({"fitnessAge" => 38.76, "lastUpdated" => "2024-02-29T00:00:00"}, d));
         var bad = [null, [], [row, row], [[row]], [42], {"fitnessAge" => 40},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T00:30:00+02:00"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T00:30:00.0Z"},
-            {"fitnessAge" => 40, "lastUpdated" => "2024-02-28T08:14:31.0"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-03-01T00:00:00.0"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T24:00:00.0"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29T08:60:00"},
@@ -526,7 +534,6 @@ module PersonalReadingsCheck {
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-29 08:14:31.0"},
             {"fitnessAge" => 40, "lastUpdated" => "2024-02-30T08:14:31.0"},
             {"lastUpdated" => "2024-02-29"}, {"lastUpdated" => "2024-02-29", "fitnessAge" => null},
-            {"lastUpdated" => "2024-02-28", "fitnessAge" => 41.45},
             {"lastUpdated" => "2024-03-01", "fitnessAge" => 41.45},
             {"lastUpdated" => "2024-02-29", "fitnessAge" => 41.45, "invalidReason" => "synthetic-invalid"}];
         for (var i = 0; i < bad.size(); i++) { expect(PersonalForegroundReads.PersonalFitness.age(bad[i], d) == null); }
@@ -537,9 +544,9 @@ module PersonalReadingsCheck {
         }
         row["fitnessAge"] = 41.35;
         row["invalidReason"] = "";
-        equal(414, PersonalForegroundReads.PersonalFitness.age(row, d));
+        dated(d, 414, PersonalForegroundReads.PersonalFitness.age(row, d));
         row["fitnessAge"] = 41.349;
-        equal(413, PersonalForegroundReads.PersonalFitness.age(row, d));
+        dated(d, 413, PersonalForegroundReads.PersonalFitness.age(row, d));
         return true;
     }
 

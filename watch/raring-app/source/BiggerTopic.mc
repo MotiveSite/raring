@@ -30,7 +30,7 @@ module Pages {
             }
             if (!_numbers.hasKey(key)) {
                 _numbers[key] = key == :longer ? Plan.biggerOverview(c) : key == :vo2 || key == :vo2trend ? Plan.vo2(c) :
-                    key == :rhr ? Plan.eightWeeks("rh", c[:d]) : key == :hrv ? Plan.eightWeeks("hv", c[:d]) : key == :age ? Plan.ageNow() :
+                    key == :rhr ? Plan.eightWeeks("rh", c[:d]) : key == :hrv ? Plan.eightWeeks("hv", c[:d]) : key == :age ? Plan.ageNow(c[:d]) :
                     Plan.weightPage(c, key == :weight ? Weight.WEIGHT : Weight.FAT, _span[key]);
             }
             return _numbers[key];
@@ -77,7 +77,7 @@ module Pages {
         function start(view, c, key) {
             if (key == :vo2) { view.go(:bigger, :vo2trend); }
             else if (key == :age) {
-                var detail = Plan.ageNow()[:detail];
+                var detail = Plan.ageNow(c[:d])[:detail];
                 if (detail != null && detail["parts"].size() > 0) { Pages.openFactors(detail["parts"]); }
             } else if (key == :weight || key == :fat) {
                 Pages.openWeight(key == :weight ? Weight.WEIGHT : Weight.FAT);

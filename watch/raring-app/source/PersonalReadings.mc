@@ -227,18 +227,19 @@ module PersonalRanges {
 // Nested only to stay out of the global table the service loads, so left unindented.
 module PersonalForegroundReads {
 module PersonalFitness {
+    // [day, tenths] for a reply dated `d` or before, under Garmin's own date.
     function age(body, d) {
         if (body instanceof Array && body.size() == 1) { body = body[0]; }
         if (!(body instanceof Dictionary)) { return null; }
         var at = updated(body["lastUpdated"]);
         var reason = body["invalidReason"];
-        if (at == null || at != d || (reason != null && !"".equals(reason))) { return null; }
+        if (at == null || at > d || (reason != null && !"".equals(reason))) { return null; }
         var years = Connect.number(body["fitnessAge"]);
         if (years == null) { return null; }
         // Preserve Float multiplication before widening for the range check.
         var scaled = years instanceof Float ? years * 10 : years.toDouble() * 10;
         var tenths = scaled.toDouble() + 0.5;
-        return tenths >= 1 && tenths < 2147483648.0d ? tenths.toNumber() : null;
+        return tenths >= 1 && tenths < 2147483648.0d ? [at, tenths.toNumber()] : null;
     }
 
     // A date, or a local timestamp as Garmin sends it ("2026-12-21T08:14:31.0"):

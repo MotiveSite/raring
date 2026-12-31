@@ -119,9 +119,9 @@ readable_text() {
     windDown|windLate)
       expected=$'22 Bed by\n52 10:55\n22 Wake 7:20 AM\n18 Put the phone down' ;;
     fitness|fitnessRising|fitnessFlat)
-      expected=$'18 VO2 max ›\n40 42.0\n18 in 30 days\n18 Rest HR ›\n18 -2\n18 1 mo\n18 HRV ›' ;;
+      expected=$'18 VO2 max ›\n40 42.0\n18 30d to 8 Dec\n18 Rest HR ›\n18 -2\n18 1 mo\n18 HRV ›' ;;
     fitnessWideAge)
-      expected=$'40 42.0\n22 11.0\n18 in 30 days' ;;
+      expected=$'40 42.0\n22 11.0\n18 30d to 8 Dec' ;;
     fitnessWide)
       expected=$'40 58\n18 +12\n22 11.0\n30 64\n18 -6\n30 120\n18 +10\n18 1 mo' ;;
     fitnessSparse)
@@ -162,7 +162,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     [[ $open == glance ]] && { exclude=; demo=${demo/, \"open\" => :glance/}; }
     local built log png=$out/$name-$theme.png drawn= walk=
     case $name in
-      overview) walk=scripts/watch-app-walk.sh ;;
+      overview|weighedDaily) walk=scripts/watch-app-walk.sh ;;
       trends*Picked*) walk=scripts/watch-app-walk.sh ;;
       windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw page=menu$' ;;
     esac
@@ -291,6 +291,8 @@ shot fitnessRising 07:20 bigger dashboard '"ageBefore" => 410'
 shot fitnessFlat 07:20 bigger dashboard '"ageBefore" => 415'
 shot fitnessWideAge 07:20 bigger dashboard '"ageBefore" => 530'
 shot fitnessUnread 07:20 bigger trained
+# A weigh-in on every kept day, through the overview into Weight over six months, inside the watchdog.
+shot weighedDaily 07:20 bigger dashboard '"weightFixture" => :daily'
 shot fitnessSparse 07:20 bigger fitnessSparse
 # January through June includes both March and May.
 day=2026-06-09 shot fitnessWide 07:20 bigger fitnessWide

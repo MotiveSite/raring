@@ -217,8 +217,12 @@ class PersonalCheckRun {
         if (_mode.equals("fitness-age")) {
             var cases = PersonalFixture.ageCases();
             var row = cases[_index];
-            var got = PersonalFixture.age(row[1], PersonalCheckData.day(last));
-            if (got != row[2]) { PersonalCheckData.fail("fitness age case " + row[0]); return; }
+            var d = PersonalCheckData.day(last);
+            var got = PersonalFixture.age(row[1], d);
+            if (row[2] == null ? got != null : got == null || got[0] != d + row[3] || got[1] != row[2]) {
+                PersonalCheckData.fail("fitness age case " + row[0]);
+                return;
+            }
             System.println("PERSONAL age case " + row[0]);
             _index++;
             if (_index == cases.size()) { PersonalCheckData.done(_mode); }

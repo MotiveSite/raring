@@ -20,6 +20,9 @@ module Reads {
     function putAge(day, v) {
         var saved = Store.get("fa");
         var points = saved instanceof Dictionary ? saved["days"] : null;
+        // The old monthly series is replaced only by a figure from its latest month or later.
+        var month = saved instanceof Array ? Plan.fitnessAge(saved)[:month] : null;
+        if (month != null && Clock.month(day) < month) { return; }
         Store.put("fa", {"days" => withPoint(points, day, v, KEEP_AGE)});
     }
 

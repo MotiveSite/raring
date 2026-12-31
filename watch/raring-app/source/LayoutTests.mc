@@ -760,7 +760,7 @@ module LayoutPages {
         var factor = factors.indexOf(name);
         if (factor >= 0) {
             biggerDays(variant);
-            var detail = Plan.ageNow()[:detail];
+            var detail = Plan.ageNow(Nav.context()[:d])[:detail];
             if (detail == null) { return null; }
             if (name == :factorsMet) { return new Pages.Factors([["rhr", 48.0, 52.0, 388, 1, false]]); }
             if (name == :factorsBare) { return new Pages.Factors([["bmi", 24.6, null, null, null, false]]); }
@@ -1050,5 +1050,26 @@ function biggerTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
         :longer, :longerShort, :vo2, :vo2trend, :rhr, :hrv, :age, :weight, :fat, :factors,
         :weightTrend, :weightChanges, :weightReading,
         :factorsFat, :factorsRhr, :factorsMinutes, :factorsStale, :factorsMet, :factorsBare, :fatChanges, :weightLevel, :weightThin]));
+    return true;
+}
+
+(:debug)
+function monthChangeFaults(variant, metric) {
+    LayoutPages.biggerDays(variant);
+    var page = Plan.weightPage(Nav.context(), metric, 30);
+    Test.assert(page[:change] != null);
+    var dc = new LayoutDc();
+    Pages.drawWeight(dc, page);
+    return dc.rimFaults("weightMonth/" + variant + "/" + metric);
+}
+
+// The Weight topic opens on six months, so the list above never draws the line under a change.
+(:test)
+function weightMonthChangeStaysInsideTheRound(logger as Test.Logger) as Boolean {
+    var found = monthChangeFaults(:usual, Weight.WEIGHT) + monthChangeFaults(:usual, Weight.FAT) +
+        monthChangeFaults(:wide, Weight.WEIGHT) + monthChangeFaults(:wide, Weight.FAT);
+    Test.assertEqual(0, found);
+    DEMO = null;
+    fresh();
     return true;
 }
