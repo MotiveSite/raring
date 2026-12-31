@@ -23,7 +23,7 @@ for stub in check-plan-files.sh check-no-sleeps.sh check-secrets.sh test-watch-d
 done
 printf 'import sys\nprint(*sys.argv[1:])\n' >scripts/watch-devices.py
 for stub in check-site.py watch-icons.py watch-glance-check.py test-watch-matrix.py test-watch-store.py \
-  test-heavy.py test-heavy-queue.py test-wait-for.py test-watch-personal-app.py; do
+  test-heavy.py test-heavy-queue.py test-wait-for.py test-watch-personal-app.py test-watch-scenario.py; do
   touch "scripts/$stub"
 done
 printf 'import os, sys\nsys.exit(sys.argv[2] == os.environ.get("CLOSED_PASS_FAILS"))\n' >scripts/watch-closed-pass.py
