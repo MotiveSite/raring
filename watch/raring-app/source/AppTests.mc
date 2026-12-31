@@ -2215,7 +2215,7 @@ class ChartsDc extends TextDc {
     var circles = [];
     var rects = [];
     var outlines = 0;
-    private var _colour;
+    var _colour;
 
     function initialize() { TextDc.initialize(); }
     function setColor(fg, bg) { _colour = fg; }

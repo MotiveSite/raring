@@ -102,6 +102,10 @@ readable_text() {
       expected=$'25 7 of 8 days fit\n20 need met 3/8' ;;
     trendsEdges)
       expected=$'25 10 of 12 days fit\n18 2 left out\n20 need met 5/12' ;;
+    trendsNear)
+      expected=$'20 need met 11/14' ;;
+    trendsExtremes)
+      expected=$'20 need met 14/14' ;;
     trendsFresh|trendsFirstWeek)
       expected=$'22 No aim to compare' ;;
     overviewLearning)
@@ -159,6 +163,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     local built log png=$out/$name-$theme.png drawn= walk=
     case $name in
       overview) walk=scripts/watch-app-walk.sh ;;
+      trends*Picked*) walk=scripts/watch-app-walk.sh ;;
       windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw page=menu$' ;;
     esac
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
@@ -273,6 +278,14 @@ shot week 17:20 week trained
 shot trends 17:20 trends trends
 shot trendsGaps 17:20 trends trends '"gaps" => true'
 shot trendsEdges 17:20 trends trends '"edges" => true'
+shot trendsStates 17:20 trends trends '"states" => true'
+shot trendsStatesPicked 17:20 trends trends '"states" => true'
+shot trendsStatesPickedMid 17:20 trends trends '"states" => true'
+shot trendsNear 17:20 trends trends '"near" => true'
+shot trendsNearPicked 17:20 trends trends '"near" => true'
+shot trendsExtremes 17:20 trends trends '"extremes" => true'
+shot trendsExtremesPicked 17:20 trends trends '"extremes" => true'
+shot trendsExtremesPickedMid 17:20 trends trends '"extremes" => true'
 shot fitness 07:20 bigger dashboard
 shot fitnessRising 07:20 bigger dashboard '"ageBefore" => 410'
 shot fitnessFlat 07:20 bigger dashboard '"ageBefore" => 415'

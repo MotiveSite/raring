@@ -39,6 +39,15 @@ if [[ ${WATCH_APP_WALK:-} == windDown || ${WATCH_APP_WALK:-} == windLate ]]; the
   exit 0
 fi
 
+if [[ ${WATCH_APP_WALK:-} == trends*Picked* ]]; then
+  # Effort vs aim's second column, or its third.
+  column=50
+  [[ $WATCH_APP_WALK != *Mid ]] || column=64
+  show trends "$(at_x "$column")" "$(at_y 130)"
+  echo 'A day is picked on Effort vs aim'
+  exit 0
+fi
+
 # Next and previous walk the five topics and wrap; Back goes to Raring Today.
 # A watch without Up and Down buttons swipes instead.
 next() {

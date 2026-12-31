@@ -620,6 +620,11 @@ module LayoutPages {
             v.topic().day = 12;
             return v;
         }
+        // Two-digit nights met, and the highest and narrowest aims.
+        if (name == :fitNear || name == :fitExtremes) {
+            setup(variant, 17, 20, :trends, name == :fitNear ? {"near" => true} : {"extremes" => true});
+            return topic(:dashboard, :fit);
+        }
         if (name == :fitLeftOut) {
             var last = setup(variant, 17, 20, :trends, {"edges" => true}) - 1;
             for (var i = 1; i < 14; i++) { Store.putDay(last - i, {}); }
@@ -926,7 +931,7 @@ class LayoutAccount {
 
 (:test)
 function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitEarly, :fitEstimate, :fitLeftOut, :made, :morning, :review, :about,
+    Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitEarly, :fitEstimate, :fitLeftOut, :fitNear, :fitExtremes, :made, :morning, :review, :about,
         :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy,
         :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewNone, :reviewNoneSick, :reviewGaps, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
         :reviewPill, :reviewOff, :checkInNone, :checkInDone, :checkInWait, :checkInLoading]));
