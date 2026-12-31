@@ -2,8 +2,8 @@
 
 The simulator can't be given chosen heart rates, and the saved activities it records come back with no
 sport, start or length. So the trial build replaces those two readings through the app's own test hooks
-with the schedule here; everything else in the build is release code. `credit` works out what each workout
-should earn from the schedule and the watch profile's zones alone, never from the app's tally.
+with the schedule here; everything else in the build is release code. scripts/watch-expect.py works out what
+the schedule should earn, never from the app's tally.
 """
 import importlib
 from datetime import date, datetime, timedelta
@@ -52,48 +52,6 @@ def bpm(when, work, zone):
             at += 60 * minutes
     local = datetime.fromtimestamp(when, ZoneInfo(zone))
     return garmin.heart_rate(local.date(), local.hour * 3600 + local.minute * 60 + local.second)
-
-
-def credit(row, zones):
-    """[minutes, class, zone 2 minutes, zone 4-5 minutes] for one workout; -1 where zones don't apply.
-
-    `zones` is the profile's [running, cycling] zones, each [floor of zone 1, top of zone 1, ... top of zone 5].
-    """
-    minutes = row['seconds'] // 60
-    if row['sport'] == TRAINING:
-        return [minutes, STRENGTH_CLASS if row['vouched'] else UNSURE_CLASS, -1, -1]
-    zones = zones[row['sport'] - RUNNING]
-    two = sum(m for m, value in row['parts'] if zones[1] < value <= zones[2])
-    top = sum(m for m, value in row['parts'] if value > zones[3])
-    return [minutes, CARDIO_CLASS, two, top]
-
-
-def check_rows(work, rows_by_start, zones, asof, grace=600):
-    """Compares the app's saved-activity rows with `credit` for every workout finished `grace` s ago.
-
-    Returns (problems, totals); a row is [start, minutes, class, zone 2, zone 4-5, ...].
-    """
-    problems = []
-    totals = {'strength': 0, 'zone2': 0, 'zone45': 0, 'workouts': 0}
-    for row in work:
-        if row['start'] + row['seconds'] + grace > asof:
-            continue
-        minutes, cls, two, top = credit(row, zones)
-        totals['workouts'] += 1
-        totals['strength'] += cls == STRENGTH_CLASS
-        totals['zone2'] += max(two, 0)
-        totals['zone45'] += max(top, 0)
-        found = rows_by_start.get(row['start'])
-        if found is None:
-            problems.append(f"{row['name']} {row['day']}: not credited")
-            continue
-        for label, want, got, slack in (('minutes', minutes, found[1], 0), ('class', cls, found[2], 0),
-                                        ('zone 2', two, found[3], 1), ('zone 4-5', top, found[4], 1)):
-            if abs(want - got) > slack:
-                problems.append(f"{row['name']} {row['day']}: {label} {got}, expected {want}")
-    known = {row['start'] for row in work}
-    problems += [f'unknown activity row at {start}' for start in rows_by_start if start not in known]
-    return problems, totals
 
 
 def overlay(work, blanks=()):

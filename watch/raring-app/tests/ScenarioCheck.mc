@@ -108,6 +108,8 @@ class ScenarioRun {
 
     function noDays() { return []; }
 
+    function filled(code) as Void {}
+
     function step() as Void {
         if (_queue.size() > 0) { _queue.next(); drain(); return; }
         if (_transport.pending > 0) {
@@ -245,6 +247,12 @@ class ScenarioRun {
             PersonalForegroundReads.clearMorning();
             Weight.visit(t);
             _doing = [kind, 2, _doing[2]];
+            return;
+        }
+        // The next visit fills a recent night that has a sleep window and no resting heart rate.
+        if (step == 2 && kind.equals("open")) {
+            PersonalForegroundReads.fill(t, method(:filled), false, true);
+            _doing = [kind, 3, _doing[2]];
             return;
         }
         PersonalAppHost.settleImport(t);

@@ -6,6 +6,10 @@
     scripts/watch-trial.py status ROOT
     scripts/watch-trial.py stop ROOT
 
+Every checkpoint is judged by scripts/watch-trial-judge.py. `start` and `status` exit 0 when every check
+passed, 1 when an app check failed (known app failures included) and 2 when the trial itself failed or is
+incomplete.
+
 `start` stays in the foreground as the trial's supervisor, inside scripts/watch-trial-sandbox.sh and a
 memory- and CPU-capped scope. The app is installed, set up once, closed, and never opened again; Raring
 Face stays up like a worn watch face, and the simulator runs the app's background service on its own
@@ -29,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -39,13 +44,16 @@ sys.path.insert(0, str(SCRIPTS))
 garmin = importlib.import_module('watch-trial-garmin')
 plan = importlib.import_module('watch-trial-plan')
 store = importlib.import_module('watch-trial-store')
+judge = importlib.import_module('watch-trial-judge')
 
 DEVICE = 'fenix9prosolar47mm'
 ZONE = 'America/Toronto'
-EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 CHECKPOINTS = ('00:10', '05:00', '08:15', '09:15', '12:00', '16:00', '19:00', '22:00')
-# A background pass is due every five minutes; three missed is a stall.
-STALE = 960
+# Seconds after a workout ends that its own checkpoint comes; later than judge.GRACE, so it is judged there.
+AFTER_WORKOUT = 720
+# Long enough for the five-minute background pass: with a workout already finished, the first launch tallies it
+# and leaves publishing to the next pass.
+FIRST_PUBLISH = 660
 ERRORS = re.compile(r'Error:|Out Of Memory|Unexpected Type|Watchdog Tripped|Stack Overflow|Symbol Not Found|'
                     r'Unhandled Exception|Too Many (Objects|Arguments)|Permission Required', re.I)
 
@@ -97,6 +105,24 @@ def credentials(root):
     return key
 
 
+def trial_plan(first):
+    """What a trial that starts on `first` injects: workouts, late nights and a server fault."""
+    zone = ZoneInfo(ZONE)
+    work = plan.workouts(first, ZONE)
+
+    def at(offset, hour, minute=0):
+        day = first + timedelta(days=offset)
+        return int(datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).timestamp())
+
+    return {
+        'zone': ZONE, 'first': str(first), 'workouts': work,
+        # HRV two hours behind sleep on the second morning; both late on the third. Others at wake + 30 min.
+        'arrivals': {str(first + timedelta(days=1)): {'hrv': at(1, 9)},
+                     str(first + timedelta(days=2)): {'sleep': at(2, 8), 'hrv': at(2, 8)}},
+        'faults': [{'from': at(0, 23, 30), 'to': at(1, 0, 40), 'status': 503}],
+    }
+
+
 def build(root):
     require(os.environ.get('RARING_WATCH_SHELL') == '1', 'run in the pinned watch shell')
     require(not root.exists(), f'{root} exists; a trial never reuses one')
@@ -105,21 +131,9 @@ def build(root):
     root.chmod(0o700)
     key = credentials(root)
 
-    zone = ZoneInfo(ZONE)
-    first = datetime.now(zone).date()
-    work = plan.workouts(first, ZONE)
-
-    def at(offset, hour, minute=0):
-        day = first + timedelta(days=offset)
-        return int(datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).timestamp())
-
-    scenario = {
-        'zone': ZONE, 'first': str(first), 'workouts': work,
-        # HRV two hours behind sleep on the second morning; both late on the third. Others at wake + 30 min.
-        'arrivals': {str(first + timedelta(days=1)): {'hrv': at(1, 9)},
-                     str(first + timedelta(days=2)): {'sleep': at(2, 8), 'hrv': at(2, 8)}},
-        'faults': [{'from': at(0, 23, 30), 'to': at(1, 0, 40), 'status': 503}],
-    }
+    first = datetime.now(ZoneInfo(ZONE)).date()
+    scenario = trial_plan(first)
+    work = scenario['workouts']
     (root / 'plan.json').write_text(json.dumps(scenario, indent=1))
 
     revision = subprocess.check_output(['git', '-C', REPO, 'rev-parse', 'HEAD'], text=True).strip()
@@ -170,8 +184,10 @@ class Trial:
         self.requests = open(root / 'requests.jsonl', 'a', buffering=1)
         self.lock = threading.Lock()
         self.last_request = 0
-        self.state = {'status': 'starting', 'checks_passed': 0, 'checks_failed': 0, 'publishes': 0, 'stalls': 0,
-                      'driven': 0, 'app_errors': 0}
+        self.state = {'status': 'starting', 'checks': {'passed': 0, 'failed': 0, 'not checked': 0},
+                      'known_app_failures': 0, 'unexplained_failures': 0, 'publishes': 0, 'stalls': 0, 'driven': 0,
+                      'app_errors': 0}
+        self.results = []
         self.log_at = {}
         self.simulator = None
         self.keys = json.loads((Path.home() / f'.Garmin/ConnectIQ/Devices/{DEVICE}/simulator.json').read_text())
@@ -321,7 +337,8 @@ class Trial:
         prg = self.root / 'prg'
         self.event('driven', 'install', package='RARING-APP.prg')
         first = self.spawn('app', ['monkeydo', prg / 'RARING-APP.prg', DEVICE], cwd=self.root)
-        self.wait(lambda: 'PUBLISH 2' in app_log.read_text(errors='replace'), 240, 'the first launch')
+        self.wait(lambda: 'PUBLISH 2' in app_log.read_text(errors='replace'), FIRST_PUBLISH,
+                  'the first launch')
         self.still()
         self.tap(208, 391)
         if not store.storage(self.tmp).get('rv'):
@@ -382,61 +399,42 @@ class Trial:
 
     # ---- checks
 
-    def check(self, name, problems, **detail):
-        key = 'checks_failed' if problems else 'checks_passed'
-        self.state[key] += 1
-        self.event('check', name, passed=not problems, problems=problems, **detail)
-
     def checkpoint(self, label):
         now = int(time.time())
-        day = self.local(now).date()
         values = store.storage(self.tmp)
         published = store.publications(self.tmp)
         folder = self.root / 'checkpoints' / f'{self.local(now):%Y%m%d-%H%M}-{label}'
         folder.mkdir(parents=True, exist_ok=True)
         self.screenshot(folder / 'face.png')
-        kept = {k: v for k, v in values.items() if k not in ('personalKey', 'personalToken', 'hb')}
+        kept = json.loads(json.dumps(
+            {k: v for k, v in values.items() if k not in ('personalKey', 'personalToken', 'hb')}, default=list))
+        (folder / 'asof.json').write_text(json.dumps({'asof': now}))
         with gzip.open(folder / 'storage.json.gz', 'wt') as out:
-            json.dump(kept, out, default=list)
+            json.dump(kept, out)
         (folder / 'publications.json').write_text(json.dumps(published, ensure_ascii=False, indent=1))
+        try:
+            runs, first = judge.passes(judge.event_rows(self.root / 'events.jsonl'), now)
+            rows = judge.judge(self.plan, runs, first, kept, published, now)
+        except Exception as error:
+            # The evidence is saved, so it can be rescored; the trial goes on and ends as a tool failure.
+            self.event('check', 'judge failed', checkpoint=label, error=f'{type(error).__name__}: {error}')
+            return
+        for row in rows:
+            self.results.append(row)
+            self.event('check', row.pop('name'), checkpoint=label, **row)
+            row['name'] = self.results[-1]['name']
+        _, summary = judge.summarise(self.results)
+        self.save_state(checks=summary['checks'], known_app_failures=summary['known_app_failures'],
+                        unexplained_failures=summary['unexplained_failures'])
 
-        recovery = published.get(0, '').split('|')
-        problems = []
-        if len(recovery) < 3:
-            problems.append('no Recovery publication')
-        elif now - int(recovery[1]) > STALE:
-            problems.append(f'publication is {now - int(recovery[1])} s old')
-        self.check('freshness', problems, checkpoint=label, published=published)
-
-        number = day.toordinal() - EPOCH_ORDINAL
-        record = values.get(f'd{number}') or {}
-        arrived = [self.world.arrived(day, kind, now - 900) for kind in ('sleep', 'hrv')]
-        expected = garmin.night(day)
-        if all(arrived):
-            problems = []
-            for field, want, slack in (('sl', expected['sleep_s'] // 60, 0), ('hv', expected['hrv'], 0),
-                                       ('nd', expected['need_min'], 0), ('ss', expected['score'], 0),
-                                       ('rh', garmin.low_heart(day), 1)):
-                got = record.get(field)
-                if got is None or abs(got - want) > slack:
-                    problems.append(f'{field}={got}, expected {want}')
-            shown = recovery[2] if len(recovery) > 2 else None
-            if not isinstance(record.get('rc'), int) or shown != str(record.get('rc')):
-                problems.append(f"Recovery stored {record.get('rc')}, published {shown}")
-            self.check('night scored', problems, checkpoint=label, day=str(day), recovery=record.get('rc'),
-                       inputs={k: record.get(k) for k in ('sl', 'hv', 'nd', 'ss', 'rh')})
-        elif not self.world.arrived(day, 'hrv', now):
-            problems = [] if record.get('rc') is None and (len(recovery) < 3 or recovery[2] == '—') else [
-                f"Recovery {record.get('rc')} / published {recovery[2:3]} before HRV arrived"]
-            self.check('no score before the night arrives', problems, checkpoint=label, day=str(day))
-
-        zones = values.get('trialZones')
-        if zones:
-            rows = {r[0]: r for k, v in values.items() if re.fullmatch(r'd\d+', k) and isinstance(v, dict)
-                    for r in (v.get('as') or [])}
-            problems, totals = plan.check_rows(self.plan['workouts'], rows, zones, now)
-            self.check('workout credit', problems, checkpoint=label, expected_so_far=totals,
-                       rows=sorted(r[:6] for r in rows.values()), zones=zones)
+    def conclude(self):
+        """Writes ROOT/verdict.json and returns the trial's exit code."""
+        app, tool = judge.incidents(judge.event_rows(self.root / 'events.jsonl'), self.state)
+        code, summary = judge.summarise(self.results, app, tool, self.state['status'] == 'completed')
+        (self.root / 'verdict.json').write_text(json.dumps({**summary, 'results': self.results}, indent=1))
+        self.save_state(verdict=summary['verdict'], exit_code=code)
+        print(json.dumps(summary, indent=1))
+        return code
 
     # ---- the long wait
 
@@ -456,7 +454,7 @@ class Trial:
                        minutes=row['seconds'] // 60, sport=row['sport'], vouched=row['vouched'], drive=row['drive'])
             if row['drive']:
                 due.append((finish + 60, 'drive', i))
-            due.append((finish + 720, 'checkpoint', f'after-workout-{i}'))
+            due.append((finish + AFTER_WORKOUT, 'checkpoint', f'after-workout-{i}'))
         for name, rows in self.plan['arrivals'].items():
             self.event('injected', 'late night data', day=name,
                        arrives={k: self.local(v).isoformat() for k, v in rows.items()})
@@ -530,7 +528,7 @@ class Trial:
                 self.event('driven' if now - driven_at < 30 else 'native', 'published', values=current,
                            **({'after_gap_s': int(now - last_publish)} if stalled else {}))
                 last_publish, stalled = now, False
-            elif not stalled and now - last_publish > STALE:
+            elif not stalled and now - last_publish > judge.STALE:
                 stalled = True
                 self.state['stalls'] += 1
                 self.event('native', 'stall: no background publish', seconds=int(now - last_publish))
@@ -586,12 +584,15 @@ def supervise(root, hours):
         trial.save_state()
         trial.setup()
         trial.loop()
+        return trial.conclude()
     except BaseException as error:
-        trial.save_state(status='failed', error=f'{type(error).__name__}: {error}')
+        trial.save_state(status='failed', error=f'{type(error).__name__}: {error}', verdict='tool failure',
+                         exit_code=2)
         trial.event('native', 'trial failed', error=f'{type(error).__name__}: {error}')
         if trial.window_ready():
             trial.screenshot(root / 'failure.png')
-        raise
+        traceback.print_exc()
+        return 2
     finally:
         trial.event('driven', 'trial ended', status=trial.state['status'])
         trial.close()
@@ -611,33 +612,38 @@ def start(root, hours):
         'python3', str(SCRIPTS / 'watch-trial.py'), 'run', str(root), '--hours', str(hours)])
 
 
-def supervisor_pid(root):
-    try:
-        pid = int((root / 'host.pid').read_text())
-        command = Path(f'/proc/{pid}/cmdline').read_bytes()
-    except (OSError, ValueError):
-        return None
-    return pid if str(root).encode() in command else None
-
-
 def status(root):
     state = json.loads((root / 'state.json').read_text()) if (root / 'state.json').exists() else {}
-    pid = supervisor_pid(root)
+    dead = judge.liveness(root, state)
     age = int(time.time() - state['heartbeat']) if 'heartbeat' in state else None
-    print(json.dumps({'supervisor_pid': pid, 'heartbeat_age_s': age, **state}, indent=1))
+    print(json.dumps({'supervisor_pid': judge.alive(root), 'heartbeat_age_s': age, **state}, indent=1))
+    failed, incidents = [], []
     if (root / 'events.jsonl').exists():
-        rows = [json.loads(line) for line in (root / 'events.jsonl').read_text().splitlines()]
-        failed = [r for r in rows if r['source'] == 'check' and not r.get('passed', False)]
+        rows = judge.event_rows(root / 'events.jsonl')
+        failed = [r for r in rows if r['source'] == 'check'
+                  and (r.get('status') == 'failed' or r.get('passed') is False)]
+        app, tool = judge.incidents(rows, state)
+        incidents = app + tool
         print(f'-- {len(failed)} failed checks; latest:')
-        for row in failed[-5:]:
-            print(row['local'], row['kind'], row.get('checkpoint'), row.get('problems'))
+        for row in failed[-8:]:
+            label = 'known app failure' if row.get('known') else 'unexplained'
+            print(row['local'], row['kind'], row.get('checkpoint'), f'({label})', row.get('problems', [])[:2])
         print('-- latest events:')
         for row in rows[-6:]:
-            print(row['local'], row['source'], row['kind'], row.get('passed', ''))
+            print(row['local'], row['source'], row['kind'], row.get('status', ''))
+    for incident in incidents:
+        print('incident:', incident)
+    if dead:
+        print(f'TOOL FAILURE: {dead}')
+    if dead or not state or state.get('status') == 'failed':
+        return 2
+    if 'exit_code' in state:
+        return state['exit_code']
+    return 1 if failed or incidents else 0
 
 
 def stop(root):
-    pid = supervisor_pid(root)
+    pid = judge.alive(root)
     if pid is None:
         print('not running')
         return
@@ -662,14 +668,14 @@ def main():
         elif args.command == 'start':
             start(root, args.hours)
         elif args.command == 'run':
-            supervise(root, args.hours)
+            return supervise(root, args.hours)
         elif args.command == 'status':
-            status(root)
+            return status(root)
         else:
             stop(root)
     except Failure as error:
         print(f'watch trial: {error}', file=sys.stderr)
-        return 1
+        return 2
     return 0
 
 

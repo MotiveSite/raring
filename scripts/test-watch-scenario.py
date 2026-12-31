@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""The scenario oracle passes a trace that matches the invented world and reports each deliberate error."""
+"""Both simulator judges pass a watch that matches the invented world and fail every deliberate error.
+
+The accelerated oracle and the trial judge are given synthetic evidence built from the expectations, then one
+value at a time is made wrong. Each comparison needs a control here: a judge that stops comparing must fail
+this test.
+"""
 import contextlib
+import copy
+import gzip
 import importlib
 import io
 import json
 import sys
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -13,86 +20,415 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 scenario = importlib.import_module('watch-scenario')
 oracle = importlib.import_module('watch-scenario-oracle')
-garmin, plan = scenario.garmin, scenario.plan
+judge = importlib.import_module('watch-trial-judge')
+trial = importlib.import_module('watch-trial')
+expect = importlib.import_module('watch-expect')
+garmin, plan = expect.garmin, expect.plan
 
 REST, MAX = 40, 185
-ZONES = {plan.RUNNING: [128, 153, 179, 204, 230, 255], plan.CYCLING: [128, 153, 179, 204, 230, 255]}
+BOUNDS = [128, 153, 179, 204, 230, 255]
+ZONES = {plan.RUNNING: BOUNDS, plan.CYCLING: BOUNDS}
 
+
+def text(v):
+    return 'null' if v is None else str(v)
+
+
+# ---------------------------------------------------------------- the accelerated oracle
 
 def matching_trace(data):
-    truth = oracle.Truth(data)
+    truth = oracle.Scenario(data)
     first = truth.number(truth.first)
     lines = [f'SCEN profile rest={REST} max={MAX} zones=[93, 111, 130, 148, 167, 185]']
     lines += [f'SCEN sportzones {sport} {zones}' for sport, zones in ZONES.items()]
     lines += ['SCEN resumed 0'] * sum(e[1] == 'restart' for e in data['events'])
-    rows = truth.rows(ZONES)
-    effort = truth.effort(REST, MAX)
+    rows = truth.rows(ZONES, REST, MAX)
+    effort = truth.tally(truth.runs[0] - expect.KEPT_HR, data['end'], REST, MAX, truth.runs)
     for day in range(first, first + data['days']):
         when = truth.day(day)
         ready = truth.ready(when)
-        sleep, hrv, need, low = truth.night(when)
-        nights = [truth.night(when - timedelta(days=back)) for back in range(59, 0, -1)]
-        nights = [[n[1], n[3], n[0], n[2]] for n in nights]
-        score = oracle.recovery([hrv, low, sleep, need], nights)
-        lines.append(f'SCEN score {day} at={ready + 300} rc={score} hv={hrv} rh={low} sl={sleep} nd={need}')
-        lines.append(f'SCEN base {day} ' + ''.join(f'{a},{b},{c},{d};' for a, b, c, d in nights))
+        sleep, hrv, need, low, _ = truth.night(when)
+        if ready is not None and ready < data['end']:
+            at = ready + 300
+            score = truth.score(None, when, at)[0]
+            nights = [truth.expected_night(when - timedelta(days=back), at) for back in range(expect.NIGHTS, 0, -1)]
+            lines.append(f'SCEN score {day} at={at} rc={score} hv={hrv} rh={low} sl={sleep} nd={need}')
+            lines.append(f'SCEN base {day} ' + ''.join(','.join(map(text, n)) + ';' for n in nights))
+        has_hrv, has_sleep = truth.ready(when, ('hrv',)) is not None, truth.ready(when, ('sleep',)) is not None
         t, c = effort.get(day, [0.0, 0])
-        lines.append(f'SCEN day {day} t={t:.6f} c={c} lf=null rc={score} hv={hrv} rh={low} sl={sleep} nd={need}')
-        lines += [f'SCEN row {day} [{r[0]}, {r[1]}, {r[2]}, {r[3]}, {r[4]}, 100]' for r in rows.get(day, [])]
-        if when.toordinal() % 3 != 1:
+        points = expect.lifting((w['seconds'] // 60, truth.vouched(w)) for w in data['workouts']
+                                if truth.local(w['start']).date() == when)
+        lines.append(f'SCEN day {day} t={t:.6f} c={c} lf={points:.2f} rc=null hv={text(hrv if has_hrv else None)} '
+                     f'rh={text(low if has_sleep else None)} sl={text(sleep if has_sleep else None)} '
+                     f'nd={text(need if has_sleep else None)}')
+        lines += [f'SCEN row {day} [{r[0]}, {r[1]}, {r[2]}, {r[3]}, {r[4]}, {r[5]}, {r[6]:.6f}, 1]'
+                  for r in rows.get(day, [])]
+        if when not in truth.world.missing and when.toordinal() % 3 != 1:
             lines.append(f'SCEN weight {day} [{garmin.weight_grams(when)}, 214]')
     for ws in range(first, first + data['days'], 7):
-        kept = [r for d in range(ws, ws + 7) for r in rows.get(d, [])]
-        result = []
-        for goal, (_, target) in enumerate(data['goals']):
-            values = [int(r[2] == plan.STRENGTH_CLASS) if goal == 0 else r[goal + 2] for r in kept
-                      if goal == 0 or r[2] == plan.CARDIO_CLASS]
-            unread = sum(r[2] == plan.UNSURE_CLASS for r in kept) if goal == 0 else sum(v < 0 for v in values)
-            done = sum(v for v in values if v > 0)
-            result.append([goal, done, target, 0 if done >= target else 2 if unread else 1])
+        result = oracle.weekly(data, rows, ws)
         lines.append(f'SCEN week {ws} rows={result} met=0 scored=3 why=null pct=0 atLeast=false')
     return lines + ['SCEN done']
 
 
-def judged(data, lines):
+def scenario_verdict(data, lines):
     with TemporaryDirectory() as folder:
         root = Path(folder)
         (root / 'plan.json').write_text(json.dumps(data))
         (root / 'trace.log').write_text('\n'.join(lines))
         with contextlib.redirect_stdout(io.StringIO()):
-            oracle.judge(root)
-        return json.loads((root / 'verdict.json').read_text())['failures']
+            code = oracle.judge(root)
+        return code, json.loads((root / 'verdict.json').read_text())
 
 
-def changed(lines, prefix, edit):
-    out = list(lines)
-    index = next(i for i, line in enumerate(out) if line.startswith(prefix))
-    out[index] = edit(out[index])
-    return [line for line in out if line is not None]
+def edited(lines, match, edit):
+    """`lines` with `edit` applied to the first line `match` accepts; None drops it, a list replaces it."""
+    index = next(i for i, line in enumerate(lines) if match(line))
+    new = edit(lines[index])
+    return lines[:index] + (new if isinstance(new, list) else [] if new is None else [new]) + lines[index + 1:]
+
+
+def field(name, change):
+    """Changes `name=value` in a trace line; `change` takes the number."""
+    def edit(line):
+        words = line.split(' ')
+        index = next(i for i, word in enumerate(words) if word.startswith(name + '='))
+        old = words[index].split('=')[1]
+        words[index] = f'{name}={change(None if old == "null" else float(old)) if callable(change) else change}'
+        return ' '.join(words)
+    return edit
+
+
+def column(index, delta):
+    """Adds `delta` to one value of a `[...]` row."""
+    def edit(line):
+        head, _, tail = line.partition('[')
+        values = json.loads('[' + tail)
+        values[index] += delta
+        return head + json.dumps(values)
+    return edit
+
+
+def number(delta):
+    return lambda old: int(old + delta)
+
+
+def check_scenario():
+    data = json.loads(json.dumps(scenario.scenario(35)))
+    lines = matching_trace(data)
+    code, verdict = scenario_verdict(data, lines)
+    assert code == 0 and verdict['passed'], verdict['failures']
+    assert set(verdict['checks'].values()) == {'passed'}, verdict['checks']
+    truth = oracle.Scenario(data)
+    first = truth.number(truth.first)
+
+    def starts(prefix):
+        return lambda line: line.startswith(prefix)
+
+    day = starts(f'SCEN day {first + 2} ')
+    score = starts(f'SCEN score {first + 2} ')
+    row = starts('SCEN row')
+    week = starts('SCEN week')
+    weight = starts('SCEN weight')
+    no_reading = first + 22
+    late = first + 16
+    controls = [
+        ('run', starts('SCEN done'), lambda line: None),
+        ('run', starts('SCEN done'), lambda line: [line, 'SCEN FAIL something broke']),
+        ('run', starts('SCEN resumed'), lambda line: None),
+        ('workout rows', row, lambda line: None),
+        ('workout rows', row, lambda line: [line, line]),
+        ('workout rows', row, lambda line: [line, line.replace('[', '[1', 1)]),
+        *[('workout rows', row, column(index, delta)) for index, delta in
+          ((1, 1), (2, 1), (3, 5), (4, 5), (5, -10), (6, 3.0))],
+        ('weekly goals', week, lambda line: None),
+        *[('weekly goals', week, lambda line, i=i: line.replace('rows=[[0, ' if i == 0 else ', [1, ',
+                                                              'rows=[[0, 9' if i == 0 else ', [1, 9', 1))
+          for i in (0, 1)],
+        ('daily effort', day, field('t', lambda old: old + 9)),
+        ('daily effort', day, field('c', number(-600))),
+        ('lifting points', day, field('lf', lambda old: old + 1)),
+        ('score timing', score, lambda line: None),
+        ('score timing', score, field('at', number(-3600))),
+        ('score timing', score, field('at', number(9000))),
+        ('score timing', starts(f'SCEN day {no_reading} '),
+         lambda line: [line, f'SCEN score {no_reading} at={data["end"]} rc=50 hv=60 rh=48 sl=420 nd=470']),
+        *[('score inputs', score, field(name, number(3))) for name in ('sl', 'hv', 'nd', 'rh')],
+        ('score value', score, field('rc', number(7))),
+        ('baseline nights', starts(f'SCEN base {first + 2} '),
+         lambda line: line.rsplit(';', 3)[0] + ';'),
+        *[('nights imported', day, field(name, 'null')) for name in ('hv', 'sl', 'nd', 'rh')],
+        ('weight', weight, lambda line: None),
+        ('weight', weight, column(0, 1)),
+        ('weight', starts(f'SCEN day {no_reading} '), lambda line: [line, f'SCEN weight {no_reading} [1, 214]']),
+    ]
+    for n, (category, match, edit) in enumerate(controls):
+        code, verdict = scenario_verdict(data, edited(lines, match, edit))
+        assert code and verdict['checks'][category] == 'failed', (n, category, verdict['checks'])
+        assert category in verdict['unexplained_failures'], (n, category, verdict['known_app_failures'])
+
+    # An incomplete trace says so, and nothing it did not compare reads as passed.
+    code, verdict = scenario_verdict(data, lines[:-1])
+    assert code == 2 and verdict['checks']['weight'] == 'not checked', verdict['checks']
+
+    # The known app failures still fail, under their own label.
+    when = truth.day(first + 2)
+    at = truth.ready(when) + 300
+    sleep, hrv, need, low, _ = truth.night(when)
+    for day_index in range(first, first + data['days']):
+        when = truth.day(day_index)
+        ready = truth.ready(when)
+        if ready is None:
+            continue
+        at = ready + 300
+        nights = [truth.expected_night(when - timedelta(days=back), at) for back in range(59, 0, -1)]
+        sleep, hrv, need, low, _ = truth.night(when)
+        short = expect.recovery([hrv, low, sleep, need], nights)
+        if short != truth.score(None, when, at)[0]:
+            break
+    code, verdict = scenario_verdict(data, edited(lines, starts(f'SCEN score {day_index} '), field('rc', short)))
+    assert code == 1 and expect.KNOWN['59'] in verdict['known_app_failures']['score value'], verdict['failures']
+    assert not verdict['unexplained_failures'], verdict['failures']
+    code, verdict = scenario_verdict(data, edited(lines, starts(f'SCEN score {late} '), lambda line: None))
+    assert verdict['known_app_failures']['score timing'] == [expect.KNOWN['late']], verdict['failures']
+    modelled = truth.window_tally(truth.runs[0] - expect.KEPT_HR, truth.runs, REST, MAX)
+    t, c = modelled[first + 2]
+    code, verdict = scenario_verdict(data, edited(edited(lines, day, field('t', f'{t:.6f}')), day, field('c', c)))
+    assert verdict['known_app_failures']['daily effort'] == [expect.KNOWN['pass']], verdict['failures']
+    assert not verdict['unexplained_failures'], verdict['failures']
+
+
+# ---------------------------------------------------------------- the trial judge
+
+FIRST = date(2027, 3, 8)
+
+
+def watch(data, asof, first_pass, window=False):
+    """(runs, storage, publications) of an app that holds exactly what the invented world earns at `asof`."""
+    truth = expect.Truth(data)
+    runs = list(range(first_pass, asof + 1, 300))
+    if runs[-1] != asof:
+        runs.append(asof)
+    today = truth.local(asof).date()
+    values = {'gl': judge.GOALS, 'rv': {'wk': 0, 'set': judge.GOALS}, 'cs': {'at': asof},
+              'ls': {'rest': str(REST), 'max': str(MAX)}, 'trialZones': [BOUNDS, BOUNDS]}
+    begin = first_pass - expect.KEPT_HR
+    tally = (truth.window_tally(begin, runs, REST, MAX) if window else truth.tally(begin, asof, REST, MAX))
+    days = {n: {'t': t, 'c': c, 'lf': 0.0} for n, (t, c) in tally.items()}
+    for back in range(expect.NIGHTS + 1):
+        day = today - timedelta(days=back)
+        if truth.ready(day) is None or truth.due(day) > asof:
+            continue
+        hv, rh, sl, nd = truth.expected_night(day, truth.due(day))
+        days.setdefault(truth.number(day), {}).update(hv=hv, rh=rh, sl=sl, nd=nd, ss=truth.night(day)[4])
+    read = truth.read_by(runs)
+    for w in data['workouts']:
+        if w['start'] not in read:
+            continue
+        record = days.setdefault(truth.number(truth.local(w['start']).date()), {})
+        row = truth.row(w, ZONES, read[w['start']], w['vouched'], REST, MAX)
+        record.setdefault('as', []).append(row)
+        record['aw'] = record.get('aw', 0) + row[6]
+        record['lf'] = record.get('lf', 0) + expect.lifting([(row[1], w['vouched'])])
+    record = days.setdefault(truth.number(today), {})
+    if truth.due(today) <= asof:
+        record['rc'] = truth.score(None, today, asof)[0]
+    effort = int(expect.exertion(record.get('t', 0), record.get('lf', 0)))
+    shown = '—' if record.get('rc') is None else record['rc']
+    values.update({f'd{n}': v for n, v in days.items()})
+    values['weightHistory'] = {'days': {
+        str(truth.number(d)): [garmin.weight_grams(d), 214] if d.toordinal() % 3 != 1 else []
+        for d in (today - timedelta(days=back) for back in range(1, 15))}}
+    return runs, values, {0: f'1|{asof}|{shown}|green|X:—', 1: f'1|{asof}|{effort}|—|—|R:{shown}'}
+
+
+def statuses(data, asof, first_pass, snapshot):
+    runs, values, published = snapshot
+    return {r['name']: r for r in judge.judge(data, runs, first_pass, values, published, asof)}
+
+
+def check_trial():
+    data = json.loads(json.dumps(trial.trial_plan(FIRST)))
+    truth = expect.Truth(data)
+    work = data['workouts']
+    first_pass = work[0]['start'] - 900
+    last = max(w['start'] + w['seconds'] for w in work)
+    asof = last + trial.AFTER_WORKOUT
+    good = watch(data, asof, first_pass)
+    found = statuses(data, asof, first_pass, good)
+    assert {n: r['status'] for n, r in found.items()} == {
+        **{n: 'passed' for n in found}, 'weekly goals': 'not checked'}, found
+    assert found['workout rows']['due'] == len(work)
+    code, summary = judge.summarise(list(found.values()))
+    assert code == 0 and summary['verdict'] == 'passed' and summary['never_judged'] == ['weekly goals'], summary
+
+    today = truth.local(asof).date()
+    key = f'd{truth.number(today)}'
+    with_row = next(k for k, v in good[1].items() if k.startswith('d') and v.get('as'))
+    with_strength = next(k for k, v in good[1].items() if k.startswith('d') and v.get('lf'))
+    past = f'd{truth.number(today - timedelta(days=5))}'
+
+    def wrong(name, change, status='failed', known=None):
+        runs, values, published = copy.deepcopy(good)
+        change(values, published)
+        row = statuses(data, asof, first_pass, (runs, values, published))[name]
+        assert row['status'] == status, (name, row)
+        assert row['known'] == ([expect.KNOWN[k] for k in known] if known else []), (name, row)
+
+    def put(record, name, delta):
+        return lambda v, p: v[record].__setitem__(name, v[record][name] + delta)
+
+    def cell(index, delta):
+        def change(v, p):
+            v[with_row]['as'][0][index] += delta
+        return change
+
+    def publish(index, position, value):
+        def change(v, p):
+            parts = p[index].split('|')
+            parts[position] = str(value) if position != 1 else str(int(parts[1]) + value)
+            p[index] = '|'.join(parts)
+        return change
+
+    for index in (0, 1):
+        wrong('freshness', publish(index, 1, -judge.STALE - 1))
+        wrong('freshness', lambda v, p, i=index: p.pop(i))
+    wrong('freshness', lambda v, p: v['cs'].__setitem__('at', asof - judge.STALE - 1))
+    wrong('goals stored', lambda v, p: v.__setitem__('gl', [[1, 3], [1, 150], [1, 20]]))
+    wrong('goals stored', lambda v, p: v.__setitem__('rv', {'set': [[1, 2], [0, 150], [1, 20]]}))
+    for index, delta in ((1, 1), (2, 1), (3, 3), (4, 3), (5, -10), (6, 3.0)):
+        wrong('workout rows', cell(index, delta))
+    wrong('workout rows', lambda v, p: v[with_row]['as'].pop(0))
+    wrong('workout rows', lambda v, p: v[with_row]['as'].append(v[with_row]['as'][0]))
+    wrong('workout rows', lambda v, p: v[with_row]['as'].append([1, 10, 1, 0, 0, 100, 0.0, 1]))
+    wrong('workout rows', lambda v, p: v.pop('trialZones'), status='not checked')
+    wrong('workout rows', lambda v, p: v.pop('ls'), status='not checked')
+    wrong('day coverage', put(key, 'c', -600))
+    wrong('day coverage', put(key, 't', 9.0))
+    wrong('lifting points', put(with_strength, 'lf', 1.0))
+    wrong('day holds its workouts', lambda v, p: v[with_row].__setitem__('t', v[with_row]['aw'] - 5))
+    wrong('Effort', publish(1, 2, int(good[2][1].split('|')[2]) - 3))
+    wrong('Effort', publish(1, 2, '—'))
+    for name in ('sl', 'hv', 'nd', 'ss', 'rh'):
+        wrong('night scored', put(key, name, 3))
+    wrong('night scored', put(key, 'rc', 9))
+    wrong('night scored', publish(0, 2, 1))
+
+    def both(v, p):
+        v[key]['rc'] += 9
+        publish(0, 2, v[key]['rc'])(v, p)
+
+    wrong('night scored', both)
+    for name in ('hv', 'sl', 'nd', 'rh'):
+        wrong('earlier nights', put(past, name, 3))
+    wrong('earlier nights', lambda v, p: v[past].pop('hv'))
+    oldest = f'd{truth.number(today - timedelta(days=expect.NIGHTS))}'
+    wrong('earlier nights', lambda v, p: v.pop(oldest), known=['59'])
+    wrong('weight', lambda v, p: next(x for x in v['weightHistory']['days'].values() if x).__setitem__(0, 1))
+    wrong('weight', lambda v, p: next(x for x in v['weightHistory']['days'].values() if not x).extend([1, 1]))
+    wrong('weight', lambda v, p: v.pop('weightHistory'), status='not checked')
+
+    # A workout is judged at the checkpoint that follows it, so a missing row cannot wait unseen.
+    for w in work:
+        at = w['start'] + w['seconds'] + trial.AFTER_WORKOUT
+        runs, values, published = watch(data, at, first_pass)
+        for record in values.values():
+            if isinstance(record, dict) and record.get('as'):
+                record['as'] = [r for r in record['as'] if r[0] != w['start']]
+        row = statuses(data, at, first_pass, (runs, values, published))['workout rows']
+        assert row['status'] == 'failed' and f"{w['name']} {w['day']}: not credited" in row['problems'], (w, row)
+
+    # A trial started after workouts ended judges what the first pass could still read of them.
+    late_start = work[1]['start'] + work[1]['seconds'] + 3000
+    found = statuses(data, late_start + 1500, late_start, watch(data, late_start + 1500, late_start))
+    assert found['workout rows']['status'] == 'passed' and found['workout rows']['due'] == 2, found
+
+    # The app's known pass-boundary loss fails, and is labelled only when it explains the shortfall exactly.
+    runs = list(range(first_pass + 17, asof, 300))
+    modelled = watch(data, asof, first_pass + 17, window=True)
+    found = statuses(data, asof, first_pass + 17, modelled)
+    for name in ('day coverage', 'day holds its workouts'):
+        assert found[name]['status'] == 'failed' and found[name]['known'] == [expect.KNOWN['pass']], found[name]
+
+    # Before the night arrives there is no score.
+    morning = truth.world.arrivals[FIRST + timedelta(days=1)]['hrv'] - 1800
+    runs, values, published = watch(data, morning, first_pass)
+    assert statuses(data, morning, first_pass, (runs, values, published))[
+        'no score before the night arrives']['status'] == 'passed'
+    published[0] = f'1|{morning}|70|green|X:—'
+    assert statuses(data, morning, first_pass, (runs, values, published))[
+        'no score before the night arrives']['status'] == 'failed'
+
+    check_exit_codes(data, asof, first_pass, good)
+
+
+def check_exit_codes(data, asof, first_pass, good):
+    rows = list(statuses(data, asof, first_pass, good).values())
+    bad = copy.deepcopy(rows)
+    bad[0]['status'] = 'failed'
+    for args, code, verdict in (((rows,), 0, 'passed'), ((bad,), 1, 'failed'), ((rows, ['1 stall']), 1, 'failed'),
+                                ((rows, [], ['dead']), 2, 'tool failure'), ((bad, [], ['dead']), 2, 'tool failure'),
+                                ((rows, [], [], False), 2, 'incomplete'), ((bad, [], [], False), 1, 'failed'),
+                                (([],), 2, 'incomplete')):
+        got, summary = judge.summarise(*args)
+        assert (got, summary['verdict']) == (code, verdict), (args[1:], got, summary)
+
+    app, tool = judge.incidents([{'kind': k} for k in ('stall: no background publish', 'error line', 'process died',
+                                                        'missed action', 'judge failed',
+                                                        'activity completed event FAILED')], {})
+    assert (len(app), len(tool)) == (2, 4), (app, tool)
+
+    with TemporaryDirectory() as folder:
+        root = Path(folder) / 'trial'
+        checkpoint = root / 'checkpoints/20270310-1200-settled'
+        checkpoint.mkdir(parents=True)
+        (root / 'plan.json').write_text(json.dumps(data))
+        events = [{'at': first_pass, 'local': '-', 'source': 'driven', 'kind': 'install'}]
+        events += [{'at': at, 'local': '-', 'source': 'native', 'kind': 'published',
+                    'values': {'0': f'1|{at}|50'}} for at in good[0][1:]]
+        (root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events) + '{"half')
+        (checkpoint / 'asof.json').write_text(json.dumps({'asof': asof}))
+        with gzip.open(checkpoint / 'storage.json.gz', 'wt') as out:
+            json.dump(good[1], out)
+        (checkpoint / 'publications.json').write_text(json.dumps(good[2]))
+
+        def state(**values):
+            (root / 'state.json').write_text(json.dumps(values))
+
+        def quietly(function, *args):
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                return function(*args), printed.getvalue()
+
+        def files():
+            return {str(p): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+
+        state(status='completed', exit_code=1)
+        before = files()
+        code, _ = quietly(judge.rescore, root, Path(folder) / 'one')
+        assert code == 0 and files() == before, code
+        assert quietly(trial.status, root)[0] == 1
+        # A supervisor that is gone while the trial still says running is a failed tool, not a running trial.
+        (root / 'host.pid').write_text('999999999')
+        state(status='running', heartbeat=0)
+        code, printed = quietly(trial.status, root)
+        assert code == 2 and 'supervisor is gone' in printed, printed
+        assert quietly(judge.rescore, root, Path(folder) / 'two')[0] == 2
+        state(status='stopped on request')
+        assert quietly(judge.rescore, root, Path(folder) / 'three')[0] == 2
+        state(status='failed', error='x', exit_code=2)
+        assert quietly(trial.status, root)[0] == 2
 
 
 def main():
     nights = [[55 + i % 9, 47 + i % 4, 420, 470] for i in range(59)]
-    assert oracle.recovery([59, 48, 420, 470], nights) is not None
-    assert oracle.recovery([59, 48, 420, 470], nights[:13]) is None
+    assert expect.recovery([59, 48, 420, 470], nights) is not None
+    assert expect.recovery([59, 48, 420, 470], nights[:13]) is None
     # A night at every median scores the documented 65.
-    assert oracle.recovery([59, 48, 420, 470], [[59, 48, 420, 470]] * 30) == 65
-    assert [oracle.weight(b, 40, 140) for b in (69, 70, 90, 100, 110, 120, 130)] == [0, 0.25, 1, 2, 3, 4, 5]
-
-    data = json.loads(json.dumps(scenario.scenario(14)))
-    lines = matching_trace(data)
-    assert judged(data, lines) == {}, judged(data, lines)
-    for category, prefix, edit in (
-            ('workout rows', 'SCEN row', lambda line: None),
-            ('score value', 'SCEN score', lambda line: line.replace(' rc=', ' rc=1')),
-            ('score timing', 'SCEN score', lambda line: None),
-            ('daily effort', 'SCEN day', lambda line: line.replace(' c=', ' c=1')),
-            ('weekly goals', 'SCEN week', lambda line: line.replace('rows=[[0, ', 'rows=[[0, 9')),
-            ('weight', 'SCEN weight', lambda line: None),
-            ('run', 'SCEN done', lambda line: None)):
-        found = judged(data, changed(lines, prefix, edit))
-        assert category in found, (category, found)
-    print('watch scenario oracle: ok')
+    assert expect.recovery([59, 48, 420, 470], [[59, 48, 420, 470]] * 30) == 65
+    assert [expect.weight(b, 40, 140) for b in (69, 70, 90, 100, 110, 120, 130)] == [0, 0.25, 1, 2, 3, 4, 5]
+    check_scenario()
+    check_trial()
+    print('watch scenario and trial judges: ok')
 
 
 if __name__ == '__main__':
