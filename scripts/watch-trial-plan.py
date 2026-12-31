@@ -68,7 +68,7 @@ def credit(row, zones):
     return [minutes, CARDIO_CLASS, two, top]
 
 
-def check_rows(work, rows_by_start, zones, asof, grace=900):
+def check_rows(work, rows_by_start, zones, asof, grace=600):
     """Compares the app's saved-activity rows with `credit` for every workout finished `grace` s ago.
 
     Returns (problems, totals); a row is [start, minutes, class, zone 2, zone 4-5, ...].
