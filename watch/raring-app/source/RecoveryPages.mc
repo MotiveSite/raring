@@ -538,30 +538,42 @@ module RecoveryPages {
         }
     }
 
-    // ------------------------------------------------------------ bedtimes
+    // ------------------------------------------------------------ fell asleep
 
-    // Seven detected sleep starts and tonight's bed-by, each in seconds from
-    // the midnight the night ran over (negative before it).
+    // The seven nights to the last one, each detected sleep start in minutes
+    // from the midnight that night ran over (negative before it).
     function starts(c) {
         var last = lastNight(c);
         var out = new [7];
         for (var i = 0; i < 7; i++) {
-            out[i] = Pages.SleepStory.startOf(Store.day(last - 6 + i), last - 6 + i, c[:tz]);
+            var s = Pages.SleepStory.startOf(Store.day(last - 6 + i), last - 6 + i, c[:tz]);
+            out[i] = s == null ? null : (s + Clock.DAY) / 60 - Clock.DAY / 60;
         }
-        var bed = Snap.sick() ? null : Pages.plan(:sleep, c)[:bed];
-        var line = bed == null ? null : Clock.secondOf(bed, c[:tz]);
-        if (line != null && line > Clock.DAY / 2) { line -= Clock.DAY; }
-        return {:last => last, :starts => out, :bed => bed, :line => line};
+        return {:last => last, :starts => out};
     }
 
-    function wall(seconds, suffix) {
-        var at = (seconds + Clock.DAY) % Clock.DAY;
-        var text = Snap.wallTime(at, Pages.SleepStory.hour24());
-        return suffix || Pages.SleepStory.hour24() ? text : text.substring(0, text.length() - 3);
+    // What the time axis spans, in the same minutes: [from, to, labelled line].
+    // Whole hours, at least two, with midnight labelled when the span reaches it.
+    function startAxis(min, max) {
+        var from = (min + 1440) / 60 * 60 - 1440;
+        var to = (max + 1440 + 59) / 60 * 60 - 1440;
+        if (to - from < 120) { to = from + 120; }
+        var at = from <= 0 && to >= 0 ? 0 : from + (to - from) / 120 * 60;
+        if (at == from) { from -= 60; }
+        if (at == to) { to += 60; }
+        return [from, to, at];
     }
 
-    function hourLabel(seconds) {
-        var h = (seconds + Clock.DAY) % Clock.DAY / 3600;
+    function daySecond(m) { return (m + 1440) % 1440 * 60; }
+
+    function startText(m) {
+        var h24 = Pages.SleepStory.hour24();
+        var text = Snap.wallTime(daySecond(m), h24);
+        return h24 ? text : text.substring(0, text.length() - 3);
+    }
+
+    function hourLabel(m) {
+        var h = daySecond(m) / 3600;
         if (Pages.SleepStory.hour24()) { return h.format("%02d") + ":00"; }
         return (h % 12 == 0 ? 12 : h % 12).toString() + (h < 12 ? " am" : " pm");
     }
@@ -570,56 +582,66 @@ module RecoveryPages {
         var p = starts(c);
         var s = p[:starts];
         title(dc, "Fell asleep");
+        var count = 0;
         var min = null;
         var max = null;
         for (var i = 0; i < 7; i++) {
             if (s[i] == null) { continue; }
+            count++;
             if (min == null || s[i] < min) { min = s[i]; }
             if (max == null || s[i] > max) { max = s[i]; }
         }
-        if (min == null) {
+        if (count == 0) {
             Draw.centre(dc, 120, "No recorded starts", 25, Draw.ink);
             Draw.centre(dc, 150, "in these seven nights", 20, Draw.ink);
             action(dc, 235, "Tonight", 22);
             return;
         }
-        Draw.centre(dc, 64, min == max ? wall(min, true) : wall(min, false) + " to " + wall(max, false), 25, Draw.ink);
-        if (p[:bed] == null) { Draw.centre(dc, 88, "fell asleep", 20, Draw.ink); }
-        else {
-            // The key is the dashed line itself.
-            dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
-            for (var x = 62; x < 88; x += 10) { dc.fillRectangle(x, 81, 6, 3); }
-            Draw.text(dc, 96, 88, "bed by " + Pages.SleepStory.shortTime(p[:bed]), 20, Draw.sleep, Graphics.TEXT_JUSTIFY_LEFT);
+        Draw.centre(dc, 64, count == 1 ? "1 night recorded" : min == max ? "Same start time" : short(max - min) + " apart",
+            25, Draw.ink);
+        startRows(dc, p[:last], s, startAxis(min, max));
+        action(dc, 235, "Tonight", 20);
+    }
+
+    // One row a night, later further right, the last night on a filled row.
+    function startRows(dc, last, s, axis) {
+        // Room for the widest time at the right, whatever the times are.
+        var left = 96;
+        var right = 197 - Draw.width(dc, "00:00", 20).toNumber();
+        var from = axis[0];
+        var span = axis[1] - from;
+        var at = axis[2];
+        var perHour = (right - left) * 60 / span;
+        var step = perHour >= 14 ? 60 : perHour >= 7 ? 120 : 180;
+        dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
+        for (var t = from; t <= axis[1]; t += 60) {
+            if ((t - at) % step != 0) { continue; }
+            var x = left + (right - left) * (t - from) / span;
+            dc.fillRectangle(t == at ? x - 1 : x, 92, t == at ? 3 : 1, 124);
         }
-        var lo = p[:line] != null && p[:line] < min ? p[:line] : min;
-        var hi = p[:line] != null && p[:line] > max ? p[:line] : max;
-        lo = (lo + Clock.DAY) / 3600 * 3600 - Clock.DAY;
-        hi = (hi + Clock.DAY + 3599) / 3600 * 3600 - Clock.DAY;
-        if (hi - lo < 7200) { hi = lo + 7200; }
-        var span = hi - lo;
-        var step = span > 4 * 3600 ? 7200 : 3600;
-        for (var t = lo; t <= hi; t += step) {
-            var y = 110 + 80 * (t - lo) / span;
-            dc.setColor(Draw.track, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(78, y, 226, y);
-            Draw.text(dc, 72, y + 7, hourLabel(t), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-        }
-        if (p[:line] != null) {
-            var y = 110 + 80 * (p[:line] - lo) / span;
-            dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
-            for (var x = 78; x < 222; x += 11) { dc.fillRectangle(x, y - 1, 7, 3); }
-        }
+        var x = left + (right - left) * (at - from) / span;
+        var name = hourLabel(at);
+        var label = Stats.clamp(x, 112, 140);
+        var half = Draw.width(dc, name, 18).toNumber() / 2;
+        Draw.text(dc, label, 86, name, 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, label - half - 8, 86, "earlier", 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+        Draw.text(dc, label + half + 8, 86, "later", 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         for (var i = 0; i < 7; i++) {
-            var x = 88 + i * 21;
-            if (s[i] != null) {
-                var y = 110 + 80 * (s[i] - lo) / span;
-                dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(x, y, i == 6 ? 7 : 5);
+            var y = 98 + i * 18;
+            var ink = Draw.ink;
+            if (i == 6) {
+                dc.setColor(Draw.sleep, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(44, y - 9, 172, 19, 6);
+                ink = Draw.paper;
             }
             // The evening the night began.
-            Draw.text(dc, x, 213, weekdayLetter(p[:last] - 7 + i), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, 82, y + 7, Calendar.weekdayName(last - 7 + i), 20, ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            Draw.text(dc, 211, y + 7, s[i] == null ? "–" : startText(s[i]), 20, ink, Graphics.TEXT_JUSTIFY_RIGHT);
+            if (s[i] != null) {
+                dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(left + (right - left) * (s[i] - from) / span, y, i == 6 ? 7 : 5);
+            }
         }
-        action(dc, 235, "Tonight", 20);
     }
 
     // ------------------------------------------------------------ bedtime cue

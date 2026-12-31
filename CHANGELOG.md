@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the watch app, Fell asleep now shows one row for each of the last seven nights, with time running left to right through midnight, the time you fell asleep on each row and last night highlighted. The headline says how far apart the earliest and latest were. Tonight's bed-by line is no longer drawn over past nights; the bed-by time is still on Tonight.
 - In the watch app, the triangles on Recovery now point the way the number went: up when last night's sleep, HRV or resting heart rate is above your need or usual, down when below. The colour still says whether that is good, so a low resting heart rate is a green ▼, not ▲.
 - In the watch app, This morning now keeps an earlier failed read on screen when another request also went unanswered; opening Raring could hide why the closed app failed.
 - In the watch app, This morning's details now keep how the closed app's reads ended before Raring was first opened that day: the last status code, its time and any earlier failure.

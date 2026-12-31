@@ -381,6 +381,140 @@ function everyRecoveryAndStressPageDrawsWithNothingStored(logger as Test.Logger)
     return true;
 }
 
+// Sleep starts for the seven nights to day `d`, oldest first, in minutes from
+// the midnight each night ran over, kept under zone offset `tz`.
+(:debug)
+function putStarts(d, minutes, tz) {
+    for (var i = 0; i < 7; i++) {
+        var day = d - 6 + i;
+        var row = Store.dayOrNew(day);
+        row["be"] = 7 * 3600;
+        row["we"] = Clock.start(day, tz) + 7 * 3600;
+        row["lt"] = minutes[i] == null ? 0 : minutes[i] * 60 + 8 * 3600 + 1;
+        Store.putDay(day, row);
+    }
+}
+
+(:debug)
+function fellAsleep(h24) {
+    var c = Nav.context();
+    DEMO = {"h24" => h24};
+    var dc = topicDc();
+    Pages.RecoveryPages.drawBedtimes(dc, c);
+    DEMO = null;
+    return dc;
+}
+
+// [weekday, time, ink] for each row, as drawn.
+(:debug)
+function sleepRows(dc) {
+    var rows = [];
+    for (var i = 0; i + 1 < dc.text.size(); i++) {
+        var day = dc.text[i][1];
+        if (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(day) >= 0) {
+            rows.add([day, dc.text[i + 1][1], dc.text[i + 1][2]]);
+        }
+    }
+    return rows;
+}
+
+(:test)
+function fellAsleepListsEachNightAndHowFarApartTheyAre(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        // A Tuesday, so the seven evenings cross a week boundary.
+        var d = Calendar.civil(2027, 1, 19);
+        Nav.clock = local(d, 21, 0);
+        putStarts(d, [-50, -15, -75, 35, 20, null, -35], Clock.offset(Nav.now()));
+        var dc = fellAsleep(false);
+        Test.assert(dc.says("1h 50 apart") && dc.says("12 am") && dc.says("earlier") && dc.says("later"));
+        Test.assert(!dc.starts("bed") && !dc.says("fell asleep"));
+        var want = [["Tue", "11:10"], ["Wed", "11:45"], ["Thu", "10:45"], ["Fri", "12:35"], ["Sat", "12:20"],
+            ["Sun", "–"], ["Mon", "11:25"]];
+        var rows = sleepRows(dc);
+        Test.assertEqual(7, rows.size());
+        for (var i = 0; i < 7; i++) {
+            Test.assert(rows[i][0].equals(want[i][0]) && rows[i][1].equals(want[i][1]));
+            Test.assertEqual(i == 6 ? Draw.paper : Draw.ink, rows[i][2]);
+        }
+        // Further right is later, on both sides of midnight; the gap has no dot.
+        Test.assertEqual(6, dc.circles.size());
+        var x = new [6];
+        for (var i = 0; i < 6; i++) { x[i] = dc.circles[i][0]; }
+        Test.assert(x[2] < x[0] && x[0] < x[5] && x[5] < x[1] && x[1] < x[4] && x[4] < x[3]);
+        dc = fellAsleep(true);
+        Test.assert(dc.says("00:00") && dc.says("22:45") && dc.says("0:35") && dc.says("1h 50 apart"));
+    } finally {
+        DEMO = null;
+        fresh();
+    }
+    return true;
+}
+
+(:test)
+function fellAsleepSaysWhatOneOrEqualNightsCanSupport(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var d = Calendar.civil(2027, 1, 19);
+        Nav.clock = local(d, 21, 0);
+        var tz = Clock.offset(Nav.now());
+        putStarts(d, [null, null, null, null, null, null, null], tz);
+        Test.assert(fellAsleep(false).says("No recorded starts"));
+        putStarts(d, [null, null, null, 5, null, null, null], tz);
+        var dc = fellAsleep(false);
+        Test.assert(dc.says("1 night recorded") && !dc.says("Same start time") && dc.circles.size() == 1);
+        putStarts(d, [null, -20, null, -20, null, null, null], tz);
+        Test.assert(fellAsleep(false).says("Same start time"));
+        putStarts(d, [null, -10, null, 15, null, null, null], tz);
+        Test.assert(fellAsleep(false).says("25 min apart"));
+        // The earliest and latest starts the app keeps: 16:00 and 03:59.
+        putStarts(d, [-480, null, null, null, null, null, 239], tz);
+        dc = fellAsleep(true);
+        Test.assert(dc.says("11h 59 apart") && dc.says("16:00") && dc.says("3:59") && dc.says("00:00"));
+    } finally {
+        DEMO = null;
+        fresh();
+    }
+    return true;
+}
+
+(:test)
+function fellAsleepShowsADashForNightsItCannotPlace(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var d = Calendar.civil(2027, 1, 19);
+        // 1 am, before the night that just began has ended: last night is Sunday's.
+        Nav.clock = local(d, 1, 0);
+        var tz = Clock.offset(Nav.now());
+        putStarts(d - 1, [-60, -50, -40, -30, -20, -10, 0], tz);
+        // Three nights kept under another offset, as before travel or a clock change.
+        for (var k = 5; k <= 7; k++) {
+            var row = Store.day(d - k);
+            row["we"] += 3600;
+            Store.putDay(d - k, row);
+        }
+        var rows = sleepRows(fellAsleep(false));
+        var want = [["Mon", "–"], ["Tue", "–"], ["Wed", "–"], ["Thu", "11:30"], ["Fri", "11:40"], ["Sat", "11:50"],
+            ["Sun", "12:00"]];
+        for (var i = 0; i < 7; i++) { Test.assert(rows[i][0].equals(want[i][0]) && rows[i][1].equals(want[i][1])); }
+    } finally {
+        DEMO = null;
+        fresh();
+    }
+    return true;
+}
+
+(:test)
+function fellAsleepAxisLabelsMidnightOrTheMiddleHour(logger as Test.Logger) as Boolean {
+    var cases = [[-75, 35, [-120, 60, 0]], [-75, -50, [-120, 60, 0]], [5, 5, [-60, 120, 0]],
+        [-200, -150, [-240, -120, -180]], [130, 200, [120, 240, 180]], [-480, 239, [-480, 240, 0]]];
+    for (var i = 0; i < cases.size(); i++) {
+        var axis = Pages.RecoveryPages.startAxis(cases[i][0], cases[i][1]);
+        for (var k = 0; k < 3; k++) { Test.assertEqual(cases[i][2][k], axis[k]); }
+    }
+    return true;
+}
+
 (:test)
 function anOvernightWorkoutUnsettlesTheLastHourAndIsListedToday(logger as Test.Logger) as Boolean {
     fresh();

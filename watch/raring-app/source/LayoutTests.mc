@@ -401,6 +401,14 @@ module LayoutPages {
         Pages.SleepStory.refresh(Nav.now(), Clock.offset(Nav.now()));
     }
 
+    // The Fell asleep page with these starts, on the clock format given.
+    function rhythm(variant, minutes, h24) {
+        if (variant != :empty) { putStarts(Nav.context()[:d], minutes, Clock.offset(Nav.now())); }
+        var v = topic(:sleep, :rhythm);
+        DEMO = {"h24" => h24};
+        return v;
+    }
+
     // The reading a Stress page draws is made while the fixture is still named.
     function stressTopic(variant, page) {
         var v = topic(:stress, page);
@@ -667,6 +675,14 @@ module LayoutPages {
         if (name == :debt) { recoveryDays(variant, 7, 30); return topic(:sleep, :debt); }
         if (name == :tonight) { recoveryDays(variant, 20, 0); return topic(:sleep, :tonight); }
         if (name == :rhythm) { recoveryDays(variant, 21, 25); return topic(:sleep, :rhythm); }
+        // The widest span and times, a single night, and starts far from midnight.
+        if (name == :rhythmSpan || name == :rhythmSpan24) {
+            recoveryDays(variant, 21, 25);
+            return rhythm(variant, [-480, -1, 0, null, -120, 1, 239], name == :rhythmSpan24);
+        }
+        if (name == :rhythmOne) { recoveryDays(variant, 21, 25); return rhythm(variant, [null, null, null, null, null, null, -1], false); }
+        if (name == :rhythmEvening) { recoveryDays(variant, 21, 25); return rhythm(variant, [-300, -240, null, -270, -300, null, -250], false); }
+        if (name == :rhythmMorning) { recoveryDays(variant, 21, 25); return rhythm(variant, [130, 200, null, 150, 130, null, 239], true); }
         if (name == :need) { recoveryDays(variant, 21, 25); return new Pages.RecoveryPushedView(:need); }
         if (name == :cue) { recoveryDays(variant, 21, 25); return new Pages.RecoveryPushedView(:cue); }
         if (name == :wind) {
@@ -918,7 +934,7 @@ function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 
 (:test)
 function sleepTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessLow, :readinessWait, :readinessPart, :night, :nightOut, :nightWaiting, :sleepNeed, :debt, :tonight, :rhythm, :need, :cue, :wind]));
+    Test.assertEqual(0, LayoutPages.check([:readiness, :readinessLow, :readinessWait, :readinessPart, :night, :nightOut, :nightWaiting, :sleepNeed, :debt, :tonight, :rhythm, :rhythmSpan, :rhythmSpan24, :rhythmOne, :rhythmEvening, :rhythmMorning, :need, :cue, :wind]));
     return true;
 }
 
