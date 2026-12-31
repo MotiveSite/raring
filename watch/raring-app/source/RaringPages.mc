@@ -190,7 +190,7 @@ module RaringPages {
         if (at != null) {
             var cx = column(at);
             dc.setColor(Draw.ink, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(cx - 7, 90, 15, 100, 6);
+            dc.fillRoundedRectangle(cx - 7, 90, 15, 99, 6);
             dc.setColor(Draw.paper, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(cx - 6, 178, 13, 11);
             marks(dc, cx, days[at], true);

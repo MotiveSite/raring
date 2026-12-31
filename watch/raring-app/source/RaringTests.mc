@@ -260,7 +260,7 @@ function raringTwoWeeksTellsItsMarksApartByShapeAndColour(logger as Test.Logger)
     Test.assert(filled(dc, x[1] - 5, 179, 11, 10, Draw.sleep) && filled(dc, x[1] - 2, 182, 5, 4, Draw.paper));
     // A picked day stands on white, its aim in black and its Effort as before.
     dc = painted(days, 3);
-    Test.assert(filled(dc, x[3] - 7, 90, 15, 100, Draw.ink));
+    Test.assert(filled(dc, x[3] - 7, 90, 15, 99, Draw.ink));
     Test.assert(filled(dc, x[3] - 5, top - 2, 11, 2, Draw.paper) && filled(dc, x[3] - 5, bottom + 1, 11, 2, Draw.paper));
     Test.assert(!filled(dc, x[3] - 5, top - 2, 11, 2, Draw.ink));
     Test.assert(dc.ops[dotAt(dc, x[3], top)][4] == Draw.good);
