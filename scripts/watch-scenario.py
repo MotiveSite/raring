@@ -285,7 +285,7 @@ def main():
              str(SCRIPTS / 'watch-trial-sandbox.sh'), str(root), 'python3', str(Path(__file__).resolve()), str(root),
              '--inside'], env={'XDG_RUNTIME_DIR': f'/run/user/{os.getuid()}', **os.environ})
         print(f'simulated {args.days} days in {time.monotonic() - started:.0f} s')
-        return oracle.judge(root)
+        return oracle.main(root)
     except (Failure, subprocess.CalledProcessError) as error:
         print(f'watch scenario: {error}', file=sys.stderr)
         return 2

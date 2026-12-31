@@ -136,9 +136,9 @@ class Truth:
                     at, moved = fault['to'], True
         return at
 
-    def due(self, day):
-        """When a closed app should have scored `day`: it asks every other pass 04:00-12:00, else hourly."""
-        ready = self.ready(day)
+    def due(self, day, kinds=('sleep', 'hrv')):
+        """When a closed app should hold `kinds` of `day`: it asks every other pass 04:00-12:00, else hourly."""
+        ready = self.ready(day, kinds)
         if ready is None:
             return None
         limited = any(f['status'] == 429 and f['from'] <= ready <= f['to'] for f in self.data.get('faults', ()))
@@ -262,6 +262,11 @@ class Truth:
                 two = (sum(s for m, s in spans if bounds[1] < self.bpm(m) <= bounds[2]) + 30) // 60
                 top = (sum(s for m, s in spans if self.bpm(m) > bounds[3]) + 30) // 60
         return [start, (seconds + 30) // 60, cls, two, top, covered, weighted]
+
+
+def slack(weighted, share):
+    """Rounding room around a tally of weighted minutes: none around a true zero."""
+    return min(max(1.5, share * weighted), 0.05 * weighted) + 0.01
 
 
 def lifting(rows):

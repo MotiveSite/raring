@@ -7,13 +7,15 @@ Expected values come from the invented inputs in ROOT/plan.json and the watch pr
 the documented rules restated in scripts/watch-expect.py (and the weekly goals here). Heart rate the collector
 could not have read (older than 6 h at every pass, or never measured) is expected to be unavailable. A failure
 that a confirmed app defect explains exactly is labelled as known; it still fails. Writes ROOT/verdict.json;
-exit 1 when any check fails, 2 when the trace is incomplete.
+exit 2 when the trace is incomplete or unreadable or a comparison was never made, whatever else was found,
+else 1 when any check fails.
 """
 import importlib
 import json
 import re
 import statistics
 import sys
+import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -183,8 +185,8 @@ def judge(root):
         t, c = got.get('t') or 0, got.get('c') or 0
         if want_c:
             shortfall.append(1 - c / want_c)
-        known = ['pass'] if abs(t - model_t) <= 0.5 and abs(c - model_c) <= 60 else None
-        compare('daily effort', abs(t - want_t) <= max(1.0, 0.005 * want_t),
+        known = ['pass'] if abs(t - model_t) <= min(0.5, expect.slack(model_t, 0)) and abs(c - model_c) <= 60 else None
+        compare('daily effort', abs(t - want_t) <= (min(max(1.0, 0.005 * want_t), 0.05 * want_t) + 0.01),
                 f'{truth.day(day)}: weighted minutes {t:.1f}, expected {want_t:.1f}', known)
         compare('daily effort', abs(c - want_c) <= 120,
                 f'{truth.day(day)}: covered {c} s, expected {want_c} s', known)
@@ -278,10 +280,20 @@ def report(root, data, failures, compared, counted):
         print(f'{status:11} {category}{note}')
         for message, _ in [r for r in rows if not r[1]][:6] or rows[:3]:
             print(f'              {message}')
-    complete = 'run' not in failures
+    complete = 'run' not in failures and compared == set(CATEGORIES)
     print('PASS' if verdict['passed'] else 'FAIL', f"scored {counted.get('scored')} of {data['days']} days")
     return 0 if verdict['passed'] else 1 if complete else 2
 
 
+def main(root):
+    try:
+        return judge(root)
+    except Exception as error:
+        # Never exit 1, which would read as a finding about the app.
+        traceback.print_exc()
+        print(f'watch scenario oracle: unusable evidence: {type(error).__name__}: {error}', file=sys.stderr)
+        return 2
+
+
 if __name__ == '__main__':
-    sys.exit(judge(Path(sys.argv[1]).resolve()))
+    sys.exit(main(Path(sys.argv[1]).resolve()))

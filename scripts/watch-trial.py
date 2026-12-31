@@ -6,9 +6,8 @@
     scripts/watch-trial.py status ROOT
     scripts/watch-trial.py stop ROOT
 
-Every checkpoint is judged by scripts/watch-trial-judge.py. `start` and `status` exit 0 when every check
-passed, 1 when an app check failed (known app failures included) and 2 when the trial itself failed or is
-incomplete.
+Every checkpoint is judged by scripts/watch-trial-judge.py, and `start` and `status` use its exit codes: 2
+when the trial failed or its evidence is incomplete, else 1 when an app check failed, else 0.
 
 `start` stays in the foreground as the trial's supervisor, inside scripts/watch-trial-sandbox.sh and a
 memory- and CPU-capped scope. The app is installed, set up once, closed, and never opened again; Raring
@@ -48,9 +47,8 @@ judge = importlib.import_module('watch-trial-judge')
 
 DEVICE = 'fenix9prosolar47mm'
 ZONE = 'America/Toronto'
-CHECKPOINTS = ('00:10', '05:00', '08:15', '09:15', '12:00', '16:00', '19:00', '22:00')
-# Seconds after a workout ends that its own checkpoint comes; later than judge.GRACE, so it is judged there.
-AFTER_WORKOUT = 720
+# The server fault must not begin within this long of a start: setup needs the server.
+SETUP_ROOM = 1800
 # Long enough for the five-minute background pass: with a workout already finished, the first launch tallies it
 # and leaves publishing to the next pass.
 FIRST_PUBLISH = 660
@@ -429,7 +427,10 @@ class Trial:
     def conclude(self):
         """Writes ROOT/verdict.json and returns the trial's exit code."""
         app, tool = judge.incidents(judge.event_rows(self.root / 'events.jsonl'), self.state)
-        code, summary = judge.summarise(self.results, app, tool, self.state['status'] == 'completed')
+        now = time.time()
+        gaps = judge.half_written(self.root, self.plan, self.state, now) + judge.checkpoint_gaps(
+            self.plan, self.state, [f.name for f in judge.complete_folders(self.root)[0]], now)
+        code, summary = judge.summarise(self.results, app, tool, self.state['status'] == 'completed', gaps)
         (self.root / 'verdict.json').write_text(json.dumps({**summary, 'results': self.results}, indent=1))
         self.save_state(verdict=summary['verdict'], exit_code=code)
         print(json.dumps(summary, indent=1))
@@ -438,30 +439,20 @@ class Trial:
     # ---- the long wait
 
     def schedule(self):
-        first = date.fromisoformat(self.plan['first'])
         start, end = self.state['start'], self.state['end']
-        due = []
-        for offset in range(int(self.hours // 24) + 3):
-            day = first + timedelta(days=offset)
-            for clock in CHECKPOINTS:
-                hour, minute = map(int, clock.split(':'))
-                when = datetime(day.year, day.month, day.day, hour, minute, tzinfo=self.zone).timestamp()
-                due.append((int(when), 'checkpoint', clock.replace(':', '')))
+        due = [(when, 'checkpoint', label) for when, label in judge.scheduled(self.plan, start, end)]
         for i, row in enumerate(self.plan['workouts']):
             finish = row['start'] + row['seconds']
             self.event('injected', 'workout scheduled', name=row['name'], start=self.local(row['start']).isoformat(),
                        minutes=row['seconds'] // 60, sport=row['sport'], vouched=row['vouched'], drive=row['drive'])
             if row['drive']:
                 due.append((finish + 60, 'drive', i))
-            due.append((finish + AFTER_WORKOUT, 'checkpoint', f'after-workout-{i}'))
         for name, rows in self.plan['arrivals'].items():
             self.event('injected', 'late night data', day=name,
                        arrives={k: self.local(v).isoformat() for k, v in rows.items()})
         for fault in self.plan['faults']:
             self.event('injected', 'server fault window', status=fault['status'],
                        start=self.local(fault['from']).isoformat(), end=self.local(fault['to']).isoformat())
-        due.append((start + 1500, 'checkpoint', 'settled'))
-        due.append((end - 60, 'checkpoint', 'final'))
         return sorted((d for d in due if start < d[0] < end), key=lambda d: d[0])
 
     def scan_logs(self):
@@ -511,7 +502,8 @@ class Trial:
         next_health = 0
         watched = {'sim', 'xvfb'}
         self.event('driven', 'trial running', end=self.state['end_local'])
-        while time.time() < self.state['end']:
+        # An action due just before the end still runs.
+        while time.time() < self.state['end'] or due:
             if (self.root / 'stop').exists():
                 self.save_state(status='stopped on request')
                 return
@@ -599,10 +591,18 @@ def supervise(root, hours):
 
 # ---------------------------------------------------------------- control (outside the sandbox)
 
+def room_for_setup(data, now):
+    for fault in data['faults']:
+        until = datetime.fromtimestamp(fault['to'], ZoneInfo(data['zone']))
+        require(not fault['from'] - SETUP_ROOM <= now < fault['to'],
+                f'setup would run into the injected server fault; start after {until:%H:%M}')
+
+
 def start(root, hours):
     require(os.environ.get('RARING_WATCH_SHELL') == '1', 'run in the pinned watch shell')
     require((root / 'build.json').exists(), 'build first')
     require(not (root / 'events.jsonl').exists(), 'this root already ran; trials are not restarted')
+    room_for_setup(json.loads((root / 'plan.json').read_text()), time.time())
     # The scope, the namespaces and the sandbox all exec, so this stays the process to watch.
     (root / 'host.pid').write_text(str(os.getpid()))
     os.execvp('systemd-run', [
@@ -616,9 +616,15 @@ def status(root):
     dead = judge.liveness(root, state)
     age = int(time.time() - state['heartbeat']) if 'heartbeat' in state else None
     print(json.dumps({'supervisor_pid': judge.alive(root), 'heartbeat_age_s': age, **state}, indent=1))
-    failed, incidents = [], []
+    failed, incidents, judged, gaps = [], [], False, []
+    if state.get('start'):
+        data = json.loads((root / 'plan.json').read_text())
+        now = time.time()
+        gaps = judge.half_written(root, data, state, now) + judge.checkpoint_gaps(
+            data, state, [f.name for f in judge.complete_folders(root)[0]], now)
     if (root / 'events.jsonl').exists():
         rows = judge.event_rows(root / 'events.jsonl')
+        judged = any(r['source'] == 'check' for r in rows)
         failed = [r for r in rows if r['source'] == 'check'
                   and (r.get('status') == 'failed' or r.get('passed') is False)]
         app, tool = judge.incidents(rows, state)
@@ -632,12 +638,17 @@ def status(root):
             print(row['local'], row['source'], row['kind'], row.get('status', ''))
     for incident in incidents:
         print('incident:', incident)
+    for gap in gaps:
+        print('INCOMPLETE:', gap)
     if dead:
         print(f'TOOL FAILURE: {dead}')
-    if dead or not state or state.get('status') == 'failed':
+    if dead or gaps or not state or state.get('status') == 'failed':
         return 2
     if 'exit_code' in state:
         return state['exit_code']
+    if not judged:
+        print('INCOMPLETE: nothing judged yet')
+        return 2
     return 1 if failed or incidents else 0
 
 

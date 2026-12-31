@@ -12,7 +12,7 @@ import importlib
 import io
 import json
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -147,6 +147,7 @@ def check_scenario():
           for i in (0, 1)],
         ('daily effort', day, field('t', lambda old: old + 9)),
         ('daily effort', day, field('c', number(-600))),
+        ('daily effort', starts(f'SCEN day {first + 4} '), field('t', '0.500000')),
         ('lifting points', day, field('lf', lambda old: old + 1)),
         ('score timing', score, lambda line: None),
         ('score timing', score, field('at', number(-3600))),
@@ -170,6 +171,15 @@ def check_scenario():
     # An incomplete trace says so, and nothing it did not compare reads as passed.
     code, verdict = scenario_verdict(data, lines[:-1])
     assert code == 2 and verdict['checks']['weight'] == 'not checked', verdict['checks']
+    with TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):
+        root = Path(folder)
+        # A comparison never made outranks a failure; a cut-off trace or a missing plan is no finding.
+        assert oracle.report(root, data, {'weight': [('wrong', None)]}, {'run', 'weight'}, {}) == 2
+        assert oracle.main(root) == 2
+        (root / 'plan.json').write_text(json.dumps(data))
+        (root / 'trace.log').write_text('\n'.join(lines) + '\nSCEN row 5 [1, x')
+        assert oracle.main(root) == 2
 
     # The known app failures still fail, under their own label.
     when = truth.day(first + 2)
@@ -233,13 +243,23 @@ def watch(data, asof, first_pass, window=False):
     record = days.setdefault(truth.number(today), {})
     if truth.due(today) <= asof:
         record['rc'] = truth.score(None, today, asof)[0]
+    elif truth.due(today, ('sleep',)) <= asof:
+        sleep, _, need, low, score = truth.night(today)
+        record.update(sl=sleep, nd=need, rh=low, ss=score)
+    day = truth.local(first_pass).date()
+    while day < today:
+        if truth.ready(day) is not None and truth.due(day) <= asof:
+            days.setdefault(truth.number(day), {})['rc'] = truth.score(None, day, truth.due(day))[0]
+        day += timedelta(days=1)
     effort = int(expect.exertion(record.get('t', 0), record.get('lf', 0)))
     shown = '—' if record.get('rc') is None else record['rc']
     values.update({f'd{n}': v for n, v in days.items()})
     values['weightHistory'] = {'days': {
         str(truth.number(d)): [garmin.weight_grams(d), 214] if d.toordinal() % 3 != 1 else []
         for d in (today - timedelta(days=back) for back in range(1, 15))}}
-    return runs, values, {0: f'1|{asof}|{shown}|green|X:—', 1: f'1|{asof}|{effort}|—|—|R:{shown}'}
+    band = '—' if shown == '—' else ['red', 'amber', 'green'][(shown >= 34) + (shown >= 67)]
+    return runs, values, {0: f'1|{asof}|{shown}|{band}|X:{effort},—,—,—|—',
+                          1: f'1|{asof}|{effort}|—|—|R:{shown}|—|—|—|—|—|—|—'}
 
 
 def statuses(data, asof, first_pass, snapshot):
@@ -253,7 +273,7 @@ def check_trial():
     work = data['workouts']
     first_pass = work[0]['start'] - 900
     last = max(w['start'] + w['seconds'] for w in work)
-    asof = last + trial.AFTER_WORKOUT
+    asof = last + judge.AFTER_WORKOUT
     good = watch(data, asof, first_pass)
     found = statuses(data, asof, first_pass, good)
     assert {n: r['status'] for n, r in found.items()} == {
@@ -330,7 +350,7 @@ def check_trial():
 
     # A workout is judged at the checkpoint that follows it, so a missing row cannot wait unseen.
     for w in work:
-        at = w['start'] + w['seconds'] + trial.AFTER_WORKOUT
+        at = w['start'] + w['seconds'] + judge.AFTER_WORKOUT
         runs, values, published = watch(data, at, first_pass)
         for record in values.values():
             if isinstance(record, dict) and record.get('as'):
@@ -350,52 +370,107 @@ def check_trial():
     for name in ('day coverage', 'day holds its workouts'):
         assert found[name]['status'] == 'failed' and found[name]['known'] == [expect.KNOWN['pass']], found[name]
 
-    # Before the night arrives there is no score.
+    # Before the night arrives there is no score, but the sleep that has arrived is held.
     morning = truth.world.arrivals[FIRST + timedelta(days=1)]['hrv'] - 1800
-    runs, values, published = watch(data, morning, first_pass)
-    assert statuses(data, morning, first_pass, (runs, values, published))[
-        'no score before the night arrives']['status'] == 'passed'
-    published[0] = f'1|{morning}|70|green|X:—'
-    assert statuses(data, morning, first_pass, (runs, values, published))[
-        'no score before the night arrives']['status'] == 'failed'
+    early = watch(data, morning, first_pass)
 
+    def at_morning(change):
+        runs, values, published = copy.deepcopy(early)
+        change(values, published)
+        return statuses(data, morning, first_pass, (runs, values, published))['no score before the night arrives']
+
+    assert at_morning(lambda v, p: None)['status'] == 'passed', at_morning(lambda v, p: None)
+    assert at_morning(lambda v, p: p.__setitem__(0, p[0].replace('|—|—|X', '|70|green|X')))['status'] == 'failed'
+    second = f'd{truth.number(FIRST + timedelta(days=1))}'
+    for name in ('sl', 'nd', 'ss', 'rh'):
+        assert at_morning(lambda v, p, n=name: v[second].pop(n))['status'] == 'failed', name
+
+    check_publications(data, asof, first_pass, good)
+    check_midnight(data, first_pass)
     check_exit_codes(data, asof, first_pass, good)
     check_supervisor(data, asof, first_pass, good)
+    check_evidence(data, asof, first_pass, good)
 
 
-def check_supervisor(data, asof, first_pass, good):
-    """The supervisor's own checkpoint and verdict, with only the simulator's files and screen replaced."""
-    real = trial.store.storage, trial.store.publications, trial.time.time
-    with TemporaryDirectory() as folder:
-        root = Path(folder)
-        (root / 'plan.json').write_text(json.dumps(data))
-        events = [{'at': first_pass, 'kind': 'install'}]
-        events += [{'at': at, 'kind': 'published', 'values': {'0': f'1|{at}|50'}} for at in good[0][1:]]
-        (root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events))
-        run = trial.Trial.__new__(trial.Trial)
-        run.root, run.tmp, run.plan, run.zone = root, root, data, expect.ZoneInfo(data['zone'])
-        run.events, run.lock = open(root / 'events.jsonl', 'a', buffering=1), trial.threading.Lock()
-        run.results, run.state = [], {'status': 'running'}
-        run.screenshot = lambda path: path.write_bytes(b'')
-        trial.store.storage = lambda tmp: {**good[1], 'personalKey': 'kept out of the evidence'}
-        trial.store.publications = lambda tmp: good[2]
-        trial.time.time = lambda: asof
-        try:
-            run.checkpoint('settled')
-            run.state['status'] = 'completed'
-            with contextlib.redirect_stdout(io.StringIO()):
-                assert run.conclude() == 0, run.state
-        finally:
-            trial.store.storage, trial.store.publications, trial.time.time = real
-            run.events.close()
-        rows = judge.event_rows(root / 'events.jsonl')
-        assert run.state['checks']['failed'] == 0 and run.state['verdict'] == 'passed', run.state
-        assert {r['kind'] for r in rows if r.get('source') == 'check'} >= set(judge.REQUIRED), rows[-12:]
-        saved = next((root / 'checkpoints').iterdir())
-        assert 'kept out' not in gzip.open(saved / 'storage.json.gz', 'rt').read()
-        # The saved checkpoint judges the same when read back.
-        kept = judge.load_checkpoint(saved, rows, run.zone)
-        assert kept[0] == asof and kept[2] == good[2], kept[0]
+def altered(data, asof, first_pass, good, change):
+    runs, values, published = copy.deepcopy(good)
+    change(values, published)
+    return statuses(data, asof, first_pass, (runs, values, published))
+
+
+def part(published, index, position, value):
+    words = published[index].split('|')
+    words[position] = str(value)
+    published[index] = '|'.join(words)
+
+
+def check_publications(data, asof, first_pass, good):
+    truth = expect.Truth(data)
+    today = truth.local(asof).date()
+    effort = good[2][1].split('|')[2]
+    for index, position, value in ((1, 1, asof - 1), (0, 3, 'blue'), (1, 5, 'R:1'), (0, 4, 'X:1,—,—,—'),
+                                   (0, 4, f'X:{effort},1,—,—'), (0, 4, f'X:{effort},—,1,—'),
+                                   (0, 4, f'X:{effort},—,—,1')):
+        row = altered(data, asof, first_pass, good,
+                      lambda v, p: part(p, index, position, value))['published values agree']
+        assert row['status'] == 'failed' and not row['known'], (index, position, value, row)
+    row = altered(data, asof, first_pass, good, lambda v, p: p.pop(0))['published values agree']
+    assert row['status'] == 'not checked' and row['missing_evidence'], row
+
+    # A publication is stale past exactly STALE seconds.
+    for age, status in ((judge.STALE, 'passed'), (judge.STALE + 1, 'failed')):
+        def older(v, p):
+            for index in (0, 1):
+                part(p, index, 1, asof - age)
+        row = altered(data, asof, first_pass, good, older)['freshness']
+        assert row['status'] == status, (age, row)
+
+    # A workout filed under another day, and an earlier day's score changed or lost.
+    record = next(k for k, v in good[1].items() if k.startswith('d') and v.get('as'))
+    other = f'd{truth.number(today - timedelta(days=5))}'
+
+    def moved(v, p):
+        v[other]['as'] = [v[record]['as'].pop(0)]
+
+    row = altered(data, asof, first_pass, good, moved)['workout rows']
+    assert row['status'] == 'failed' and 'filed under' in row['problems'][0], row
+    yesterday = f'd{truth.number(today - timedelta(days=1))}'
+    for change in (lambda v, p: v[yesterday].__setitem__('rc', v[yesterday]['rc'] + 9),
+                   lambda v, p: v[yesterday].pop('rc')):
+        row = altered(data, asof, first_pass, good, change)['earlier scores']
+        assert row['status'] == 'failed' and not row['known'], row
+
+    # A night that synced on a later day is the known loss, and only that.
+    lost = json.loads(json.dumps(data))
+    second = FIRST + timedelta(days=1)
+    lost['arrivals'][str(second)] = dict.fromkeys(('sleep', 'hrv'), truth.midnight(second) + 34 * 3600)
+    snapshot = watch(lost, asof, first_pass)
+    snapshot[1][f'd{expect.Truth(lost).number(second)}'].pop('rc', None)
+    row = statuses(lost, asof, first_pass, snapshot)['earlier scores']
+    assert row['known'] == [expect.KNOWN['late']], row
+
+
+def check_midnight(data, first_pass):
+    """Where the truth is zero, nothing but zero passes, and yesterday's publication is stale."""
+    truth = expect.Truth(data)
+    midnight = truth.midnight(FIRST + timedelta(days=1))
+    asof = midnight + 700
+    good = watch(data, asof, first_pass)
+    found = statuses(data, asof, first_pass, good)
+    assert found['Effort']['status'] == 'passed' and found['Effort']['expected'] == [0, 0], found['Effort']
+    for wrong in (1, 13):
+        row = altered(data, asof, first_pass, good, lambda v, p: part(p, 1, 2, wrong))['Effort']
+        assert row['status'] == 'failed' and not row['known'], (wrong, row)
+    second = f'd{truth.number(FIRST + timedelta(days=1))}'
+    row = altered(data, asof, first_pass, good, lambda v, p: v[second].__setitem__('t', 0.5))['day coverage']
+    assert row['status'] == 'failed' and not row['known'], row
+
+    def yesterdays(v, p):
+        for index in (0, 1):
+            part(p, index, 1, midnight - 100)
+
+    row = altered(data, asof, first_pass, good, yesterdays)['freshness']
+    assert row['status'] == 'failed', row
 
 
 def check_exit_codes(data, asof, first_pass, good):
@@ -404,54 +479,192 @@ def check_exit_codes(data, asof, first_pass, good):
     bad[0]['status'] = 'failed'
     for args, code, verdict in (((rows,), 0, 'passed'), ((bad,), 1, 'failed'), ((rows, ['1 stall']), 1, 'failed'),
                                 ((rows, [], ['dead']), 2, 'tool failure'), ((bad, [], ['dead']), 2, 'tool failure'),
-                                ((rows, [], [], False), 2, 'incomplete'), ((bad, [], [], False), 1, 'failed'),
-                                (([],), 2, 'incomplete')):
+                                ((rows, [], [], False), 2, 'incomplete'), ((bad, [], [], False), 2, 'incomplete'),
+                                ((bad, [], [], True, ['gone']), 2, 'incomplete'), (([],), 2, 'incomplete')):
         got, summary = judge.summarise(*args)
         assert (got, summary['verdict']) == (code, verdict), (args[1:], got, summary)
+
+    # Evidence the judge should have had and lacks outranks a failure too.
+    for change in (lambda v, p: v.pop('trialZones'), lambda v, p: v.pop('ls'), lambda v, p: v.pop('cs'),
+                   lambda v, p: p.pop(1), lambda v, p: v.pop('weightHistory'),
+                   lambda v, p: next(r for k, r in v.items() if k.startswith('d')).__setitem__('s', 500)):
+        found = list(altered(data, asof, first_pass, good, change).values())
+        code, summary = judge.summarise(found)
+        assert code == 2 and summary['incomplete_because'], summary
 
     app, tool = judge.incidents([{'kind': k} for k in ('stall: no background publish', 'error line', 'process died',
                                                         'missed action', 'judge failed',
                                                         'activity completed event FAILED')], {})
     assert (len(app), len(tool)) == (2, 4), (app, tool)
 
+    # The 48 hours from a midday start take 25 checkpoints.
+    start = expect.Truth(data).midnight(FIRST) + 12 * 3600 + 48 * 60
+    due = judge.scheduled(data, start, start + 48 * 3600)
+    assert len(due) == 25 and (due[0][1], due[-1][1]) == ('settled', 'final'), due
+    # A running trial may still be writing its newest one.
+    state = {'status': 'running', 'start': start, 'end': start + 48 * 3600}
+    assert judge.checkpoint_gaps(data, state, [], due[0][0] + judge.IN_PROGRESS - 1) == []
+    assert len(judge.checkpoint_gaps(data, state, [], due[0][0] + judge.IN_PROGRESS)) == 1
+    assert len(judge.checkpoint_gaps(data, {**state, 'status': 'completed'}, [], start)) == 25
+    assert len(judge.checkpoint_gaps(data, {**state, 'status': 'failed', 'heartbeat': due[2][0]}, [], 0)) == 3
+    assert judge.checkpoint_gaps(data, {'status': 'completed'}, [], 0)
+
+    # A start that would run setup into the server fault is refused.
+    fault = data['faults'][0]
+    for now, refused in ((fault['from'] - trial.SETUP_ROOM - 1, False), (fault['from'] - trial.SETUP_ROOM, True),
+                         (fault['to'] - 1, True), (fault['to'], False)):
+        try:
+            trial.room_for_setup(data, now)
+        except trial.Failure:
+            assert refused, now
+        else:
+            assert not refused, now
+    # With a workout already finished, the first publish waits for the next background pass.
+    assert trial.FIRST_PUBLISH >= 2 * 300
+
+
+def window(asof):
+    """A short trial around `asof` whose schedule holds only a few checkpoints."""
+    return {'status': 'completed', 'start': asof - judge.SETTLED, 'end': asof + 100}
+
+
+def write_events(root, first_pass, last, tail=''):
+    events = [{'at': first_pass, 'local': '-', 'source': 'driven', 'kind': 'install'}]
+    events += [{'at': at, 'local': '-', 'source': 'native', 'kind': 'published', 'values': {'0': f'1|{at}|50'}}
+               for at in range(first_pass + 300, last + 1, 300)]
+    (root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events) + tail)
+
+
+def quietly(function, *args):
+    with contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.redirect_stderr(io.StringIO()):
+        return function(*args), printed.getvalue()
+
+
+def check_supervisor(data, asof, first_pass, good):
+    """The supervisor's own schedule, checkpoints and verdict, with only the simulator's files and screen replaced."""
+    real = trial.store.storage, trial.store.publications, trial.time.time
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / 'plan.json').write_text(json.dumps(data))
+        write_events(root, first_pass, asof + 100)
+        run = trial.Trial.__new__(trial.Trial)
+        run.root, run.tmp, run.plan, run.zone = root, root, data, expect.ZoneInfo(data['zone'])
+        run.events, run.lock = open(root / 'events.jsonl', 'a', buffering=1), trial.threading.Lock()
+        run.results, run.state = [], {**window(asof), 'status': 'running'}
+        run.screenshot = lambda path: path.write_bytes(b'')
+        due = run.schedule()
+        checkpoints = [(when, label) for when, kind, label in due if kind == 'checkpoint']
+        assert checkpoints == judge.scheduled(data, run.state['start'], run.state['end']), due
+        try:
+            for when, label in checkpoints:
+                snapshot = watch(data, when, first_pass)
+                trial.store.storage = lambda tmp: {**snapshot[1], 'personalKey': 'kept out of the evidence'}
+                trial.store.publications = lambda tmp: snapshot[2]
+                trial.time.time = lambda: when
+                run.checkpoint(label)
+            run.state['status'] = 'completed'
+            trial.time.time = lambda: run.state['end']
+            code, printed = quietly(run.conclude)
+            assert code == 0, printed
+            saved = sorted((root / 'checkpoints').iterdir())[0]
+            assert 'kept out' not in gzip.open(saved / 'storage.json.gz', 'rt').read()
+            (saved / 'publications.json').unlink()
+            assert quietly(run.conclude)[0] == 2
+        finally:
+            trial.store.storage, trial.store.publications, trial.time.time = real
+            run.events.close()
+
+
+def check_evidence(data, asof, first_pass, good):
+    """Rescoring a whole trial, then one with each part of its evidence missing or damaged."""
     with TemporaryDirectory() as folder:
         root = Path(folder) / 'trial'
-        checkpoint = root / 'checkpoints/20270310-1200-settled'
-        checkpoint.mkdir(parents=True)
+        root.mkdir()
         (root / 'plan.json').write_text(json.dumps(data))
-        events = [{'at': first_pass, 'local': '-', 'source': 'driven', 'kind': 'install'}]
-        events += [{'at': at, 'local': '-', 'source': 'native', 'kind': 'published',
-                    'values': {'0': f'1|{at}|50'}} for at in good[0][1:]]
-        (root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events) + '{"half')
-        (checkpoint / 'asof.json').write_text(json.dumps({'asof': asof}))
-        with gzip.open(checkpoint / 'storage.json.gz', 'wt') as out:
-            json.dump(good[1], out)
-        (checkpoint / 'publications.json').write_text(json.dumps(good[2]))
+        state = window(asof)
+        # The last line is still being written.
+        write_events(root, first_pass, state['end'], '{"half')
+        zone = expect.ZoneInfo(data['zone'])
+        for when, label in judge.scheduled(data, state['start'], state['end']):
+            snapshot = watch(data, when, first_pass)
+            checkpoint = root / f'checkpoints/{datetime.fromtimestamp(when, zone):%Y%m%d-%H%M}-{label}'
+            checkpoint.mkdir(parents=True, exist_ok=True)
+            (checkpoint / 'asof.json').write_text(json.dumps({'asof': when}))
+            with gzip.open(checkpoint / 'storage.json.gz', 'wt') as out:
+                json.dump(snapshot[1], out)
+            (checkpoint / 'publications.json').write_text(json.dumps(snapshot[2]))
+        saved = sorted((root / 'checkpoints').iterdir())
+        assert len(saved) > 1, saved
 
-        def state(**values):
+        def set_state(**values):
             (root / 'state.json').write_text(json.dumps(values))
 
-        def quietly(function, *args):
-            with contextlib.redirect_stdout(io.StringIO()) as printed:
-                return function(*args), printed.getvalue()
-
         def files():
-            return {str(p): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+            return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file()}
 
-        state(status='completed', exit_code=1)
+        runs = iter(range(100))
+
+        def rescore():
+            out = Path(folder) / f'out{next(runs)}'
+            code, _ = quietly(judge.rescore, root, out)
+            return code, json.loads((out / 'verdict.json').read_text())
+
+        set_state(**state, exit_code=0)
         before = files()
-        code, _ = quietly(judge.rescore, root, Path(folder) / 'one')
-        assert code == 0 and files() == before, code
-        assert quietly(trial.status, root)[0] == 1
+        code, verdict = rescore()
+        assert code == 0 and files() == before, verdict['incomplete_because']
+        assert quietly(trial.status, root)[0] == 0
+
+        def damaged(path, content, reason):
+            kept = path.read_bytes()
+            if content is None:
+                path.unlink()
+            else:
+                path.write_bytes(content)
+            code, verdict = rescore()
+            path.write_bytes(kept)
+            assert code == 2 and any(reason in why for why in verdict['incomplete_because']), (reason, verdict)
+            return verdict
+
+        storage = saved[0] / 'storage.json.gz'
+        verdict = damaged(storage, storage.read_bytes()[:40], 'unreadable')
+        assert len(verdict['judged_checkpoints']) == len(saved) - 1, verdict['judged_checkpoints']
+        damaged(saved[0] / 'publications.json', b'{"0": "1|', 'unreadable')
+        damaged(storage, gzip.compress(b'{"d1": {"as": [[]]}}'), 'unreadable')
+        damaged(storage, None, 'half written')
+        damaged(root / 'events.jsonl', b'', 'no install')
+        damaged(root / 'state.json', None, 'never reached')
+        gone = saved[0].rename(Path(folder) / 'aside')
+        code, verdict = rescore()
+        assert code == 2 and any('no checkpoint' in why for why in verdict['incomplete_because']), verdict
+        code, printed = quietly(trial.status, root)
+        assert code == 2 and 'no checkpoint' in printed, printed
+        gone.rename(saved[0])
+        for broken, content in (('plan.json', None), ('state.json', b'{"status"'), ('events.jsonl', b'{bad\n')):
+            path = root / broken
+            kept = path.read_bytes()
+            path.unlink() if content is None else path.write_bytes(content)
+            real = sys.argv
+            sys.argv = ['judge', str(root), str(Path(folder) / f'out{next(runs)}')]
+            try:
+                assert quietly(judge.main)[0] == 2, broken
+            finally:
+                sys.argv = real
+                path.write_bytes(kept)
+
+        # A stopped trial is incomplete whatever it found.
+        set_state(**{**state, 'status': 'stopped on request', 'heartbeat': state['end']})
+        assert rescore()[0] == 2
         # A supervisor that is gone while the trial still says running is a failed tool, not a running trial.
         (root / 'host.pid').write_text('999999999')
-        state(status='running', heartbeat=0)
+        set_state(**{**state, 'status': 'running', 'heartbeat': 0})
         code, printed = quietly(trial.status, root)
         assert code == 2 and 'supervisor is gone' in printed, printed
-        assert quietly(judge.rescore, root, Path(folder) / 'two')[0] == 2
-        state(status='stopped on request')
-        assert quietly(judge.rescore, root, Path(folder) / 'three')[0] == 2
-        state(status='failed', error='x', exit_code=2)
+        assert rescore()[0] == 2
+        set_state(**{**state, 'status': 'failed', 'error': 'x'}, exit_code=2)
+        assert quietly(trial.status, root)[0] == 2
+        # A trial with nothing judged has not passed.
+        set_state(status='starting')
         assert quietly(trial.status, root)[0] == 2
 
 
