@@ -144,20 +144,25 @@ module Stress {
         out[:bed] = wind == null ? null : wind[:bed];
         var supported = supportsLive() || supportsHistory();
         // No value yet and nothing read: not yet "no reading".
-        out[:waiting] = value == null && !recording && s.pending && result == null;
+        var waiting = value == null && !recording && s.pending && result == null;
         // Until catch-up has collected any workout just saved, a trend carries no advice.
         var unchecked = pending || Nav.boot != null || Nav.failed;
-        out[:lead] = !supported ? "Stress unavailable" : wind != null ? "Start winding down" : moving ? "Look again later" :
-            value == null ? (out[:waiting] ? "Reading stress" : "Check back later") :
-            unchecked ? null : direction == :rising ? "Try a quiet pause" : direction == :easing ? "Easing. Carry on" :
-            direction == :steady ? "No clear change" : "Too soon to tell";
+        // The top line says what to do or why there is no value; else it gives the range.
+        var says = !supported ? "Not on this watch" : wind != null ? "Start winding down" : recording ? "Activity in progress" :
+            value == null ? (waiting ? "Reading stress" : "No stress reading now") :
+            !unchecked && direction == :rising ? "Try a quiet pause" : null;
+        out[:lead] = says != null ? says : band(value) + " range " + (stale ? "at " + clock(read) : "now");
         if (value != null) {
-            out[:band] = band(value);
-            out[:trend] = stale ? "As of " + clock(read) : direction == :rising ? "Rising" : direction == :easing ? "Easing" :
-                direction == :steady ? "Steady" : moving ? "Trend unclear" : pending ? null : "No trend yet";
-        } else if (result != null && result.lastAt != null && result.lastAt >= at - HOUR && result.lastAt <= at) {
-            out[:last] = "Last " + result.lastValue + " at " + clock(result.lastAt);
+            out[:band] = says == null ? null : band(value);
+            out[:trend] = stale ? (says == null ? null : "As of " + clock(read)) : direction == :rising ? "Rising" :
+                direction == :easing ? "Easing" : direction == :steady ? "Steady" : null;
+        } else {
+            if (supported && !waiting && (recording || wind != null)) { out[:none] = "No stress reading now"; }
+            if (result != null && result.lastAt != null && result.lastAt >= at - HOUR && result.lastAt <= at) {
+                out[:last] = "Last " + result.lastValue + " at " + clock(result.lastAt);
+            }
         }
+        out[:unread] = result != null && result.unread;
         if (plot != null && plot.samples > 0) {
             out[:gap] = hourGap(plot);
             var list = activities(c, plot.from);
@@ -171,23 +176,32 @@ module Stress {
         Pages.RecoveryPages.title(dc, "Stress last hour");
         Draw.centre(dc, 72, p[:lead], 22, Draw.ink);
         var value = p[:value];
-        if (value != null) {
+        var band = p[:band];
+        var trend = p[:trend];
+        if (value == null) {
+            Draw.centre(dc, 98, p[:none], 22, Draw.ink);
+            Draw.centre(dc, p[:none] == null ? 105 : 121, p[:last], 20, Draw.stress);
+        } else if (band == null && trend == null) {
+            Draw.centre(dc, 119, value.toString(), 50, Draw.stress);
+        } else {
             Draw.text(dc, 104, 119, value.toString(), 50, Draw.stress, Graphics.TEXT_JUSTIFY_RIGHT);
-            Draw.text(dc, 114, 99, p[:band], 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
+            // One word sits level with the middle of the number.
+            Draw.text(dc, 114, trend == null ? 110 : 99, band, 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
             var x = 114;
+            var y = band == null ? 110 : 121;
             if (p[:direction] != null) {
-                if (p[:direction] == :steady) { rightArrow(dc, x + 8, 114); }
-                else { Pages.RecoveryPages.arrow(dc, x + 6, 114, p[:direction] == :easing, Draw.ink); }
+                if (p[:direction] == :steady) { rightArrow(dc, x + 8, y - 7); }
+                else { Pages.RecoveryPages.arrow(dc, x + 6, y - 7, p[:direction] == :easing, Draw.ink); }
                 x += 20;
             }
-            Draw.text(dc, x, 121, p[:trend], 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
-        } else if (!p[:waiting] && (supportsLive() || supportsHistory())) {
-            Draw.centre(dc, 98, "No reading now", 22, Draw.ink);
-            Draw.centre(dc, 121, p[:last], 20, Draw.stress);
+            Draw.text(dc, x, y, trend, 22, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var plot = p[:plot];
         if (plot == null || plot.samples == 0) {
-            Draw.centre(dc, 164, s.pending && plot == null ? "Reading history" : "No recent history", 22, Draw.ink);
+            if (supportsHistory()) {
+                Draw.centre(dc, 164, plot == null && s.pending ? "Reading the last hour" :
+                    plot == null || p[:unread] ? "Couldn't read history" : "No readings this past hour", 22, Draw.ink);
+            }
             return;
         }
         hourChart(dc, plot);
@@ -209,7 +223,7 @@ module Stress {
             if (Draw.width(dc, line, 20) > 130) { line = activity[:name] + " " + clock(activity[:start]); }
             Draw.savedMark(dc, 122 - Draw.width(dc, line, 20) / 2, 230);
             Draw.text(dc, 138, 230, line, 20, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
-        } else if (gap != null) {
+        } else if (gap != null && !(p[:last] != null && gap[1] >= plot.until)) {
             // Low on the circle there is only room for the short word.
             Draw.centre(dc, 231, "Gap " + clock(gap[0]) + "–" + (gap[1] >= plot.until ? "now" : clock(gap[1])), 20, Draw.ink);
         }
@@ -404,10 +418,10 @@ module Stress {
     function sevenText() { return Pages.SleepStory.hour24() ? "07:00" : "7 am"; }
 
     function todayWhy(s, c) {
-        if (!supportsHistory()) { return "no stress history on this watch"; }
+        if (!supportsHistory()) { return "No stress history on this watch"; }
         if (Clock.secondOf(c[:now], c[:tz]) < DAY_START) { return "the day starts at " + sevenText(); }
         var r = day(s, c);
-        if (r == null) { return s.pending ? "reading history" : "no usable history"; }
+        if (r == null) { return s.pending ? "Reading today's stress" : "Couldn't read today"; }
         return r.covered < DAY_ENOUGH ? duration(r.covered) + " read since " + sevenText() : null;
     }
 
@@ -483,7 +497,7 @@ module Stress {
         var w = r == null ? null : window(r, c);
         if (w == null) {
             Pages.RecoveryPages.title(dc, "Part of the day");
-            Draw.centre(dc, 130, s.pending ? "Reading history" : "No usable history", 22, Draw.ink);
+            Draw.centre(dc, 130, s.pending ? "Reading today's stress" : "Couldn't read today", 22, Draw.ink);
             return;
         }
         var i = w[:index];
@@ -581,7 +595,7 @@ module Stress {
         Draw.centre(dc, 118, a[:row][1] + " min" + half, 22, Draw.ink);
         Draw.centre(dc, 148, counted(a[:row]), 22, Draw.ink);
         Draw.centre(dc, 176, beside(list, i), 20, Draw.ink);
-        Draw.centre(dc, 206, "No stress reading here", 20, Draw.ink);
+        Draw.centre(dc, 206, "No stress reading then", 20, Draw.ink);
         if (i > 0) { Draw.text(dc, 96, 234, "‹ before", 18, Draw.link, Graphics.TEXT_JUSTIFY_CENTER); }
         if (i < list.size() - 1) { Draw.text(dc, 168, 234, "after ›", 18, Draw.link, Graphics.TEXT_JUSTIFY_CENTER); }
     }

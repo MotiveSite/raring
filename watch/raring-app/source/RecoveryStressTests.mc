@@ -534,7 +534,7 @@ function anOvernightWorkoutUnsettlesTheLastHourAndIsListedToday(logger as Test.L
         Test.assertEqual(:rising, read.direction);
         var dc = topicDc();
         Stress.drawLastHour(dc, s, c);
-        Test.assert(dc.says("Trend unclear") && !dc.says("Rising") && !dc.says("Try a quiet pause"));
+        Test.assert(dc.says("Medium range now") && !dc.says("Rising") && !dc.says("Try a quiet pause"));
         dc = topicDc();
         Stress.drawActivities(dc, s, c);
         Test.assert(dc.says("Run"));
@@ -569,7 +569,7 @@ function todaySoFarDropsItsTotalsWhenTheClockOrOffsetChanges(logger as Test.Logg
         Stress.drawToday(dc, s, Plan.ctx(now, c[:tz] + 3600));
         Test.assert(!dc.says(total));
         Nav.clock = now - 30 * 60;
-        Test.assert(!wrote(view, total) && wrote(view, "reading history") && s.result == null);
+        Test.assert(!wrote(view, total) && wrote(view, "Reading today's stress") && s.result == null);
     } finally { view.onHide(); fresh(); }
     return true;
 }

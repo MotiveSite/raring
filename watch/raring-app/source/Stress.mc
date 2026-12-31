@@ -124,6 +124,8 @@ module Stress {
         var direction = null;
         var current;
         var recording = false;
+        // The watch's history call failed, so an empty hour says nothing about it.
+        var unread = false;
         var preview;
         private var _firstHour = false;
         private var _hourReady = false;
@@ -176,6 +178,7 @@ module Stress {
 
         function attach(iterator, firstHour) {
             _iterator = iterator;
+            unread = iterator == null && Stress.supportsHistory();
             _firstHour = firstHour;
         }
 
@@ -191,6 +194,7 @@ module Stress {
             preview = new Read(at, tz, false);
             preview.current = current;
             preview.recording = recording;
+            preview.unread = unread;
             preview.prefix(_rows, _order, _ordered);
         }
 
