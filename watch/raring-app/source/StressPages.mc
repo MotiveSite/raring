@@ -149,15 +149,15 @@ module Stress {
         var unchecked = pending || Nav.boot != null || Nav.failed;
         // The top line says what to do or why there is no value; else it gives the range.
         var says = !supported ? "Not on this watch" : wind != null ? "Start winding down" : recording ? "Activity in progress" :
-            value == null ? (waiting ? "Reading stress" : "No stress reading now") :
+            value == null ? (waiting ? "Reading stress" : "No reading now") :
             !unchecked && direction == :rising ? "Try a quiet pause" : null;
-        out[:lead] = says != null ? says : band(value) + " range " + (stale ? "at " + clock(read) : "now");
+        out[:lead] = says != null ? says : band(value) + (stale ? " at " + clock(read) : " range now");
         if (value != null) {
             out[:band] = says == null ? null : band(value);
             out[:trend] = stale ? (says == null ? null : "As of " + clock(read)) : direction == :rising ? "Rising" :
                 direction == :easing ? "Easing" : direction == :steady ? "Steady" : null;
         } else {
-            if (supported && !waiting && (recording || wind != null)) { out[:none] = "No stress reading now"; }
+            if (supported && !waiting && (recording || wind != null)) { out[:none] = "No reading now"; }
             if (result != null && result.lastAt != null && result.lastAt >= at - HOUR && result.lastAt <= at) {
                 out[:last] = "Last " + result.lastValue + " at " + clock(result.lastAt);
             }
@@ -200,7 +200,7 @@ module Stress {
         if (plot == null || plot.samples == 0) {
             if (supportsHistory()) {
                 Draw.centre(dc, 164, plot == null && s.pending ? "Reading the last hour" :
-                    plot == null || p[:unread] ? "Couldn't read history" : "No readings this past hour", 22, Draw.ink);
+                    plot == null || p[:unread] ? "Couldn't read history" : "No readings this hour", 22, Draw.ink);
             }
             return;
         }

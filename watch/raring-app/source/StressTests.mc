@@ -488,19 +488,19 @@ function stressKeepsTheChartAndSaysItIsStaleWhenReadsEndEarly(logger as Test.Log
     screen.s.script = [null, :breaks, :breaks, :none, :breaks];
     screen.paint();
     screen.settle();
-    Test.assert(screen.says("90") && !screen.starts("High range at ") && !screen.says("Couldn't read history"));
+    Test.assert(screen.says("90") && !screen.starts("High at ") && !screen.says("Couldn't read history"));
     for (var i = 1; i < 4; i++) {
         var paints = screen.s.paints;
         Test.assertEqual(60, screen.wait());
         screen.later();
         Test.assert(screen.s.paints > paints);
         screen.assertCurrent();
-        Test.assert(screen.says("90") && screen.starts("High range at ") && !screen.says("Couldn't read history"));
+        Test.assert(screen.says("90") && screen.starts("High at ") && !screen.says("Couldn't read history"));
         Test.assert(screen.shown.segments.size() > 3);
     }
     screen.later();
     screen.assertCurrent();
-    Test.assert(screen.says("90") && !screen.starts("High range at "));
+    Test.assert(screen.says("90") && !screen.starts("High at "));
     screen.s.stop();
     fresh();
     return true;
@@ -593,7 +593,7 @@ function stressFirstFrameHasTheValueHourAndTrendWithoutWaitingForCatchUp(logger 
         Test.assertEqual(1, screen.s.calls);
         Test.assert(screen.says("47") && screen.says("Low range now") && screen.says("Steady") && !screen.says("Reading the last hour"));
         Test.assert(screen.shown.segments.size() > 3);
-        Test.assert(!stressAdvises(screen) && !screen.says("No stress reading now"));
+        Test.assert(!stressAdvises(screen) && !screen.says("No reading now"));
         screen.settle();
         Test.assert(screen.says("47") && screen.says("Steady") && !stressAdvises(screen));
         Nav.boot = null;
@@ -701,10 +701,10 @@ function stressWaitsBeforeSayingThereIsNoReading(logger as Test.Logger) as Boole
             screen.s.script = [:none];
             screen.paint();
             Test.assert(screen.says("Reading stress") && screen.says("Reading the last hour"));
-            Test.assert(!screen.says("No stress reading now") && !screen.says("0"));
+            Test.assert(!screen.says("No reading now") && !screen.says("0"));
             screen.settle();
-            Test.assert(screen.says("No stress reading now"));
-            Test.assert(i == 0 ? screen.starts("Last 66 at ") : screen.says("No readings this past hour") && !screen.starts("Last "));
+            Test.assert(screen.says("No reading now"));
+            Test.assert(i == 0 ? screen.starts("Last 66 at ") : screen.says("No readings this hour") && !screen.starts("Last "));
         } finally { stressDone(screen); }
     }
     return true;
@@ -776,7 +776,7 @@ function stressSaysAFailedHistoryReadFailed(logger as Test.Logger) as Boolean {
         screen.paint();
         screen.settle();
         Test.assert(screen.says("19") && screen.says("Resting range now"));
-        Test.assert(screen.says("Couldn't read history") && !screen.says("No readings this past hour"));
+        Test.assert(screen.says("Couldn't read history") && !screen.says("No readings this hour"));
     } finally { stressDone(screen); }
     return true;
 }
@@ -803,7 +803,7 @@ function stressSaysAnActivityIsInProgressAndNothingToWaitFor(logger as Test.Logg
         screen.paint();
         screen.s.glance = [Nav.clock, null, true];
         var dc = screen.frame();
-        Test.assert(stressWrote(dc, "Activity in progress") && stressWrote(dc, "No stress reading now") && !stressWrote(dc, "47"));
+        Test.assert(stressWrote(dc, "Activity in progress") && stressWrote(dc, "No reading now") && !stressWrote(dc, "47"));
     } finally { stressDone(screen); }
     return true;
 }
@@ -816,8 +816,35 @@ function stressDatesAValueThatIsNoLongerNow(logger as Test.Logger) as Boolean {
         var opened = Stress.clock(Nav.clock);
         Nav.clock += 90;
         var dc = screen.frame();
-        Test.assert(stressWrote(dc, "47") && stressWrote(dc, "Low range at " + opened) && !stressWrote(dc, "Low range now") && !stressWrote(dc, "Steady"));
+        Test.assert(stressWrote(dc, "47") && stressWrote(dc, "Low at " + opened) && !stressWrote(dc, "Low range now") && !stressWrote(dc, "Steady"));
     } finally { stressDone(screen); }
+    return true;
+}
+
+// Every Last hour state clears the page marks and the round edge, with a two-digit hour.
+(:test)
+function stressMessagesKeepTheirSpace(logger as Test.Logger) as Boolean {
+    // [value, recording, value's age, history script, hour left empty]
+    var states = [[19, false, 0, [], false], [88, false, 90, [], false], [61, false, 0, [], false],
+        [null, false, 0, [], false], [null, true, 0, [], false], [null, false, 0, [], true],
+        [19, false, 0, [], true], [19, false, 0, [:none], false]];
+    for (var i = 0; i < states.size(); i++) {
+        var st = states[i];
+        var screen = stressFirstFrame(st[0]);
+        try {
+            Nav.clock = local(Calendar.parse("2026-12-15"), 12, 38);
+            screen.s.script = st[3];
+            if (st[4]) { screen.s.quietAfter = Nav.clock - 2 * 3600; }
+            screen.paint();
+            screen.s.glance = [Nav.clock - st[2], st[1] ? null : st[0], st[1]];
+            var dc = new LayoutDc();
+            Stress.drawLastHour(dc, screen.s, Nav.context());
+            Draw.dots(dc, 5, 1, 118);
+            Draw.pageDots(dc, 2, 0);
+            Draw.startHint(dc);
+            Test.assertEqual(0, dc.faults("lasthour/state" + i) + dc.rimFaults("lasthour/state" + i));
+        } finally { stressDone(screen); }
+    }
     return true;
 }
 
@@ -829,7 +856,7 @@ function stressShowsAValueTheWatchGivesAfterTheFirstFrame(logger as Test.Logger)
         screen.s.reading = 47;
         screen.settle();
         screen.assertCurrent();
-        Test.assert(screen.says("47") && !screen.says("No stress reading now"));
+        Test.assert(screen.says("47") && !screen.says("No reading now"));
     } finally { stressDone(screen); }
     return true;
 }
@@ -845,7 +872,7 @@ function stressDropsAPreparedValueTheWatchNoLongerGives(logger as Test.Logger) a
         screen.s.reading = null;
         screen.page = :stress;
         screen.paint();
-        Test.assert(!screen.says("25") && screen.says("No stress reading now") && screen.starts("Last 66 at "));
+        Test.assert(!screen.says("25") && screen.says("No reading now") && screen.starts("Last 66 at "));
     } finally { stressDone(screen); }
     return true;
 }
