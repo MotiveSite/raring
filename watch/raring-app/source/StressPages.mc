@@ -5,8 +5,6 @@ import Toybox.Lang;
 // Activities today and Activity. No cause is claimed for a reading and a
 // gap's reason is never guessed. Foreground only.
 module Stress {
-    // Today so far adds nothing up before this much of the day has been read.
-    const DAY_ENOUGH = 2 * HOUR;
     // The part of the day shown, and the start of the activity shown.
     var part = 0;
     var picked = null;
@@ -16,8 +14,6 @@ module Stress {
         var c = Nav.context();
         return activities(c, Clock.start(c[:d], c[:tz])).size() > 0;
     }
-
-    function deep() { return 0x0000AA; }
 
     function hhmm(t) { return Calendar.hhmm(Clock.secondOf(t, Clock.offset(t))); }
     function clock(t) { return Pages.SleepStory.shortTime(t); }
@@ -333,7 +329,7 @@ module Stress {
         for (var i = 0; i < groups.size(); i++) {
             var a = x0 + width * (Stats.clamp(groups[i][:from], from, to) - from) / total;
             var b = x0 + width * (Stats.clamp(groups[i][:to], from, to) - from) / total;
-            dc.setColor(deep(), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(a, top, b - a > 3 ? b - a : 3, base - top);
         }
         for (var i = 0; i < shown.size(); i++) {
@@ -406,7 +402,7 @@ module Stress {
             }
             if (!free) { continue; }
             taken.add([mid - half, mid + half]);
-            Draw.text(dc, mid, 109, text, 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
+            Draw.text(dc, mid, 122, text, 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
 
@@ -417,47 +413,86 @@ module Stress {
 
     function sevenText() { return Pages.SleepStory.hour24() ? "07:00" : "7 am"; }
 
+    function measured(r) { return r.bands[0] + r.bands[1] + r.bands[2] + r.bands[3]; }
+
     function todayWhy(s, c) {
         if (!supportsHistory()) { return "No stress history on this watch"; }
-        if (Clock.secondOf(c[:now], c[:tz]) < DAY_START) { return "the day starts at " + sevenText(); }
+        if (Clock.secondOf(c[:now], c[:tz]) <= DAY_START) { return "Today starts at " + sevenText(); }
         var r = day(s, c);
-        if (r == null) { return s.pending ? "Reading today's stress" : "Couldn't read today"; }
-        return r.covered < DAY_ENOUGH ? duration(r.covered) + " read since " + sevenText() : null;
+        if (r == null) {
+            // A read from before 7 am says nothing about today; the next one does.
+            var early = s.result != null && s.result.at <= s.result.dayFrom;
+            return s.pending || early ? "Reading today's stress" : "Couldn't read today";
+        }
+        if (measured(r) >= 60) { return null; }
+        if (r.unread) { return "Couldn't read today"; }
+        var read = r.rangeRead[0] || r.rangeRead[1] || r.rangeRead[2] || r.rangeRead[3];
+        return read ? "Too few readings to time" : "No readings since " + sevenText();
+    }
+
+    // Whole minutes for each of `seconds` that add up to `total`: the largest
+    // remainders take what is left after rounding down.
+    function apportion(seconds, total) {
+        var out = new [seconds.size()];
+        var raised = new [seconds.size()];
+        var left = total;
+        for (var i = 0; i < seconds.size(); i++) {
+            out[i] = seconds[i] / 60;
+            left -= out[i];
+        }
+        for (; left > 0; left--) {
+            var best = null;
+            for (var i = 0; i < seconds.size(); i++) {
+                if (raised[i] == null && (best == null || seconds[i] % 60 > seconds[best] % 60)) { best = i; }
+            }
+            raised[best] = true;
+            out[best] = out[best] + 1;
+        }
+        return out;
+    }
+
+    // Minutes in Resting, Low, Medium and High: all four add up to the measured
+    // minutes, the last two to the medium or high ones.
+    function rangeMinutes(r) {
+        var b = r.bands;
+        var above = (b[2] + b[3]) / 60;
+        var out = apportion([b[0], b[1]], measured(r) / 60 - above);
+        out.addAll(apportion([b[2], b[3]], above));
+        return out;
     }
 
     function drawToday(dc, s, c) {
         Pages.RecoveryPages.title(dc, "Stress today");
         var why = todayWhy(s, c);
         if (why != null) {
-            var r = day(s, c);
-            var early = supportsHistory() && (Clock.secondOf(c[:now], c[:tz]) < DAY_START || r != null);
-            if (early) {
-                Draw.centre(dc, 120, "Too early", 34, Draw.ink);
-                Draw.centre(dc, 150, "to add up today", 22, Draw.ink);
-                Draw.centre(dc, 180, why, 20, Draw.ink);
-            } else {
-                Draw.centre(dc, 130, why, 22, Draw.ink);
-            }
+            Draw.centre(dc, 130, why, 22, Draw.ink);
             return;
         }
         var r = day(s, c);
         var list = activities(c, r.dayFrom);
+        var above = r.bands[2] + r.bands[3];
+        var none = r.rangeRead[2] || r.rangeRead[3] ? "Some medium or high" : "No medium or high";
         if (Snap.sick()) {
             Draw.centre(dc, 62, "Keep it quiet", 22, Draw.ink);
-            Draw.runs(dc, 86, [[duration(r.elevated), 22, Draw.stress], 5, ["above 50", 20, Draw.ink]], 130);
+            if (above > 0) { Draw.runs(dc, 87, [[duration(above), 22, Draw.stress], 5, ["medium or high", 20, Draw.ink]], 130); }
+            else { Draw.centre(dc, 87, none, 20, Draw.ink); }
+        } else if (above > 0) {
+            Draw.centre(dc, 68, duration(above), 30, Draw.stress);
+            Draw.centre(dc, 87, "medium or high stress", 20, Draw.ink);
         } else {
-            Draw.centre(dc, 66, duration(r.elevated), 30, Draw.stress);
-            Draw.centre(dc, 88, "above 50 of " + duration(r.covered), 20, Draw.ink);
+            Draw.centre(dc, 65, none, 22, Draw.ink);
+            Draw.centre(dc, 87, "stress", 20, Draw.ink);
         }
-        dayPlot(dc, r, list, r.dayFrom, r.at, 46, 222, 116, 166);
+        Draw.centre(dc, 107, "in " + duration(measured(r)) + " measured", 18, Draw.ink);
+        dayPlot(dc, r, list, r.dayFrom, r.at, 46, 222, 130, 170);
         names(dc, list, r.dayFrom, r.at);
-        Draw.text(dc, 41, 147, "50", 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
+        Draw.text(dc, 41, 150, "50", 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
         Draw.text(dc, 46, 199, sevenText(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         var length = r.at - r.dayFrom;
         if (length > 6 * HOUR) { Draw.text(dc, 46 + 176 * 4 * HOUR / length, 199, hourMark(r.dayFrom + 4 * HOUR), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER); }
         if (length > 21 * HOUR / 2) { Draw.text(dc, 46 + 176 * 8 * HOUR / length, 199, hourMark(r.dayFrom + 8 * HOUR), 18, Draw.ink, Graphics.TEXT_JUSTIFY_CENTER); }
         Draw.text(dc, 222, 199, c[:now] - r.at >= REFRESH ? clock(r.at) : "now", 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT);
-        dc.setColor(deep(), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Draw.ex, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(52, 208, 12, 12);
         Draw.text(dc, 68, 220, "activity", 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         hatch(dc, 142, 153, 208, 220);
@@ -465,6 +500,28 @@ module Stress {
         Draw.text(dc, 158, 220, "gap", 18, Draw.ink, Graphics.TEXT_JUSTIFY_LEFT);
         var all = today(c).size();
         if (all > 0) { Pages.RecoveryPages.action(dc, 239, all + (all == 1 ? " activity" : " activities"), 20); }
+    }
+
+    function drawRanges(dc, s, c) {
+        Pages.RecoveryPages.title(dc, "Stress ranges");
+        var why = todayWhy(s, c);
+        if (why != null) {
+            Draw.centre(dc, 130, why, 22, Draw.ink);
+            return;
+        }
+        var r = day(s, c);
+        var m = rangeMinutes(r);
+        var labels = ["Resting", "Low", "Medium", "High"];
+        for (var i = 0; i < 4; i++) {
+            var y = 76 + i * 32;
+            var colour = i > 1 ? Draw.stress : Draw.ink;
+            // A range seen only in readings with no time between them has no figure.
+            var text = m[i] > 0 ? Pages.RecoveryPages.short(m[i]) :
+                r.bands[i] > 0 ? "<1 min" : r.rangeRead[i] ? "–" : Pages.RecoveryPages.short(0);
+            Draw.text(dc, 52, y, labels[i], 22, colour, Graphics.TEXT_JUSTIFY_LEFT);
+            Draw.text(dc, 208, y, text, 25, colour, Graphics.TEXT_JUSTIFY_RIGHT);
+        }
+        Draw.centre(dc, 212, duration(measured(r)) + " measured", 20, Draw.ink);
     }
 
     // ------------------------------------------------------------ part of the day
@@ -492,6 +549,31 @@ module Stress {
         return {:index => i, :count => n, :from => from, :to => to};
     }
 
+    // The part's medium or high time, its share of the day's whole minutes.
+    function partSummary(dc, r, i, to) {
+        var seen = false;
+        var bright = false;
+        for (var k = partStart(i) / SLOT; k < (to - r.dayFrom) / SLOT; k++) {
+            if (r.slots[k] != null) {
+                seen = true;
+                bright = bright || r.slots[k] > 50;
+            }
+        }
+        var text = null;
+        if (r.partElevated[i] > 0) {
+            var m = apportion(r.partElevated, (r.bands[2] + r.bands[3]) / 60)[i];
+            text = m > 0 ? Pages.RecoveryPages.short(m) : "<1 min";
+        } else if (!bright && r.partMeasured[i] > 0) {
+            text = Pages.RecoveryPages.short(0);
+        }
+        if (text != null) {
+            Draw.runs(dc, 64, [[text, 20, Draw.stress], 5, ["medium or high", 18, Draw.ink]], 130);
+        } else {
+            var why = bright ? "Some medium or high" : seen ? "Too few readings to time" : r.unread ? "Couldn't read today" : "No readings";
+            Draw.centre(dc, 63, why, 22, Draw.ink);
+        }
+    }
+
     function drawPart(dc, s, c) {
         var r = day(s, c);
         var w = r == null ? null : window(r, c);
@@ -506,13 +588,10 @@ module Stress {
         var name = partName(i);
         // Lower than other titles: the longest one is too wide for the top of the circle.
         Draw.centre(dc, 41, "Stress " + name, 20, Draw.ink);
-        var seen = r.partElevated[i] > 0;
-        for (var k = partStart(i) / SLOT; !seen && k < (to - r.dayFrom) / SLOT; k++) { seen = r.slots[k] != null; }
-        if (seen) { Draw.runs(dc, 65, [[duration(r.partElevated[i]), 22, Draw.stress], 5, ["above 50", 20, Draw.ink]], 130); }
-        else { Draw.centre(dc, 63, "No readings", 22, Draw.ink); }
+        partSummary(dc, r, i, to);
         var list = activities(c, r.dayFrom);
-        dayPlot(dc, r, list, from, to, 56, 211, 72, 124);
-        for (var v = 50; v <= 100; v += 50) { Draw.text(dc, 51, 131 - v * 52 / 100, v.toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT); }
+        dayPlot(dc, r, list, from, to, 56, 211, 78, 126);
+        for (var v = 50; v <= 100; v += 50) { Draw.text(dc, 51, 133 - v * 48 / 100, v.toString(), 18, Draw.ink, Graphics.TEXT_JUSTIFY_RIGHT); }
         var step = to - from > 5 * HOUR ? 2 * HOUR : HOUR;
         for (var t = from; t <= to; t += step) {
             if (t != from && t != to && to - t < 35 * 60) { continue; }
@@ -604,6 +683,7 @@ module Stress {
 
     // The page a tap on `key` at (x, y) opens (the same page to repaint it), or null.
     function target(s, c, key, x, y) {
+        if (key == :stressranges) { return null; }
         if (key == :stress) {
             if (y >= 212 && Pages.WindDown.plan(Bed.evening(c[:now], c[:tz]), c) != null) { return :tonight; }
             return y >= 126 && y <= 200 ? :stressday : null;
@@ -611,7 +691,7 @@ module Stress {
         if (key == :stressday) {
             if (y >= 221) { return today(c).size() > 0 ? :stressActs : null; }
             var r = day(s, c);
-            if (y < 94 || y > 190 || r == null || todayWhy(s, c) != null) { return null; }
+            if (y < 110 || y > 190 || r == null || todayWhy(s, c) != null) { return null; }
             var t = r.dayFrom + (r.at - r.dayFrom) * (x - 46) / 176;
             part = t < r.dayFrom + partStart(1) ? 0 : t < r.dayFrom + partStart(2) ? 1 : 2;
             return :stressWindow;

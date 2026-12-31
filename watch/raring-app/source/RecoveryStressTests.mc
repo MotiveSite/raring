@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.WatchUi;
 
 (:debug)
 class TopicDc extends PageDc {
@@ -53,32 +54,164 @@ function todaySoFarLeavesAGapEmptyAndAddsUpEachPart(logger as Test.Logger) as Bo
     Test.assert(r.slots[(local(d, 8, 30) - seven) / Stress.SLOT] == null);
     Test.assertEqual(20, r.slots[(local(d, 9, 30) - seven) / Stress.SLOT]);
     Test.assert(r.partElevated[0] == 3600 && r.partElevated[1] == 3600 && r.partElevated[2] == 3600);
-    Test.assertEqual(r.elevated, r.partElevated[0] + r.partElevated[1] + r.partElevated[2]);
-    Test.assertEqual(4 * 3600, r.covered);
+    Test.assertEqual(r.bands[2] + r.bands[3], r.partElevated[0] + r.partElevated[1] + r.partElevated[2]);
+    Test.assertEqual(4 * 3600, Stress.measured(r));
     fresh();
     return true;
 }
 
+// A day read at 17:00 from [seconds since 7 am, value] readings, in time order.
+(:debug)
+function stressToday(rows) {
+    var d = Calendar.civil(2027, 1, 19);
+    var at = local(d, 17, 0);
+    Nav.clock = at;
+    var r = new Stress.Read(at, Clock.offset(at), true);
+    for (var i = 0; i < rows.size(); i++) { r.sample(local(d, 7, 0) + rows[i][0], rows[i][1]); }
+    return daySession(r);
+}
+
+(:debug)
+function assertList(want, got) {
+    Test.assertEqual(want.size(), got.size());
+    for (var i = 0; i < want.size(); i++) { Test.assertEqual(want[i], got[i]); }
+}
+
 (:test)
-function todaySoFarAddsNothingUpBeforeTwoHoursAreRead(logger as Test.Logger) as Boolean {
+function stressSplitsAStretchHalfToEachReadingsRange(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        // 40 to 60, 20 to 80, then the edges 25, 26, 75 and 76.
+        var r = stressToday([[0, 40], [180, 60], [3600, 20], [3780, 80]]).result;
+        assertList([90, 90, 90, 90], r.bands);
+        assertList([2, 1, 2, 1], Stress.rangeMinutes(r));
+        r = stressToday([[0, 25], [180, 26], [3600, 50], [3780, 51], [7200, 75], [7380, 76]]).result;
+        assertList([90, 180, 180, 90], r.bands);
+        // Hovering across 50 is half Low, half Medium, not nothing.
+        r = stressToday([[0, 50], [180, 51], [360, 50], [540, 51], [720, 50]]).result;
+        assertList([0, 360, 360, 0], r.bands);
+        // Too short or too long apart is a gap.
+        r = stressToday([[0, 60], [149, 60], [1000, 60], [1211, 60]]).result;
+        Test.assertEqual(0, Stress.measured(r));
+    } finally { fresh(); }
+    return true;
+}
+
+(:test)
+function stressCutsAStretchAtSevenAndBetweenPartsOfTheDay(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var four = 4 * 3600;
+        var r = stressToday([[-90, 70], [90, 70], [four - 90, 70], [four + 90, 70], [2 * four - 30, 70], [2 * four + 150, 20]]).result;
+        assertList([180, 120, 150], r.partMeasured);
+        // The last stretch's Medium half ends a minute after 3 pm.
+        assertList([180, 120, 60], r.partElevated);
+        Test.assertEqual(450, Stress.measured(r));
+    } finally { fresh(); }
+    return true;
+}
+
+(:test)
+function stressTotalsReconcileToTheMinute(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var rows = [];
+        var values = [12, 31, 55, 78, 49, 52, 24, 27, 76, 74, 100, 0, 51];
+        var t = 0;
+        for (var i = 0; t < 10 * 3600; i++) {
+            rows.add([t, values[i % values.size()]]);
+            t += i % 23 == 22 ? 900 : 151 + i * 7 % 59;
+        }
+        var r = stressToday(rows).result;
+        var total = Stress.measured(r) / 60;
+        var above = (r.bands[2] + r.bands[3]) / 60;
+        var m = Stress.rangeMinutes(r);
+        Test.assertEqual(total, m[0] + m[1] + m[2] + m[3]);
+        Test.assertEqual(above, m[2] + m[3]);
+        for (var i = 0; i < 4; i++) { Test.assert(m[i] >= r.bands[i] / 60 && m[i] <= r.bands[i] / 60 + 1); }
+        var parts = Stress.apportion(r.partElevated, above);
+        Test.assertEqual(above, parts[0] + parts[1] + parts[2]);
+        Test.assertEqual(Stress.measured(r), r.partMeasured[0] + r.partMeasured[1] + r.partMeasured[2]);
+        assertList([1, 0, 0], Stress.apportion([40, 20, 0], 1));
+        assertList([2, 2, 2], Stress.apportion([150, 119, 91], 6));
+    } finally { fresh(); }
+    return true;
+}
+
+(:debug)
+function todayDc(s, ranges) {
+    var dc = topicDc();
+    if (ranges) { Stress.drawRanges(dc, s, Nav.context()); }
+    else { Stress.drawToday(dc, s, Nav.context()); }
+    return dc;
+}
+
+(:test)
+function todaySoFarAnswersFromTheFirstMeasuredTime(logger as Test.Logger) as Boolean {
+    fresh();
+    try {
+        var s = stressToday([[0, 60], [180, 62]]);
+        var dc = todayDc(s, false);
+        Test.assert(dc.says("3 min") && dc.says("medium or high stress") && dc.says("in 3 min measured"));
+        dc = todayDc(s, true);
+        Test.assert(dc.says("Resting") && dc.says("0 min") && dc.says("3 min measured"));
+        s = stressToday([[0, 40], [180, 42]]);
+        dc = todayDc(s, false);
+        Test.assert(dc.says("No medium or high") && dc.says("stress") && !dc.says("0 min"));
+        // A high reading with no time beside it is not zero.
+        s = stressToday([[0, 40], [180, 42], [3600, 80]]);
+        dc = todayDc(s, false);
+        Test.assert(dc.says("Some medium or high") && !dc.says("No medium or high"));
+        dc = todayDc(s, true);
+        Test.assert(dc.says("–"));
+        dc = todayDc(stressToday([[0, 60], [3600, 30]]), false);
+        Test.assert(dc.says("Too few readings to time") && !dc.says("0 min"));
+        dc = todayDc(stressToday([[-7200, 60], [-7020, 60]]), true);
+        Test.assert(dc.says("No readings since " + Stress.sevenText()));
+        Store.put("sk", 1);
+        dc = todayDc(stressToday([[0, 60], [180, 62]]), false);
+        Test.assert(dc.says("Keep it quiet") && dc.says("in 3 min measured"));
+    } finally { fresh(); }
+    return true;
+}
+
+(:test)
+function todaySoFarWaitsForSeven(logger as Test.Logger) as Boolean {
     fresh();
     try {
         var d = Calendar.civil(2027, 1, 19);
         var at = local(d, 6, 30);
         Nav.clock = at;
         var c = Nav.context();
-        Test.assert(Stress.todayWhy(new Stress.Session(), c).equals("the day starts at " + Stress.sevenText()));
-        at = local(d, 8, 0);
-        Nav.clock = at;
-        c = Nav.context();
-        var r = new Stress.Read(at, c[:tz], true);
-        feedStress(r, local(d, 7, 0), at, 40);
-        var s = daySession(r);
-        Test.assert(Stress.todayWhy(s, c).equals("1h 00 read since " + Stress.sevenText()));
-        var dc = topicDc();
-        Stress.drawToday(dc, s, c);
-        Test.assert(dc.says("Too early") && !dc.starts("above 50 of"));
+        Test.assertEqual("Today starts at " + Stress.sevenText(), Stress.todayWhy(new Stress.Session(), c));
+        var read = new Stress.Read(at, c[:tz], true);
+        var s = daySession(read);
+        Nav.clock = local(d, 7, 0);
+        Test.assertEqual("Today starts at " + Stress.sevenText(), Stress.todayWhy(s, Nav.context()));
+        // What was read before seven says nothing about today.
+        Nav.clock = local(d, 7, 1);
+        Test.assertEqual("Reading today's stress", Stress.todayWhy(s, Nav.context()));
     } finally { fresh(); }
+    return true;
+}
+
+(:test)
+function rangesTodayIsOneSwipePastTodaySoFar(logger as Test.Logger) as Boolean {
+    fresh();
+    var v = new PageInputView(:stress);
+    try {
+        var names = v.pageNames();
+        assertList(["Last hour", "Today so far", "Ranges today"], names);
+        var input = new Pages.PageDelegate(v);
+        var left = new PageSwipe(WatchUi.SWIPE_LEFT) as WatchUi.SwipeEvent;
+        var right = new PageSwipe(WatchUi.SWIPE_RIGHT) as WatchUi.SwipeEvent;
+        Test.assert(input.onSwipe(left) && v.side == 1 && input.onSwipe(left) && v.side == 2 && v.key() == :stressranges);
+        Test.assert(input.onSwipe(left) && v.side == 2);
+        v.start();
+        assertList(names, v.pushedTo);
+        Test.assert(Stress.target(new Stress.Session(), Nav.context(), :stressranges, 130, 130) == null);
+        Test.assert(input.onSwipe(right) && v.side == 1 && input.onSwipe(right) && v.side == 0);
+    } finally { v.onHide(); fresh(); }
     return true;
 }
 
@@ -563,7 +696,7 @@ function todaySoFarDropsItsTotalsWhenTheClockOrOffsetChanges(logger as Test.Logg
         read.current = 58;
         var s = daySession(read);
         view.stressSession = s;
-        var total = "30 min read since " + Stress.sevenText();
+        var total = "in 30 min measured";
         Test.assert(wrote(view, total));
         var dc = topicDc();
         Stress.drawToday(dc, s, Plan.ctx(now, c[:tz] + 3600));

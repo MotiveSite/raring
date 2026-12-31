@@ -3,21 +3,22 @@ import Toybox.System;
 import Toybox.WatchUi;
 
 module Pages {
-// Last hour and Today so far. Part of the day, Activities today and Activity
+// Last hour, Today so far and Ranges today. Part of the day, Activities today and Activity
 // are pushed over them; Start opens them, so buttons reach every screen.
 class StressTopic extends Topic {
     function initialize() { Topic.initialize(); }
     function name() { return "Stress"; }
 
     function pages(view) {
-        return view.side != 0 || Stress.hasPages() ? [:stress, :stressday] : [:stress];
+        return view.side != 0 || Stress.hasPages() ? [:stress, :stressday, :stressranges] : [:stress];
     }
 
-    function title(key) { return key == :stress ? "Last hour" : "Today so far"; }
+    function title(key) { return key == :stress ? "Last hour" : key == :stressday ? "Today so far" : "Ranges today"; }
 
     function draw(dc, view, c, key) {
         var s = view.stress(c);
         if (key == :stressday) { Stress.drawToday(dc, s, c); }
+        else if (key == :stressranges) { Stress.drawRanges(dc, s, c); }
         else { Stress.drawLastHour(dc, s, c); }
     }
 

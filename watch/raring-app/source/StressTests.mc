@@ -70,7 +70,8 @@ function stressDurationCountsOnlyDistinctAdjacentCoveredIntervals(logger as Test
     r.sample(start + 1740, 60);
     r.sample(now + 1, 80);
     finishStress(r);
-    Test.assert(r.elevated == 300 && r.covered == 480 && r.lastAt == start + 1740);
+    // 75 to 15 is half Medium, half Resting.
+    Test.assert(r.bands[0] == 270 && r.bands[1] == 0 && r.bands[2] == 390 && r.bands[3] == 0 && r.lastAt == start + 1740);
     Test.assert(r.hour.samples == 7);
     Test.assert(Stress.value(0) == 0 && Stress.value(101) == null && Stress.value(-1) == null);
     var reordered = new Stress.Read(now, 0, true);
@@ -78,7 +79,7 @@ function stressDurationCountsOnlyDistinctAdjacentCoveredIntervals(logger as Test
     reordered.sample(start + 180, 61);
     reordered.sample(start + 540, 54);
     finishStress(reordered);
-    Test.assert(reordered.covered == 0 && reordered.hour.samples == 3 && reordered.lastValue == 54);
+    Test.assert(Stress.measured(reordered) == 0 && reordered.hour.samples == 3 && reordered.lastValue == 54);
     return true;
 }
 
@@ -95,7 +96,7 @@ function stressHourCanCrossMidnightButDayAndWorkoutWindowsDoNot(logger as Test.L
     Test.assert(r.hour.samples == 3);
     Test.assert(r.hour.low[r.hour.x(midnight - 180)] == 76);
     for (var i = 0; i < r.slots.size(); i++) { Test.assert(r.slots[i] == null); }
-    Test.assert(r.elevated == 0 && r.covered == 0);
+    Test.assertEqual(0, Stress.measured(r));
     return true;
 }
 
@@ -130,16 +131,23 @@ function assertStressPlot(a, b) {
 (:debug)
 function assertStressResult(a, b) {
     Test.assert(a.at == b.at && a.lastAt == b.lastAt && a.lastValue == b.lastValue && a.direction == b.direction);
-    Test.assert(a.dayFrom == b.dayFrom && a.covered == b.covered && a.elevated == b.elevated);
+    Test.assert(a.dayFrom == b.dayFrom);
     assertStressPlot(a.hour, b.hour);
     for (var i = 0; i < a.slots.size(); i++) { Test.assertEqual(a.slots[i] == null ? -1 : a.slots[i], b.slots[i] == null ? -1 : b.slots[i]); }
-    for (var i = 0; i < 3; i++) { Test.assertEqual(a.partElevated[i], b.partElevated[i]); }
+    for (var i = 0; i < 3; i++) {
+        Test.assertEqual(a.partElevated[i], b.partElevated[i]);
+        Test.assertEqual(a.partMeasured[i], b.partMeasured[i]);
+    }
+    for (var i = 0; i < 4; i++) {
+        Test.assertEqual(a.bands[i], b.bands[i]);
+        Test.assertEqual(a.rangeRead[i], b.rangeRead[i]);
+    }
 }
 
 (:test)
 function stressCoverageStartsAtSeven(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, stressSeries(Stress.DAY_START - 60, 0).covered);
-    Test.assertEqual(340, stressSeries(Stress.DAY_START + 340, 0).covered);
+    Test.assertEqual(0, Stress.measured(stressSeries(Stress.DAY_START - 60, 0)));
+    Test.assertEqual(340, Stress.measured(stressSeries(Stress.DAY_START + 340, 0)));
     return true;
 }
 
@@ -219,7 +227,9 @@ function stressRevision(kind) {
         while (state == false) { state = fresh.step(); }
         Test.assertEqual(true, state);
         assertStressResult(next, fresh);
-        Test.assert(next.covered != previous.covered + 180);
+        // A correction moves time between ranges; a late or inserted row adds to it.
+        if (kind == :correct) { Test.assert(previous.bands[1] == 0 && next.bands[1] > 0); }
+        else { Test.assert(Stress.measured(next) != Stress.measured(previous) + 180); }
         return true;
     } finally { session.stop(); Nav.clock = priorClock; }
 }
@@ -840,7 +850,7 @@ function stressMessagesKeepTheirSpace(logger as Test.Logger) as Boolean {
             var dc = new LayoutDc();
             Stress.drawLastHour(dc, screen.s, Nav.context());
             Draw.dots(dc, 5, 1, 118);
-            Draw.pageDots(dc, 2, 0);
+            Draw.pageDots(dc, 3, 0);
             Draw.startHint(dc);
             Test.assertEqual(0, dc.faults("lasthour/state" + i) + dc.rimFaults("lasthour/state" + i));
         } finally { stressDone(screen); }

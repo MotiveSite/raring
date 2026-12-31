@@ -115,10 +115,14 @@ module Stress {
         var dayFrom;
         var hour;
         var slots;
+        // Measured seconds from DAY_START: in Resting, Low, Medium and High, and in
+        // each part of the day, in all and at medium or high.
+        var bands = [0, 0, 0, 0];
+        var partMeasured = [0, 0, 0];
         var partElevated = [0, 0, 0];
+        // Whether a reading since DAY_START fell in each range, timed or not.
+        var rangeRead = [false, false, false, false];
         var wide;
-        var covered = 0;
-        var elevated = 0;
         var lastAt = null;
         var lastValue = null;
         var direction = null;
@@ -255,9 +259,10 @@ module Stress {
                 var t = r[0]; var v = r[1];
                 if (v != null && t >= _from - Stress.CADENCE_MAX) {
                     if (!coverageOnly && !sameHour) { hour.point(t, v); }
-                    // A lone reading takes its slot; a line through the slot replaces it.
-                    if (wide && t >= dayFrom && slots[(t - dayFrom) / Stress.SLOT] == null) {
-                        slots[(t - dayFrom) / Stress.SLOT] = v;
+                    if (wide && t >= dayFrom) {
+                        rangeRead[rangeOf(v)] = true;
+                        // A lone reading takes its slot; a line through the slot replaces it.
+                        if (slots[(t - dayFrom) / Stress.SLOT] == null) { slots[(t - dayFrom) / Stress.SLOT] = v; }
                     }
                     if (lastAt == null || t > lastAt) { lastAt = t; lastValue = v; }
                     if (_ordered && _index > 0 && _rows[_index - 1][1] != null) {
@@ -284,9 +289,34 @@ module Stress {
         private function fill(a, av, b, bv) {
             var i = a > dayFrom ? (a - dayFrom) / Stress.SLOT : 0;
             for (var mid = dayFrom + i * Stress.SLOT + Stress.SLOT / 2; mid <= b && mid <= at; mid += Stress.SLOT) {
-                if (mid >= a) { slots[i] = av + (bv - av) * (mid - a) / (b - a); }
+                if (mid >= a && (slots[i] == null || slots[i] <= 50)) { slots[i] = av + (bv - av) * (mid - a) / (b - a); }
                 i++;
             }
+        }
+
+        private function rangeOf(v) { return v <= 25 ? 0 : v <= 50 ? 1 : v <= 75 ? 2 : 3; }
+
+        // Counts [from, to) at reading `v`. A slot with any medium or high time stays bright.
+        private function credit(from, to, v) {
+            if (from < dayFrom) { from = dayFrom; }
+            if (to <= from) { return; }
+            var i = rangeOf(v);
+            bands[i] = bands[i] + to - from;
+            if (i > 1) {
+                for (var k = (from - dayFrom) / Stress.SLOT; k <= (to - 1 - dayFrom) / Stress.SLOT; k++) {
+                    if (slots[k] == null || slots[k] <= 50) { slots[k] = v; }
+                }
+            }
+            var part = (from - dayFrom) / Stress.partStart(1);
+            if (part > 2) { part = 2; }
+            var edge = dayFrom + Stress.partStart(part + 1);
+            if (part < 2 && to > edge) {
+                partMeasured[part + 1] = partMeasured[part + 1] + to - edge;
+                if (i > 1) { partElevated[part + 1] = partElevated[part + 1] + to - edge; }
+                to = edge;
+            }
+            partMeasured[part] = partMeasured[part] + to - from;
+            if (i > 1) { partElevated[part] = partElevated[part] + to - from; }
         }
 
         private function overlap(a, b, lo, hi) {
@@ -306,20 +336,12 @@ module Stress {
         private function interval(a, av, b, bv) {
             var span = b - a;
             if (span < Stress.CADENCE_MIN || span > Stress.CADENCE_MAX) { return; }
-            if (wide) {
-                // An interval crossing 51 cannot be assigned to either side.
-                if ((av >= 51) == (bv >= 51)) {
-                    var seconds = overlap(a, b, dayFrom, at);
-                    covered += seconds;
-                    if (av >= 51) {
-                        elevated += seconds;
-                        for (var i = 0; i < 3; i++) {
-                            var end = dayFrom + Stress.partEnd(i);
-                            partElevated[i] += overlap(a, b, dayFrom + Stress.partStart(i), end < at ? end : at);
-                        }
-                    }
-                }
-                if (b >= dayFrom) { fill(a, av, b, bv); }
+            if (wide && b >= dayFrom) {
+                // Half the time between two readings is at each one's value.
+                var middle = a + span / 2;
+                credit(a, middle, av);
+                credit(middle, b, bv);
+                fill(a, av, b, bv);
             }
             if (b < hour.from || (preview != null && _ordered && _order <= 0)) { return; }
             hour.interval(a, av, b, bv);

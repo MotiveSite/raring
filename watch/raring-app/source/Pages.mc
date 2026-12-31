@@ -386,7 +386,7 @@ class PageView extends WatchUi.View {
             stressSession = new Stress.Session();
             if (DEMO != null && DEMO["stressFixture"] == true) { stressSession.result = Pages.Demo.stress(c); }
         }
-        var page = id != :stress || side == 0 ? id : side == 1 ? :stressToday : :stressMovement;
+        var page = id != :stress || side == 0 ? id : :stressToday;
         stressSession.start(c[:now], c[:tz], page);
         return stressSession;
     }
@@ -563,7 +563,7 @@ class PageView extends WatchUi.View {
             var pageName = wind != null ? "winddown" : labels[id];
             if (id == :dashboard && side > 0) { pageName = side == 1 ? "today" : "trends"; }
             if (id == :sleep && side == 1) { pageName = "sleep-history"; }
-            if (id == :stress && side > 0) { pageName = side == 1 ? "stress-today" : "stress-movement"; }
+            if (id == :stress && side > 0) { pageName = side == 1 ? "stress-today" : "stress-ranges"; }
             System.println("Raring demo draw page=" + pageName + " memory=" + stats.usedMemory + "/" + stats.totalMemory);
         }
     }

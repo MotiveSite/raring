@@ -693,6 +693,7 @@ module LayoutPages {
         }
         if (name == :lasthour) { stressDay(variant); return stressTopic(variant, :stress); }
         if (name == :stressday) { stressDay(variant); return stressTopic(variant, :stressday); }
+        if (name == :stressranges) { stressDay(variant); return stressTopic(variant, :stressranges); }
         if (name == :window || name == :windowLate || name == :acts || name == :act) {
             stressDay(variant);
             var v = stressTopic(variant, :stressday);
@@ -940,7 +941,7 @@ function sleepTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
 
 (:test)
 function stressTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
-    Test.assertEqual(0, LayoutPages.check([:lasthour, :stressday, :window, :windowLate, :acts, :act]));
+    Test.assertEqual(0, LayoutPages.check([:lasthour, :stressday, :stressranges, :window, :windowLate, :acts, :act]));
     return true;
 }
 
@@ -956,6 +957,39 @@ function lastHourGapStaysInsideTheRound(logger as Test.Logger) as Boolean {
     var dc = new LayoutDc();
     Stress.drawLastHour(dc, daySession(read), Nav.context());
     Test.assertEqual(0, dc.faults("lasthour/gap"));
+    fresh();
+    return true;
+}
+
+(:test)
+function stressTodayStatesKeepTheirSpace(logger as Test.Logger) as Boolean {
+    fresh();
+    // The last is 11 am on; arithmetic inside a nested literal crashes monkeyc.
+    var states = [[], [[0, 60], [3600, 30]], [[0, 40], [180, 42]], [[0, 40], [180, 42], [3600, 80]],
+        [[0, 60], [180, 62]], [[-7200, 60], [-7020, 60]], [[0, 80]], [[14400, 40], [14580, 42]]];
+    var dc = new LayoutDc();
+    for (var sick = 0; sick < 2; sick++) {
+        if (sick == 1) { Store.put("sk", 1); }
+        for (var i = 0; i < states.size(); i++) {
+            var s = stressToday(states[i]);
+            for (var page = 0; page < 3; page++) {
+                dc.items = [];
+                dc.outlines = [];
+                var name = "today/" + sick + "/" + i + "/" + page;
+                if (page == 2) {
+                    Stress.part = 0;
+                    Stress.drawPart(dc, s, Nav.context());
+                } else {
+                    if (page == 0) { Stress.drawToday(dc, s, Nav.context()); }
+                    else { Stress.drawRanges(dc, s, Nav.context()); }
+                    Draw.dots(dc, 5, 1, 118);
+                    Draw.pageDots(dc, 3, page + 1);
+                    Draw.startHint(dc);
+                }
+                Test.assertEqual(0, dc.faults(name) + dc.rimFaults(name));
+            }
+        }
+    }
     fresh();
     return true;
 }
