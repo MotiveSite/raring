@@ -61,6 +61,14 @@ In the app and face screenshot scripts an app crash fails its shot at once, with
 
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
+## Simulate days and weeks
+
+Both tools use invented data, a disposable signing key and a private sandbox with only loopback, and keep each run in a new folder under `.data/`.
+
+`scripts/watch-scenario.py .data/scenario/<name>` replays five weeks in about 12 minutes: a test-only app runs the collector and morning read every five simulated minutes over HTTPS to an invented Garmin server, with app restarts, late and missing nights, faults and workouts. `scripts/watch-scenario-oracle.py` judges the trace against expectations that don't come from the app's code and writes `verdict.json`; run it again on an existing folder to re-judge. `--mutant` builds the app with a deliberate error that the verdict must report.
+
+`scripts/watch-trial.py build|start|status|stop .data/trial/<name>` runs the release app and face in real time for up to 48 hours, closed, on the simulator's own background timer. Its heart rate and saved workouts are injected through the app's test hooks, because the simulator can't supply them. Run `build` and `start` in the pinned shell (`nix develop .#watch -c`); `start` stays in the foreground. A failed or stopped trial is not restarted; use a new folder.
+
 ## Read a watch log
 
 A sideloaded app logs only if a matching file already exists under `GARMIN/APPS/LOGS`. Create `NAME.TXT` using the basename the watch assigned the app. `RUN` marks a background or catch-up pass, and `NET personal` reports the last reply type, status and free memory. An HTTP 200 says Garmin replied, not that Raring could use the body. Match any `CIQ_LOG.YAML` record by app name and time. Keep raw logs private.
