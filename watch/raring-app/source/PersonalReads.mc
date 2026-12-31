@@ -483,7 +483,7 @@ module PersonalForegroundReads {
         var today = PersonalReads.today(now);
         var kept = Store.get(FIRST);
         var first = (kept instanceof Number ? kept : imported["end"]) - 2;
-        if (first < today - Store.KEEP_DAYS + 1) { first = today - Store.KEEP_DAYS + 1; }
+        if (first < today - Store.IMPORT_DAYS + 1) { first = today - Store.IMPORT_DAYS + 1; }
         var asked = asks(r["revision"]);
         var from = null;
         var to = null;
@@ -534,7 +534,7 @@ module PersonalForegroundReads {
         var r = PersonalReads.record();
         if (r == null) { return false; }
         if (again || !(q instanceof Dictionary)) {
-            var first = d - Store.KEEP_DAYS + 1;
+            var first = d - Store.IMPORT_DAYS + 1;
             var imported = Store.get(PersonalForegroundReads.IMPORTED);
             if (!again && imported instanceof Dictionary) {
                 if (imported["revision"] == r["revision"] || imported["end"] >= d) { return false; }

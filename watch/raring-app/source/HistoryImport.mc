@@ -127,7 +127,7 @@ module PersonalAppHost {
         var today = PersonalReads.today(now);
         var due = PersonalForegroundReads.historyDue(now);
         if (importDone() || !due && !weightLeft(saved, today)) {
-            return ["Import complete", null, Store.KEEP_DAYS + " nights", Weight.DAYS + " days of weight",
+            return ["Import complete", null, Store.IMPORT_DAYS + " nights", Weight.DAYS + " days of weight",
                 "You can close now", 1.0, false];
         }
 

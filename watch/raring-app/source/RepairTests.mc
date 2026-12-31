@@ -441,3 +441,93 @@ function anAutomaticCatchUpOfYesterdayKeepsEverySavedScore(logger as Test.Logger
     Test.assert(Store.day(d)["rc"] != 2);
     return true;
 }
+
+// Recovery of day `d` against exactly the nights of d - `count` to d - 1, built here rather than read by Store:
+// the night 60 before has the low HRV that moves the median.
+(:debug)
+function scoreOver(count) {
+    var nights = new [Score.HISTORY * 4];
+    for (var back = 1; back <= count; back++) {
+        var k = (Score.HISTORY - back) * 4;
+        nights[k] = priorHrv(back);
+        nights[k + 1] = 52;
+        nights[k + 2] = 450;
+        nights[k + 3] = 480;
+    }
+    return Score.recovery(50, 52, 450, 480, nights)[0];
+}
+
+(:debug)
+function priorHrv(back) { return back % 2 == 0 && back < 60 || back == 1 ? 60 : 40; }
+
+// Stores the nights `from` to `to` days before `d`, oldest first, as daily writes would.
+(:debug)
+function priorNights(d, from, to) {
+    for (var back = from; back >= to; back--) {
+        Store.putDay(d - back, {"hv" => priorHrv(back), "rh" => 52, "sl" => 450, "nd" => 480});
+    }
+}
+
+(:debug)
+function scoreToday(d) {
+    Store.putDay(d, {"hv" => 50, "rh" => 52, "sl" => 450, "nd" => 480});
+    PersonalReads.settle(d, true, false);
+    return Store.day(d)["rc"];
+}
+
+(:test)
+function recoveryComparesWithUpToSixtyNightsBeforeToday(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var sixty = scoreOver(60);
+    var fiftyNine = scoreOver(59);
+    Test.assert(sixty != null && fiftyNine != null && sixty != fiftyNine);
+    var stored = [59, 60, 61];
+    for (var i = 0; i < stored.size(); i++) {
+        fresh();
+        priorNights(d, stored[i], 1);
+        Test.assertEqual(stored[i] == 59 ? fiftyNine : sixty, scoreToday(d));
+        // The store never holds more than today and the 60 dates before it.
+        Test.assertEqual(stored[i] == 59 ? 60 : 61, Store.days().size());
+        Test.assert(Store.days()[0] == d - (stored[i] == 59 ? 59 : 60));
+    }
+    return true;
+}
+
+(:test)
+function theFirstDayAfterTheUpdateStillHasTheOldestOfSixtyNights(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    // The earlier build, keeping 60 dates, last wrote yesterday: d - 60 to d - 1 are stored.
+    fresh();
+    var idx = [];
+    for (var back = 60; back >= 1; back--) {
+        Store.put(Store.dayKey(d - back), {"hv" => priorHrv(back), "rh" => 52, "sl" => 450, "nd" => 480});
+        idx.add(d - back);
+    }
+    Store.put("idx", idx);
+    Test.assertEqual(scoreOver(60), scoreToday(d));
+    // Had it written today before the update, d - 60 was already gone: 59 that day, 60 from the next.
+    fresh();
+    idx = [];
+    for (var back = 59; back >= 1; back--) {
+        Store.put(Store.dayKey(d - back), {"hv" => priorHrv(back), "rh" => 52, "sl" => 450, "nd" => 480});
+        idx.add(d - back);
+    }
+    Store.put("idx", idx);
+    Test.assertEqual(scoreOver(59), scoreToday(d));
+    Store.putDay(d + 1, {});
+    Test.assert(Store.days()[0] == d - 59 && Store.days().size() == 61);
+    return true;
+}
+
+(:test)
+function theFirstImportStillReadsSixtyDates(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var now = local(d, 8, 0);
+    fresh();
+    connected(now);
+    personalTransport(new LateNights(now));
+    pacing();
+    Test.assert(PersonalForegroundReads.history(now, null, null, false, true, false));
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR)["first"] == d - 59);
+    return true;
+}

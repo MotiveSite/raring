@@ -959,9 +959,12 @@ function usualExpiresAndKeepsMissingMetricsIndependent(logger as Test.Logger) as
     var before = Store.reads;
     Test.assert(samePlan(Plan.usual(d), u));
     Test.assert(Store.reads - before <= 20);
-    // Creating today's summary evicts the fifth HRV night. It also supplies
-    // the fifth RHR reading for tomorrow without teaching today's usual.
+    // Today's summary keeps the sixtieth night. It also supplies the fifth RHR reading for tomorrow
+    // without teaching today's usual.
     Store.putDay(d, {"hv" => 48, "rh" => 58});
+    Test.assert(Store.day(d - 60) != null && Plan.usual(d)[2] == 50);
+    // Tomorrow's summary evicts it, and the fifth HRV night with it.
+    Store.putDay(d + 1, {});
     Test.assert(Store.day(d - 60) == null && Plan.usual(d)[2] == null);
     var next = Plan.usual(d + 1);
     Test.assert(next[2] == 50 && next[3] == 60);
