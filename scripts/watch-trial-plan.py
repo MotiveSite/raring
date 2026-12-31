@@ -161,11 +161,21 @@ module TrialInputs {
         Collect.receipt(Activity.SPORT_TRAINING, Activity.SUB_SPORT_STRENGTH_TRAINING, w[0] + w[1] + 30);
     }
 
-    function bpm(t, off) {
-        for (var i = 0; i < work.size(); i++) {
-            var at = t - work[i][0];
-            if (at >= 0 && at < work[i][1]) {
-                var parts = work[i][4];
+    // The rows of `list` that overlap [from, to], so a sample costs the same however long the schedule is.
+    function within(list, from, to, seconds) {
+        var out = [];
+        for (var i = 0; i < list.size(); i++) {
+            var end = seconds ? list[i][0] + list[i][1] : list[i][1];
+            if (list[i][0] <= to && end > from) { out.add(list[i]); }
+        }
+        return out;
+    }
+
+    function bpm(t, off, near) {
+        for (var i = 0; i < near.size(); i++) {
+            var at = t - near[i][0];
+            if (at >= 0 && at < near[i][1]) {
+                var parts = near[i][4];
                 for (var j = 0; j < parts.size(); j++) {
                     if (at < parts[j][0]) { return parts[j][1]; }
                 }
@@ -195,19 +205,22 @@ class TrialSamples {
     private var _t;
     private var _end;
     private var _off;
+    private var _work;
+    private var _blanks;
     function initialize(from, now) {
         var first = from < now - 21600 ? now - 21600 : from;
         _t = (first + 59) / 60 * 60;
         _end = now;
         _off = Clock.offset(now);
+        _work = TrialInputs.within(TrialInputs.work, _t, now, true);
+        _blanks = TrialInputs.within(TrialInputs.blanks, _t, now, false);
     }
     function next() {
-        var blanks = TrialInputs.blanks;
-        for (var i = 0; i < blanks.size(); i++) {
-            if (_t >= blanks[i][0] && _t < blanks[i][1]) { _t = (blanks[i][1] + 59) / 60 * 60; }
+        for (var i = 0; i < _blanks.size(); i++) {
+            if (_t >= _blanks[i][0] && _t < _blanks[i][1]) { _t = (_blanks[i][1] + 59) / 60 * 60; }
         }
         if (_t > _end) { return null; }
-        var s = new TrialSample(_t, TrialInputs.bpm(_t, _off));
+        var s = new TrialSample(_t, TrialInputs.bpm(_t, _off, _work));
         _t += 60;
         return s;
     }

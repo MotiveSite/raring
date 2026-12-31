@@ -67,8 +67,6 @@ class ScenarioQueue {
 }
 
 class ScenarioRun {
-    // Passes worked in one timer callback while nothing is in flight.
-    private const BATCH = 3;
     private var _timer;
     private var _queue;
     private var _transport;
@@ -122,10 +120,9 @@ class ScenarioRun {
         }
         _stuck = 0;
         if (_doing != null) { resume(); drain(); return; }
-        for (var i = 0; i < BATCH && _queue.size() == 0 && _transport.pending == 0; i++) {
-            if (!advance()) { break; }
-            drain();
-        }
+        // One event or pass a callback, as each temporal event is on the watch, within its own watchdog.
+        advance();
+        drain();
     }
 
     function drain() {
@@ -191,7 +188,8 @@ class ScenarioRun {
             var line = "";
             for (var n = d - 60; n < d; n++) {
                 var night = Store.readDay(Store.dayKey(n));
-                if (night != null && night["hv"] != null) {
+                // Every night with a reading: resting heart rate counts toward its baseline without HRV.
+                if (night != null && (night["hv"] != null || night["rh"] != null)) {
                     line += night["hv"] + "," + night["rh"] + "," + night["sl"] + "," + night["nd"] + ";";
                 }
             }

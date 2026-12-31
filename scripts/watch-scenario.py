@@ -216,17 +216,16 @@ def drive(root):
 
     try:
         run(['xauth', '-q', 'add', ':100', 'MIT-MAGIC-COOKIE-1', os.urandom(16).hex()], timeout=10)
-        spawn('xvfb', ['Xvfb', ':100', '-auth', os.environ['XAUTHORITY'], '-screen', '0', '1280x1024x24',
-                       '-nolisten', 'tcp', '-nolisten', 'unix'])
+        xvfb = spawn('xvfb', ['Xvfb', ':100', '-auth', os.environ['XAUTHORITY'], '-screen', '0', '1280x1024x24',
+                              '-nolisten', 'tcp', '-nolisten', 'unix'])
         requests = open(root / 'requests.jsonl', 'a', buffering=1)
         garmin.serve(world(data), root / 'tls', lambda row: requests.write(json.dumps(row) + '\n'), time.time)
         (Path.home() / '.Garmin/ConnectIQ/simulator.ini').write_text('Glance=0\n')
-        time.sleep(1)
+        trial.display_ready(xvfb)
         simulator = spawn('sim', ['simulator'])
         deadline = time.monotonic() + 180
         while not listening():
-            require(simulator.poll() is None and time.monotonic() < deadline, 'the simulator did not start')
-            time.sleep(0.5)
+            require(not trial.exited(simulator, 0.5) and time.monotonic() < deadline, 'the simulator did not start')
 
         trace = open(root / 'trace.log', 'a', buffering=1)
         deadline = time.monotonic() + 3600
@@ -237,7 +236,7 @@ def drive(root):
             seen, quiet = 0, time.monotonic()
             verdict = None
             while verdict is None:
-                time.sleep(0.5)
+                trial.exited(app, 0.5)
                 with open(root / 'app.log', 'rb') as handle:
                     handle.seek(seen)
                     chunk = handle.read()
@@ -261,7 +260,6 @@ def drive(root):
             finish(app)
             if verdict == 'done':
                 break
-            time.sleep(2)
         print(f'scenario finished after {launches} launches')
     finally:
         for child in reversed(children):

@@ -22,6 +22,7 @@ import importlib
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import subprocess
@@ -60,6 +61,21 @@ def require(condition, message):
 
 def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
+
+
+def exited(process, seconds):
+    """Waits up to `seconds` for `process` to end: whether it did. Used between looks at a condition."""
+    try:
+        process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def display_ready(xvfb):
+    deadline = time.monotonic() + 30
+    while subprocess.run(['xdotool', 'getmouselocation'], capture_output=True, timeout=10).returncode:
+        require(not exited(xvfb, 0.2) and time.monotonic() < deadline, 'the private display did not start')
 
 
 # ---------------------------------------------------------------- build (outside the sandbox)
@@ -198,11 +214,23 @@ class Trial:
             require(not (self.root / 'stop').exists(), 'stop requested during ' + message)
             if value := predicate():
                 return value
-            time.sleep(0.5)
+            exited(self.simulator, 0.5)
         raise Failure('timed out: ' + message)
 
-    def pause(self, seconds):
-        time.sleep(seconds)
+    def frame(self):
+        return run(['import', '-window', 'root', '-crop', '480x620+0+0', 'rgb:-'], capture_output=True,
+                   timeout=30).stdout
+
+    def still(self, seconds=15):
+        """Waits until the screen has held one picture for a second."""
+        deadline = time.monotonic() + seconds
+        shown, since = self.frame(), time.monotonic()
+        while time.monotonic() < deadline:
+            current = self.frame()
+            if current != shown:
+                shown, since = current, time.monotonic()
+            elif time.monotonic() - since >= 1:
+                return
 
     # ---- the simulator's window
 
@@ -215,16 +243,14 @@ class Trial:
         return found[0] if found else None
 
     def tap(self, x, y):
-        run(['xdotool', 'mousemove', str(x), str(y)], timeout=10)
-        self.pause(0.3)
-        run(['xdotool', 'mousedown', '1'], timeout=10)
-        self.pause(0.15)
-        run(['xdotool', 'mouseup', '1'], timeout=10)
-        self.pause(1)
+        # The press has a length, or the simulator drops it.
+        run(['xdotool', 'mousemove', str(x), str(y), 'sleep', '0.3', 'mousedown', '1', 'sleep', '0.15',
+             'mouseup', '1'], timeout=10)
+        self.still()
 
     def key(self, name):
         run(['xdotool', 'key', name], timeout=10)
-        self.pause(0.4)
+        self.still()
 
     def button(self, name):
         spot = next(k['location'] for k in self.keys['keys'] if k['id'] == name)
@@ -245,19 +271,17 @@ class Trial:
         self.tap(337, 323)
         self.key('Up')
         self.key('Return')
-        self.pause(0.6)
         self.tap(200, 256)
         for _ in range(8):
             self.key('Down')
         self.key('Return')
-        self.pause(0.6)
         self.tap(300, 369)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             rows = store.storage(self.tmp).get('cr') or []
             if len(rows) > before or (rows and rows[-1][0] >= time.time() - 30):
                 return True
-            self.pause(1)
+            exited(self.simulator, 1)
         if self.window('^Background Events'):
             self.tap(209, 369)
         return False
@@ -269,7 +293,7 @@ class Trial:
             if monkeydo.poll() is not None:
                 return
             self.button('esc')
-            self.pause(4)
+            exited(monkeydo, 4)
         # File > Kill App
         self.tap(20, 12)
         self.tap(75, 62)
@@ -277,8 +301,8 @@ class Trial:
 
     def setup(self):
         run(['xauth', '-q', 'add', ':100', 'MIT-MAGIC-COOKIE-1', os.urandom(16).hex()], timeout=10)
-        self.spawn('xvfb', ['Xvfb', ':100', '-auth', os.environ['XAUTHORITY'], '-screen', '0', '1280x1024x24',
-                            '-nolisten', 'tcp', '-nolisten', 'unix'])
+        xvfb = self.spawn('xvfb', ['Xvfb', ':100', '-auth', os.environ['XAUTHORITY'], '-screen', '0',
+                                   '1280x1024x24', '-nolisten', 'tcp', '-nolisten', 'unix'])
         garmin.serve(self.world, self.root / 'tls', self.record_request, time.time)
         config = Path.home() / '.Garmin/ConnectIQ/simulator.ini'
         config.write_text('Glance=0\n')
@@ -286,7 +310,7 @@ class Trial:
         logs.mkdir(parents=True)
         app_log = logs / 'RARING-APP.TXT'
         app_log.touch()
-        self.pause(1)
+        display_ready(xvfb)
         self.simulator = self.spawn('sim', ['simulator'], cwd=self.root)
 
         def listening():
@@ -298,18 +322,16 @@ class Trial:
         self.event('driven', 'install', package='RARING-APP.prg')
         first = self.spawn('app', ['monkeydo', prg / 'RARING-APP.prg', DEVICE], cwd=self.root)
         self.wait(lambda: 'PUBLISH 2' in app_log.read_text(errors='replace'), 240, 'the first launch')
-        self.pause(3)
+        self.still()
         self.tap(208, 391)
-        self.pause(5)
         if not store.storage(self.tmp).get('rv'):
             for name in ('down', 'down', 'down', 'enter'):
                 self.button(name)
-            self.pause(4)
-        require(store.storage(self.tmp).get('rv'), 'the weekly goals were not accepted')
+        self.wait(lambda: store.storage(self.tmp).get('rv'), 30, 'accepting the weekly goals')
         self.event('driven', 'goals accepted', goals=store.storage(self.tmp).get('gl'))
         self.screenshot(self.root / 'setup-1-goals-kept.png')
         self.close_app(first)
-        self.pause(3)
+        self.still()
         self.screenshot(self.root / 'setup-2-closed.png')
 
         settings = store.apps_dir(self.tmp) / 'SETTINGS/RARING-APP.SET'
@@ -329,11 +351,20 @@ class Trial:
         shutil.copyfile(prg / 'RARING-APP.prg', launcher / 'RARING-APP.prg')
         second = self.spawn('app', [launcher / 'monkeydo', launcher / 'RARING-APP.prg', DEVICE], env=env,
                             cwd=launcher)
-        self.pause(30)
-        self.screenshot(self.root / 'setup-3-reopened.png')
-        # Unexplained: this cold reopen shows the first-run goals although they are stored, and the import waits.
-        self.tap(208, 391)
-        self.event('driven', 'tapped Keep this week again after the cold reopen')
+        # Unexplained: this cold reopen shows the first-run goals although they are stored, and the import waits
+        # until Keep this week is tapped again.
+        def importing():
+            values = store.storage(self.tmp)
+            return values.get('personalHistory') or values.get('historyImported')
+
+        deadline = time.monotonic() + 180
+        while not importing():
+            require(time.monotonic() < deadline and not exited(second, 0), 'the history import did not start')
+            self.still()
+            self.screenshot(self.root / 'setup-3-reopened.png')
+            self.tap(208, 391)
+            self.event('driven', 'tapped Keep this week after the cold reopen')
+            exited(second, 5)
         self.wait(lambda: store.storage(self.tmp).get('historyImported') and time.time() - self.last_request > 45,
                   1200, 'the history import')
         self.screenshot(self.root / 'setup-4-imported.png')
@@ -345,7 +376,7 @@ class Trial:
         self.spawn('face', ['monkeydo', prg / 'RARING-FACE.prg', DEVICE], cwd=self.root)
         self.wait(lambda: face_log.exists() and 'RaringFace' in face_log.read_text(errors='replace'), 180,
                   'the face')
-        self.pause(5)
+        self.still()
         require(store.storage(self.tmp).get('personalKey'), 'installing the face lost the app storage')
         self.screenshot(self.root / 'setup-5-face.png')
 
@@ -523,7 +554,7 @@ class Trial:
                 self.save_state(last_publish=int(last_publish), last_request=int(self.last_request),
                                 next_action=[self.local(due[0][0]).isoformat(), due[0][1], due[0][2]] if due else None,
                                 **self.health())
-            time.sleep(3)
+            exited(self.simulator, 3)
         self.save_state(status='completed')
 
     def close(self):
@@ -610,13 +641,11 @@ def stop(root):
     if pid is None:
         print('not running')
         return
+    handle = os.pidfd_open(pid)
     (root / 'stop').touch()
-    deadline = time.monotonic() + 120
-    while time.monotonic() < deadline:
-        if supervisor_pid(root) is None:
-            print('stopped')
-            return
-        time.sleep(1)
+    if select.select([handle], [], [], 120)[0]:
+        print('stopped')
+        return
     raise Failure(f'still running; supervisor pid {pid}')
 
 

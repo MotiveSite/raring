@@ -128,6 +128,7 @@ if [[ -n $every$tooling_changes ]]; then
   step test-disk-clean scripts/test-disk-clean.sh
   step test-key-settings scripts/test-personal-key-settings.sh
   step test-personal-app python3 scripts/test-watch-personal-app.py
+  step test-watch-scenario python3 scripts/test-watch-scenario.py
   step test-checks-selection scripts/test-checks-selection.sh
   step test-watch-crash scripts/test-watch-crash.sh
 fi

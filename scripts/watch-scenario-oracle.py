@@ -366,8 +366,9 @@ def judge(root):
         # The formula names 60 prior nights; the watch keeps 60 days of summaries, today's included.
         known = sum(1 for back in range(1, 60)
                     if (ready_at := truth.ready(when - timedelta(days=back))) is not None and ready_at <= got['at'])
-        if len(nights) != known:
-            fail('baseline nights', f'{when}: scored over {len(nights)} of the {known} nights readable by then')
+        held = sum(night[0] is not None for night in nights)
+        if held != known:
+            fail('baseline nights', f'{when}: scored over {held} of the {known} nights readable by then')
     counted['scored'] = len(latency)
     counted['minutes_from_readable_to_score'] = latency
 
