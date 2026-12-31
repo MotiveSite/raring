@@ -220,36 +220,48 @@ module Weight {
 
     // Scale grams and body-fat tenths stay separate through smoothing.
     // Clip a reading only in the estimate, not on the plot or in the cache.
-    function point(saved, day, value, metric) {
-        var raw = [];
-        var offsets = [];
-        for (var i = 0; i < 10; i++) {
-            var row = Weight.row(saved, day - i);
-            if (row == null) { return [day, value, null, false]; }
-            if (row.size() == 0 || row[metric] == null) { continue; }
-            var x = row[metric];
-            raw.add(x);
-            offsets.add(i);
-        }
+    // values holds a reading or null per day; the window ends at index `at`,
+    // and weights[age] is a reading's share at that age.
+    function point(values, at, day, metric, weights) {
+        var value = values[at];
+        var raw = values.slice(at - 9, at + 1);
+        raw.removeAll(null);
         var n = raw.size();
-        if (n < 3 || offsets[n - 1] < 4) { return [day, value, null, false]; }
+        var oldest = 9;
+        while (oldest > 0 && values[at - oldest] == null) { oldest--; }
+        if (n < 3 || oldest < 4) { return [day, value, null, false]; }
         var mid = Stats.median(raw);
         var cap = metric == WEIGHT ? 1000 : 10;
+        var lo = mid - cap;
+        var hi = mid + cap;
         var total = 0.0;
         var shares = 0.0;
-        for (var i = 0; i < n; i++) {
-            var w = Math.pow(0.85, offsets[i]);
-            total += w * Stats.clamp(raw[i], mid - cap, mid + cap);
+        for (var i = 0; i <= oldest; i++) {
+            var x = values[at - i];
+            if (x == null) { continue; }
+            var w = weights[i];
+            total += w * (x < lo ? lo : x > hi ? hi : x);
             shares += w;
         }
-        return [day, value, total / shares, n >= 5 && offsets[n - 1] >= 6];
+        return [day, value, total / shares, n >= 5 && oldest >= 6];
     }
 
+    // Each day is looked up once: a lookup per window trips the watchdog on a
+    // full history of daily readings. A window with an unread day has no estimate.
     function series(saved, today, metric) {
+        var first = today - Weight.DAYS - 8;
+        var values = new [Weight.DAYS + 9];
+        var weights = new [10];
+        for (var i = 0; i < 10; i++) { weights[i] = Math.pow(0.85, i); }
+        var unread = -1;
         var points = [];
-        for (var d = today - Weight.DAYS + 1; d <= today; d++) {
-            var raw = actual(saved, d, metric);
-            if (raw != null) { points.add(point(saved, d, raw, metric)); }
+        for (var i = 0; i < values.size(); i++) {
+            var row = Weight.row(saved, first + i);
+            if (row == null) { unread = i; continue; }
+            if (row.size() == 0 || row[metric] == null) { continue; }
+            values[i] = row[metric];
+            if (i < 9) { continue; }
+            points.add(i - unread < 10 ? [first + i, values[i], null, false] : point(values, i, first + i, metric, weights));
         }
         return points;
     }

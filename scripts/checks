@@ -150,7 +150,7 @@ if [[ -z $quick ]]; then
   # One memory-in-pixel and one AMOLED watch.
   for device in fenix9prosolar47mm fr970; do
     side_step "watch-app-shots-$device" env WATCH_TEST_DEVICE="$device" \
-      scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots-$device" 'glance|overview'
+      scripts/watch-isolated.sh scripts/watch-app-shots.sh "$out/app-shots-$device" 'glance|overview|weighedDaily'
   done
   for device in fenix9prosolar47mm ${full:+fr970}; do
     side_step "watch-closed-pass-$device" scripts/heavy --memory-gb 5 \

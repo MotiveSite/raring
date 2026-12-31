@@ -581,23 +581,29 @@ module Pages {
         var ratio = (right - left) / w[:span].toFloat();
         var k = (bottom - top) / (hi - lo);
         var first = w[:today] - w[:span];
+        // Colour and pen are set once a layer: a full history is 100 of each.
+        dc.setColor(AMBER, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(1);
         for (var i = 0; i < points.size(); i++) {
             var p = points[i];
             var x = left + (p[0] - first) * ratio;
             var y = bottom - (p[1] - lo) * k;
-            if (r == 1) { dot(dc, x, y, 1, AMBER); }
-            else { circle(dc, x, y, r, 1, AMBER); }
+            if (r == 1) { dc.fillCircle(x, y, 1); }
+            else { dc.drawCircle(x, y, r); }
         }
+        dc.setColor(BLUE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(r == 1 ? 2 : 3);
         var before = null as Array?;
         for (var i = 0; i < points.size(); i++) {
             var p = points[i];
             if (p[2] == null) { continue; }
             var x = left + (p[0] - first) * ratio;
             var y = bottom - (p[2] - lo) * k;
-            if (before != null && p[0] - before[0] <= 7) { line(dc, before[1], before[2], x, y, r == 1 ? 2 : 3, BLUE); }
-            else { dot(dc, x, y, r == 1 ? 1 : 2, BLUE); }
+            if (before != null && p[0] - before[0] <= 7) { dc.drawLine(before[1], before[2], x, y); }
+            else { dc.fillCircle(x, y, r == 1 ? 1 : 2); }
             before = [p[0], x, y];
         }
+        dc.setPenWidth(1);
         return [lo, hi];
     }
 

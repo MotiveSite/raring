@@ -247,7 +247,8 @@ function weightAndFatTrendsLimitNoiseAndRequireDatedSupport(logger as Test.Logge
     rows[18] = [82500, 270];
     var saved = Weight.save(1, d, d - 45, rows, T0);
     var s = Weight.series(saved, d, Weight.WEIGHT);
-    var spike = Weight.point(saved, d - 27, 82500, Weight.WEIGHT);
+    var spike = null;
+    for (var i = 0; i < s.size(); i++) { if (s[i][0] == d - 27) { spike = s[i]; } }
     Test.assert(spike[1] == 82500 && spike[2] < 80500 && spike[3]);
     Test.assert(s[s.size() - 1][2] < 79800);
     Test.assert(Weight.change(saved, s, d, 7)[0] < 0 && Weight.change(saved, s, d, 30)[0] < 0);

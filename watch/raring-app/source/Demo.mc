@@ -11,11 +11,12 @@ module Demo {
         Store.put(PersonalReads.KEY, {"version" => 1, "revision" => 1, "key" => "demo"});
         Weight.setUnit("kg");
         var through = mode == :stale || mode == :nudgeStale ? d - 2 : d;
-        var rows = new [44];
+        // :daily fills every kept day, the most a page has to draw.
+        var rows = new [mode == :daily ? Weight.DAYS : 44];
         for (var i = 0; i < rows.size(); i++) {
             var ago = rows.size() - 1 - i;
             if (mode == :sparse) { rows[i] = ago == 9 ? [79100, null] : ago == 0 ? [78700, null] : []; }
-            else if (((mode == :nudge || mode == :nudgeStale) && ago < 7) || (ago > 0 && i % 5 == 0)) { rows[i] = []; }
+            else if (((mode == :nudge || mode == :nudgeStale) && ago < 7) || (mode != :daily && ago > 0 && i % 5 == 0)) { rows[i] = []; }
             else {
                 var mass = 80200 - i * 36 + (i % 4) * 100;
                 if (i == 17) { mass += 1300; }
