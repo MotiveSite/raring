@@ -159,6 +159,7 @@ shot() { # name time open-screen fixture [extra demo keys]
     local built log png=$out/$name-$theme.png drawn= walk=
     case $name in
       overview) walk=scripts/watch-app-walk.sh ;;
+      trendsStatesPicked*) walk=scripts/watch-app-walk.sh ;;
       windDown|windLate) walk=scripts/watch-app-walk.sh; ready='^Raring demo draw page=menu$' ;;
     esac
     built=$(heavy env WATCH_DEMO="$demo" WATCH_EXCLUDE="$exclude" scripts/watch-build.sh raring-app "$device" 2>&1) || { printf '%s\n' "$built" >&2; exit 1; }
@@ -273,6 +274,9 @@ shot week 17:20 week trained
 shot trends 17:20 trends trends
 shot trendsGaps 17:20 trends trends '"gaps" => true'
 shot trendsEdges 17:20 trends trends '"edges" => true'
+shot trendsStates 17:20 trends trends '"states" => true'
+shot trendsStatesPicked 17:20 trends trends '"states" => true'
+shot trendsStatesPickedMid 17:20 trends trends '"states" => true'
 shot fitness 07:20 bigger dashboard
 shot fitnessRising 07:20 bigger dashboard '"ageBefore" => 410'
 shot fitnessFlat 07:20 bigger dashboard '"ageBefore" => 415'

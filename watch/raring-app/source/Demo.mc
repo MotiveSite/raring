@@ -127,12 +127,24 @@ module Demo {
                 days[1] = [0, 0, 14, 0];
                 days[13] = [100, 86, 100, 485];
             }
+            // Exactly on each end of the aim, mid-aim, a point outside each end, well past,
+            // missing, no aim saved, estimated, unread with an aim, a rest day, the top, and
+            // three like days side by side.
+            if (DEMO["states"] == true) {
+                days = [[55, 55, 69, 485], [69, 55, 69, 480], [62, 55, 69, 500], [54, 55, 69, 470],
+                    [70, 55, 69, 490], [92, 40, 52, 430], null, [45, null, null, 486],
+                    [null, null, null, 495], [null, 40, 52, 500], [8, 0, 14, 470], [100, 86, 100, 485],
+                    [61, 55, 69, 490], [63, 55, 69, 460]];
+            }
             var gaps = DEMO["gaps"] == true;
             for (var i = 0; i < days.size(); i++) {
                 var row = days[i];
                 if (row == null) { continue; }
-                var dd = {"c" => 70000, "t" => Math.pow(Math.E, row[0] * Math.ln(1.0 + Score.TMAX) / 100.0) - 1.0 + 0.05,
-                    "tg" => [row[1], row[2], false], "sl" => row[3], "nd" => 485};
+                var dd = {"c" => 70000, "sl" => row[3], "nd" => 485};
+                if (row[0] != null) { dd["t"] = Math.pow(Math.E, row[0] * Math.ln(1.0 + Score.TMAX) / 100.0) - 1.0 + 0.05; }
+                else if (row[1] == null) { dd = {"est" => 24.0, "sl" => row[3], "nd" => 485}; }
+                else { dd["c"] = 100; dd["t"] = 1.0; }
+                if (row[1] != null) { dd["tg"] = [row[1], row[2], false]; }
                 if (gaps && i % 3 == 0) { dd = i < 7 ? {} : {"est" => 24.0}; }
                 Store.putDay(d - days.size() + i, dd);
             }
