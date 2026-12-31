@@ -594,8 +594,12 @@ module PersonalAppCases {
                 Store.day(day - 2)["rh"] == PersonalExpected.heart(57) && PersonalExpected.heart(57) != null,
                 "fill stored the wrong estimates");
             mark("filled");
-        } else if (_stage == 3) {
+        // The reopen saves the weight window a range at a time: closing before the job ends loses the range in
+        // flight. A failed or missing reply leaves days unsaved, or the job running until the walk's deadline.
+        } else if (_stage == 3 && (_phase != 1 || weighs > 0 && !Weight.reading())) {
             _stage = 4;
+            require(PersonalAppHost.weightChecked(Weight.load(Weight.revision()), day) == Weight.DAYS,
+                "the weight window was not all saved");
             require(posts == 0 && gets == 0 && onlyTried(day - 7) && !PersonalForegroundReads.fillDue(Nav.now()) &&
                 !Store.day(day - 7).hasKey("rh"), "a night already tried made a request");
             mark("quiet");

@@ -171,7 +171,7 @@ class PersonalCheckRun {
         _timer = new Timer.Timer();
     }
 
-    function advance() { _timer.start(method(:step), 1, false); }
+    function advance() { _timer.start(method(:step), 50, false); }
 
     function matches(dd, expected) {
         if (dd == null) { return expected.size() == 0; }
@@ -296,14 +296,14 @@ class PersonalCheckRun {
         }
         System.println("PERSONAL nights " + nights + " " + _progress);
         _index = historyMode() ? 0 : PersonalCheckData.LAST - 1;
-        _timer.start(method(:observeNext), 1, false);
+        _timer.start(method(:observeNext), 50, false);
     }
 
     function observeNext() {
         if (!observe(_index)) { return; }
         if (_index < PersonalCheckData.LAST) {
             _index++;
-            _timer.start(method(:observeNext), 1, false);
+            _timer.start(method(:observeNext), 50, false);
             return;
         }
         if (historyMode() && (!savedFitness(false) || !historyControls())) { return; }
