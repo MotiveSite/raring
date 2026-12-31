@@ -798,16 +798,16 @@ function stressDatesAnOldGapAndSaysTheRereadFailed(logger as Test.Logger) as Boo
         screen.s.quietAfter = Nav.clock - 900;
         screen.paint();
         screen.settle();
-        Test.assert(screen.says("No readings") && screen.starts("since ") && !screen.says("Couldn't read"));
+        Test.assert(screen.says("No history") && screen.starts("since ") && !screen.says("Couldn't read"));
         screen.s.stop();
         Nav.clock += 2 * 3600;
         screen.s.script = [];
         for (var i = 0; i < screen.s.calls + 8; i++) { screen.s.script.add(:none); }
         screen.paint();
         // The held gap ended two hours ago, not now.
-        Test.assert(screen.says("No readings") && !screen.starts("since "));
+        Test.assert(screen.says("No history") && !screen.starts("since "));
         screen.settle();
-        Test.assert(screen.says("47") && screen.says("Couldn't read") && screen.says("history") && !screen.says("No readings"));
+        Test.assert(screen.says("47") && screen.says("Couldn't read") && screen.says("history") && !screen.says("No history"));
         screen.s.script = [];
         screen.later();
         Test.assert(!screen.says("Couldn't read"));
@@ -937,7 +937,7 @@ function stressGapAndFailureNoticesKeepTheirSpace(logger as Test.Logger) as Bool
             Draw.dots(dc, 5, 1, 118);
             Draw.pageDots(dc, 3, 0);
             Draw.startHint(dc);
-            Test.assert(dc.wrote(states[i][1] ? "history" : "No readings"));
+            Test.assert(dc.wrote(states[i][1] ? "history" : "No history"));
             Test.assertEqual(0, dc.faults("lasthour/notice" + i) + dc.rimFaults("lasthour/notice" + i));
         } finally { stressDone(screen); }
     }

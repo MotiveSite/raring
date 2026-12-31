@@ -211,7 +211,7 @@ module Stress {
             if (p[:unread]) { notice = ["Couldn't read", "history"]; }
             else if (activity == null && gap != null && !(p[:last] != null && gap[1] >= plot.until)) {
                 var open = gap[1] >= plot.until && c[:now] - plot.until < REFRESH;
-                notice = ["No readings", open ? "since " + clock(gap[0]) : span(gap[0], gap[1])];
+                notice = [gap[1] >= plot.until ? "No history" : "No readings", open ? "since " + clock(gap[0]) : span(gap[0], gap[1])];
             }
         }
         if (activity != null && notice == null) {

@@ -956,6 +956,7 @@ function lastHourGapStaysInsideTheRound(logger as Test.Logger) as Boolean {
     feedStress(read, local(d, 11, 49), at, 40);
     var dc = new LayoutDc();
     Stress.drawLastHour(dc, daySession(read), Nav.context());
+    Test.assert(dc.wrote("No readings") && !dc.wrote("No history"));
     Test.assertEqual(0, dc.faults("lasthour/gap"));
     fresh();
     return true;
