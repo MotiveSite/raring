@@ -1599,6 +1599,9 @@ function weightFollowsTheOpeningsNightAfterTheGap(logger as Test.Logger) as Bool
     Nav.clock = base;
     Connect.clock = base;
     WeightTestData.older(day);
+    // Nothing earlier is missing, so weight follows the morning read at once.
+    Store.putDay(day - 2, {"sl" => 450, "nd" => 480, "hv" => 46});
+    var pace = pacing();
     PersonalAppHost.enter();
     PersonalAppHost.opening(base);
     Test.assert(net.count == 1 && net.request.find("/sleep-service/") != null);
@@ -1607,6 +1610,7 @@ function weightFollowsTheOpeningsNightAfterTheGap(logger as Test.Logger) as Bool
     for (var d = day; net.request.find(Weight.PATH) == null && Store.get("gh") != null; d--) {
         net.deliver(200, [{"calendarDate" => Clock.iso(d), "sleepTimeSeconds" => 27000, "sleepNeed" => {"actual" => 480}}]);
         net.deliver(200, {"hrvSummaries" => [{"calendarDate" => Clock.iso(d), "lastNightAvg" => 46}]});
+        pace.drain();
     }
     Test.assert(Store.get("gh") == null);
     Nav.clock = base + 5 + Connect.GAP;

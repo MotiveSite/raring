@@ -16,12 +16,18 @@ module PersonalAppHost {
     var _showLaunchResult = false;
     // This open's morning read has gone ahead of the unfinished import.
     var _morningWent = false;
+    // Earlier nights are repaired at most once per open.
+    var _repaired = false;
+    // The morning read's gate is waiting for the repair's callback.
+    var _handover = false;
+    var _next = null;
 
     function port() { return new PersonalAppPort(); }
 
     function enter() {
         _opened = false;
         _morningWent = false;
+        _repaired = false;
         PersonalReads.fresh = true;
         actions = new PersonalAccountActions();
         flow = new KeyFlow(port());
@@ -50,6 +56,12 @@ module PersonalAppHost {
     }
     function exit() {
         Menu.leave();
+        // As for a read cut short: the next open asks at once.
+        if (_handover) {
+            _handover = false;
+            Connect.free();
+            Store.drop("gr");
+        }
         if (Weight.job != null) { Weight.job.leave(); }
         PersonalForegroundReads.closeDeadlines();
         if (_retry != null) { _retry.stop(); }
@@ -165,7 +177,7 @@ module PersonalAppHost {
             PersonalForegroundReads.keepAsking(now);
             if (Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
                     !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
-                PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), false, true);
+                repair(now, false);
             }
         }
         // Last: it waits behind everything above.
@@ -173,19 +185,39 @@ module PersonalAppHost {
         WatchUi.requestUpdate();
     }
 
+    // Earlier nights wait for the import, Sync now, the launch catch-up and a weight read.
+    function repair(now, held) {
+        if (_repaired || Nav.boot != null || Menu.syncing || Weight.reading() || PersonalForegroundReads.historyDue(now)) { return false; }
+        _repaired = PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), held, true);
+        return _repaired;
+    }
+
     function openingDone(code, nights) as Void {
-        // The reader only invokes this callback for its current lease.
-        Connect.free();
+        // The reader only invokes this callback for its current lease. Today's read is in; the repair takes over
+        // the gate from a callback of its own, as this one's stack has no room left.
+        if (code == 200 && !_repaired) {
+            _handover = true;
+            _next = PersonalForegroundReads.later(_next, new Lang.Method(PersonalAppHost, :repairAfterToday));
+        } else { Connect.free(); }
         PersonalForegroundReads.recheckMorning();
         PersonalForegroundReads.keepAsking(Nav.now());
         Menu.refresh();
         WatchUi.requestUpdate();
     }
 
+    function repairAfterToday() as Void {
+        if (!_handover) { return; }
+        _handover = false;
+        if (repair(Nav.now(), true)) { return; }
+        Connect.free();
+        PersonalForegroundReads.recheckMorning();
+    }
+
     function weeklyDone(code) as Void { Menu.refresh(); }
     function fillDone(code) as Void {
         PersonalForegroundReads.recheckMorning();
         Menu.refresh();
+        WatchUi.requestUpdate();
     }
 }
 

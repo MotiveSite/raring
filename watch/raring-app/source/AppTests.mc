@@ -88,6 +88,8 @@ function fresh() {
     Connect.clock = null;
     PersonalAppHost.exit();
     PersonalAppHost._opened = false;
+    PersonalAppHost._repaired = false;
+    PersonalAppHost._handover = false;
     PersonalAppHost.flow = null;
     Menu.probe = null;
     Menu.syncing = false;
@@ -6000,7 +6002,7 @@ function fillTriesACorrectedWindowAgainButNeverTheSameOneTwice(logger as Test.Lo
 }
 
 // A fill of the nights d - 2 to d with the process killed after `done` steps of the settlement it owes (-1: before any);
-// a new process then holds what storage kept. Recovery of those days is stale at 1 until they are settled.
+// a new process then holds what storage kept. Two of those days have no Recovery until they are settled.
 (:debug)
 function fillCutShort(done) {
     fresh();
@@ -6012,8 +6014,10 @@ function fillCutShort(done) {
     personalTransport(server);
     for (var i = 22; i > 2; i--) { Store.putDay(d - i, {"hv" => 40 + i % 5, "rh" => 55, "sl" => 420, "nd" => 450}); }
     for (var i = 2; i >= 0; i--) {
-        Store.putDay(d - i, {"hv" => 50, "sl" => 420, "nd" => 450, "rc" => 1,
-            "ws" => Clock.start(d - i, tz) - 3600, "we" => Clock.start(d - i, tz) + 25200});
+        var night = {"hv" => 50, "sl" => 420, "nd" => 450,
+            "ws" => Clock.start(d - i, tz) - 3600, "we" => Clock.start(d - i, tz) + 25200};
+        if (i == 1) { night["rc"] = 1; }
+        Store.putDay(d - i, night);
     }
     for (var i = 3; i >= 0; i--) { server.heart[Clock.iso(d - i)] = dayHeart(d - i, tz, 52); }
     var pace = pacing();
@@ -6053,10 +6057,10 @@ function aFillCutOffBeforeItsSettlementIsSettledAtTheNextOpenWithoutARequest(log
     Test.assertEqual(d - 2, Store.get("fillSettle"));
     // Its estimates are saved and its Recovery is not; the service has nothing to settle for it.
     Test.assert(Store.day(d - 2)["rh"] == 52 && Store.day(d)["rh"] == 52);
-    Test.assert(Store.day(d - 2)["rc"] == 1 && Store.day(d)["rc"] == 1 && Store.get("personalSettle") == null);
+    Test.assert(Store.day(d - 2)["rc"] == null && Store.day(d)["rc"] == null && Store.get("personalSettle") == null);
     var net = openQuietly(d, run[1]);
     Test.assert(Store.get("fillSettle") == null && net.calls == 0);
-    for (var i = 0; i <= 2; i++) { Test.assert(Store.day(d - i)["rc"] != null && Store.day(d - i)["rc"] != 1); }
+    Test.assert(Store.day(d - 2)["rc"] != null && Store.day(d - 1)["rc"] == 1 && Store.day(d)["rc"] != null);
     Test.assertEqual(Store.day(d)["rc"], SnapText.get()["r"]);
     return true;
 }
@@ -6066,10 +6070,10 @@ function aFillCutOffPartwayThroughItsSettlementFinishesItAtTheNextOpen(logger as
     var run = fillCutShort(1);
     var d = run[0];
     // The first day is settled, the rest are not, and the journal says where to start again.
-    Test.assert(Store.get("fillSettle") == d - 2 && Store.day(d - 2)["rc"] != 1 && Store.day(d - 1)["rc"] == 1 && Store.day(d)["rc"] == 1);
+    Test.assert(Store.get("fillSettle") == d - 2 && Store.day(d - 2)["rc"] != null && Store.day(d)["rc"] == null);
     var net = openQuietly(d, run[1]);
     Test.assert(Store.get("fillSettle") == null && net.calls == 0);
-    for (var i = 0; i <= 2; i++) { Test.assert(Store.day(d - i)["rc"] != 1); }
+    Test.assert(Store.day(d - 1)["rc"] == 1 && Store.day(d)["rc"] != null);
     Test.assertEqual(Store.day(d)["rc"], SnapText.get()["r"]);
     return true;
 }
@@ -6084,9 +6088,9 @@ function aMorningReadSettlesItsOwnTwoDaysAndLeavesAFillsNightsToTheFill(logger a
     personalTransport(server);
     gateAt(now + 600);
     Test.assert(PersonalForegroundReads.sync(now + 600, null, false, true));
-    // Its own two days are settled; the fill's earlier night keeps its stale Recovery and its journal.
-    Test.assert(Store.day(d - 1)["rc"] != 1 && Store.day(d)["rc"] != 1);
-    Test.assert(Store.day(d - 2)["rc"] == 1 && Store.get("fillSettle") == d - 2 && Store.get("personalSettle") == null);
+    // Its own two days are settled; the fill's earlier night keeps its journal and waits for Recovery.
+    Test.assert(Store.day(d - 1)["rc"] != 1 && Store.day(d)["rc"] != null);
+    Test.assert(Store.day(d - 2)["rc"] == null && Store.get("fillSettle") == d - 2 && Store.get("personalSettle") == null);
     return true;
 }
 
