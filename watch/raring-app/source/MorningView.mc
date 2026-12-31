@@ -21,8 +21,9 @@ module MorningPage {
         return null;
     }
 
-    // Only Communications' BLE_* codes say the watch-to-phone link failed.
-    function phone(code) { return code < 0 && code > -200; }
+    // Communications' BLE_* codes say the watch-to-phone link failed, except -102: the request was too
+    // large to send.
+    function phone(code) { return code < 0 && code > -200 && code != -102; }
 
     function result(code) {
         if (code == 200) { return "Answered"; }
