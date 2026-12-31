@@ -61,6 +61,24 @@ In the app and face screenshot scripts an app crash fails its shot at once, with
 
 Run `nix develop .#watch -c python3 scripts/watch-icons.py --check` to check the generated face icons. Historical reference comparisons in the screenshot helpers can be run if `WATCH_COLUMN_REFERENCE_DIR` or `WATCH_EDGE_REFERENCE_DIR` points to image directories; ordinary builds and checks do not use those references.
 
+## Simulate days and weeks
+
+Both tools use invented data, a disposable signing key and a private sandbox with only loopback, and keep each run in a new folder under `.data/`.
+
+`scripts/watch-scenario.py .data/scenario/<name>` replays five weeks in about 12 minutes: a test-only app runs the collector and morning read every five simulated minutes over HTTPS to an invented Garmin server, with app restarts, late and missing nights, faults and workouts. `scripts/watch-scenario-oracle.py` judges the trace and writes `verdict.json`; run it again on an existing folder to re-judge. `--mutant` builds the app with a deliberate error that the verdict must report. It runs no face and no background scheduling.
+
+`scripts/watch-trial.py build|start|status|stop .data/trial/<name>` runs the release app and face in real time for up to 48 hours, closed, on the simulator's own background timer. Its heart rate and saved workouts are injected through the app's test hooks, because the simulator can't supply them. Run `build` and `start` in the pinned shell (`nix develop .#watch -c`); `start` stays in the foreground. It refuses to start within 30 minutes before the injected server fault or during it. A failed or stopped trial is not restarted; use a new folder.
+
+`scripts/watch-trial-judge.py <trial> <new folder>` judges a trial's checkpoints from a copy of its evidence. It writes nothing in the trial and signals no process, so it is safe while the trial runs. The trial's own checkpoints use the same judge.
+
+Both judges compare against `scripts/watch-expect.py`, which works out what the invented inputs should earn without the app's code: workout rows, each day's weighted minutes and covered time against one uninterrupted tally, Effort, lifting points, Recovery against 60 prior nights, and weight. Each comparison has a deliberately wrong control in `scripts/test-watch-scenario.py`.
+
+- A check is `passed`, `failed` or `not checked`. The real-time trial can't check weekly goals, which the app works out only when shown.
+- A failure that a confirmed app defect explains exactly is labelled as a known app failure. It still fails.
+- `stored file` results come from the simulator's storage file, which can hold values the running app does not read back; `published` results are the app's own output.
+- Exit 2: the tool failed (a dead supervisor or helper, a missed action) or the evidence is incomplete, partial or unreadable, whatever else was found. Else 1: an app check failed. Else 0: every check passed.
+- A trial's evidence is complete only with every checkpoint its schedule calls for by now, so a stopped trial is incomplete. Where the true Effort or covered time is zero, only zero passes.
+
 ## Read a watch log
 
 A sideloaded app logs only if a matching file already exists under `GARMIN/APPS/LOGS`. Create `NAME.TXT` using the basename the watch assigned the app. `RUN` marks a background or catch-up pass, and `NET personal` reports the last reply type, status and free memory. An HTTP 200 says Garmin replied, not that Raring could use the body. Match any `CIQ_LOG.YAML` record by app name and time. Keep raw logs private.
