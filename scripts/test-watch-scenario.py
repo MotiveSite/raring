@@ -11,6 +11,7 @@ import gzip
 import importlib
 import io
 import json
+import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -385,6 +386,14 @@ def check_trial():
     for name in ('sl', 'nd', 'ss', 'rh'):
         assert at_morning(lambda v, p, n=name: v[second].pop(n))['status'] == 'failed', name
 
+    def unrecorded(v, p):
+        row = copy.deepcopy(next(v[k]['as'] for k in v if k.startswith('d') and v[k].get('as'))[-1])
+        row[0] += 7
+        next(v[k]['as'] for k in v if k.startswith('d') and v[k].get('as')).append(row)
+
+    row = altered(data, asof, first_pass, good, unrecorded)['workout rows']
+    assert row['status'] == 'failed' and any('nobody recorded' in p for p in row['problems']), row
+
     check_publications(data, asof, first_pass, good)
     check_midnight(data, first_pass)
     check_exit_codes(data, asof, first_pass, good)
@@ -417,8 +426,8 @@ def check_publications(data, asof, first_pass, good):
     row = altered(data, asof, first_pass, good, lambda v, p: p.pop(0))['published values agree']
     assert row['status'] == 'not checked' and row['missing_evidence'], row
 
-    # A publication is stale past exactly STALE seconds.
-    for age, status in ((judge.STALE, 'passed'), (judge.STALE + 1, 'failed')):
+    # A publication is stale past 960 s.
+    for age, status in ((960, 'passed'), (961, 'failed')):
         def older(v, p):
             for index in (0, 1):
                 part(p, index, 1, asof - age)
@@ -664,8 +673,13 @@ def check_evidence(data, asof, first_pass, good):
         set_state(**{**state, 'status': 'failed', 'error': 'x'}, exit_code=2)
         assert quietly(trial.status, root)[0] == 2
         # A trial with nothing judged has not passed.
+        (root / 'events.jsonl').write_text('')
         set_state(status='starting')
-        assert quietly(trial.status, root)[0] == 2
+        waiting = [sys.executable, '-c', 'import sys; sys.stdin.read()', str(root)]
+        with subprocess.Popen(waiting, stdin=subprocess.PIPE) as supervisor:
+            (root / 'host.pid').write_text(str(supervisor.pid))
+            code, printed = quietly(trial.status, root)
+            assert code == 2 and 'nothing judged' in printed, printed
 
 
 def main():
