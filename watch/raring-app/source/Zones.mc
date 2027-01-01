@@ -34,8 +34,11 @@ class Tally {
     var z45 = 0;
     var samples = 0;
     var widest = 0;
-    // When the newest reading in the window was taken.
+    // When the newest reading in the window was taken, or the window's start when only the one
+    // before it counted.
     var last = 0;
+    // No reading can still arrive for this window: it is a day the collector is leaving behind.
+    var over = false;
 
     // `rest` and `max` null leave the weights out (no effort is claimed);
     // `bounds` null leaves the zone seconds out.
@@ -47,7 +50,8 @@ class Tally {
         bounds = b;
     }
 
-    // Reads the iterator until the window ends or `limit` samples are in.
+    // Reads the iterator until the window ends or `limit` samples are in, once
+    // for each Tally.
     // Returns where the pass got to: `to` when the window is done, else the
     // time of the first sample left for the next pass (this window is then
     // closed there, so no second is counted twice).
@@ -58,31 +62,41 @@ class Tally {
         var base = rest;
         var span = base != null && max != null && max > base ? max - base : null;
         var zone = bounds;
-        var n = samples;
+        var n = 0;
         var at = null as Lang.Number or Null;
         var held = null as Lang.Number or Null;
         var w = weighted;
-        var seen = covered;
-        var lo = low;
-        var hd = hard;
-        var two = z2;
-        var top = z45;
-        var wide = widest;
+        var seen = 0;
+        var lo = 0;
+        var hd = 0;
+        var two = 0;
+        var top = 0;
+        var wide = 0;
         var ring = Overnight._ring;
         var newest = Overnight._top;
         var bin = Overnight._bin;
         var sum = Overnight._sum;
         var bins = Overnight._n;
         var s = it.next();
+        // The history is oldest first, so what lies before the window is passed over once. A collector
+        // pass (its ring is open) follows one that counted up to `f`: what is left of the last reading's
+        // hold is still to count, once a later reading shows the history got past it or the window is
+        // over. A workout counts its own readings only.
+        // The longest the reading held at `at` still speaks for.
+        var left = 0;
+        while (s != null) {
+            var t = s.when.value();
+            if (t >= f) { break; }
+            left = t + Zones.HOLD - f;
+            held = s.data;
+            s = it.next();
+        }
+        if (ring != null && left > 0 && (s != null || over)) { at = f; }
         while (true) {
             var when = end;
             var stop = true;
             if (s != null) {
                 var t = s.when.value();
-                if (t < f) {
-                    s = it.next();
-                    continue;
-                }
                 if (t < end) {
                     when = t;
                     stop = n >= limit;
@@ -92,7 +106,7 @@ class Tally {
             if (at != null) {
                 var sec = when - at;
                 if (!stop && sec > wide) { wide = sec; }
-                if (sec > Zones.HOLD) { sec = Zones.HOLD; }
+                if (sec > left) { sec = left; }
                 if (sec > 0 && held != null && held >= Zones.HR_MIN && held <= Zones.HR_MAX) {
                     seen += sec;
                     if (span != null) {
@@ -111,9 +125,9 @@ class Tally {
             if (stop) { break; }
             n++;
             at = when;
-            var hr = s.data;
-            held = hr;
-            if (ring != null && hr != null && hr >= Zones.HR_MIN && hr <= Zones.HR_MAX) {
+            left = Zones.HOLD;
+            held = s.data;
+            if (ring != null && held != null && held >= Zones.HR_MIN && held <= Zones.HR_MAX) {
                 var k = when / Overnight.BIN;
                 if (k != bin) {
                     newest = Overnight.fold(ring, newest, bin, sum, bins);
@@ -121,7 +135,7 @@ class Tally {
                     sum = 0;
                     bins = 0;
                 }
-                sum += hr;
+                sum += held;
                 bins++;
             }
             s = it.next();

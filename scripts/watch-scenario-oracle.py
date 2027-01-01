@@ -221,19 +221,17 @@ def judge(root):
 
     begin = truth.runs[0] - expect.KEPT_HR
     effort = truth.tally(begin, data['end'], rest_hr, max_hr, truth.runs)
-    modelled = truth.window_tally(begin, truth.runs, rest_hr, max_hr)
     shortfall = []
     for day in days:
-        (want_t, want_c), (model_t, model_c) = effort.get(day, [0.0, 0]), modelled.get(day, [0.0, 0])
+        want_t, want_c = effort.get(day, [0.0, 0])
         got = trace['days'].get(day, {})
         t, c = got.get('t') or 0, got.get('c') or 0
         if want_c:
             shortfall.append(1 - c / want_c)
-        known = ['pass'] if abs(t - model_t) <= min(0.5, expect.slack(model_t, 0)) and abs(c - model_c) <= 60 else None
         compare('daily effort', abs(t - want_t) <= (min(max(1.0, 0.005 * want_t), 0.05 * want_t) + 0.01),
-                f'{truth.day(day)}: weighted minutes {t:.1f}, expected {want_t:.1f}', known)
+                f'{truth.day(day)}: weighted minutes {t:.1f}, expected {want_t:.1f}')
         compare('daily effort', abs(c - want_c) <= 120,
-                f'{truth.day(day)}: covered {c} s, expected {want_c} s', known)
+                f'{truth.day(day)}: covered {c} s, expected {want_c} s')
         points = expect.lifting((w['seconds'] // 60, truth.vouched(w)) for w in data['workouts']
                                 if truth.local(w['start']).date() == truth.day(day))
         compare('lifting points', abs((got.get('lf') or 0) - points) <= 0.01,
