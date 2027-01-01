@@ -42,6 +42,8 @@ module Collect {
     const ACTIVITIES_PER_RUN = 2;
     // Seconds of heart rate past which a pass with other work leaves today's night and summary to the next one.
     const LONG_READ = 3600;
+    // The history counts back from its own clock, which has moved on since `now` was read.
+    const CLOCK_SLACK = 5;
     // Older saved activities are not read on first run.
     const ACTIVITY_AGE = 14 * 86400;
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
@@ -72,8 +74,10 @@ module Collect {
 
     // Returns what `beats` read.
     function measure(now, tz) {
+        // "at": counted up to here. "by": when the newest reading counted was taken.
         var cs = Store.get("cs");
-        var at = cs instanceof Dictionary && cs["at"] instanceof Number ? cs["at"] : null;
+        if (!(cs instanceof Dictionary)) { cs = {}; }
+        var at = cs["at"] instanceof Number ? cs["at"] : null;
         var floor = now - LOOKBACK;
         var from = at == null || at < floor ? floor : at;
         var rest = Source.usualRestingHr();
@@ -84,11 +88,12 @@ module Collect {
         if (Log.changed("rest", "" + rest)) { Log.obs("rest_hr_usual", rest, rest == null ? "na" : "est", "profile.averageRestingHeartRate", now, null); }
         if (Log.changed("max", "" + max)) { Log.obs("max_hr", max, max == null ? "na" : "est", "profile.heartRateZones", now, null); }
 
-        var read = beats(now, tz, from, rest, max, hour);
+        var read = beats(now, tz, from, rest, max, hour, cs);
         var cursor = read[0];
         var done = read[1];
         if (at == null) { seedEffort(Clock.day(now, tz), Source.dailyTotals()); }
-        Store.put("cs", {"at" => cursor});
+        cs["at"] = cursor;
+        Store.put("cs", cs);
         if (done) { stepCredit(now, tz, read[2], read[3]); }
         return read;
     }
@@ -97,7 +102,7 @@ module Collect {
     // day summaries: [where it reached, whether that was `now`, minutes under
     // 30% of reserve, seconds covered]. Its working objects end with the call,
     // so they don't sit under what the pass keeps afterwards.
-    function beats(now, tz, from, rest, max, hour) {
+    function beats(now, tz, from, rest, max, hour, cs) {
         var cursor = from;
         var done = true;
         var low = 0;
@@ -112,8 +117,12 @@ module Collect {
             if (end > now) { end = now; }
             var tally = new Tally(cursor, end, rest, max, null);
             tally.over = end < now;
-            // From one hold back: the reading before the cursor may still speak past it.
-            var it = Source.hr(cursor - Zones.HOLD, now);
+            // The newest reading before the cursor may still speak past it. Ask from its time, never
+            // more than a hold back: a whole hold of dense readings is too dear for the watchdog.
+            var by = cs["by"];
+            var back = by == null ? cursor : by - CLOCK_SLACK;
+            if (back < cursor - Zones.HOLD) { back = cursor - Zones.HOLD; }
+            var it = Source.hr(back, now);
             var reached = end;
             if (it == null) {
                 if (Log.changed("hr", hour)) { Log.obs("hr", null, "na", "SensorHistory.getHeartRateHistory", now, null); }
@@ -122,6 +131,7 @@ module Collect {
                 if (reached <= cursor) { reached = end; }
             }
             if (!weigh) { break; }
+            if (tally.samples > 0) { cs["by"] = tally.last; }
             var dd = Store.dayOrNew(d);
             dd["t"] = Score.num(dd["t"]) + tally.weighted;
             dd["c"] = Score.num(dd["c"]) + tally.covered;

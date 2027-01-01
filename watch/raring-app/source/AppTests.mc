@@ -238,6 +238,12 @@ module PassFeed {
     var lag;
     var varied;
     var holes;
+    // What the last read asked for, and how far past it the history began, the clock having moved on.
+    var asked;
+    var skew;
+    // The offset of a reading with no value, and whether each time holds a second, different reading.
+    var blank;
+    var twice;
 
     function begin(from, to, spacing) {
         fresh();
@@ -247,6 +253,9 @@ module PassFeed {
         lag = 0;
         varied = true;
         holes = [];
+        skew = 0;
+        blank = null;
+        twice = false;
         Store.put("cs", {"at" => from});
         Source.feed = new Lang.Method(PassFeed, :feed);
         Source.stepsFeed = 0;
@@ -258,6 +267,8 @@ module PassFeed {
     }
 
     function feed(from, now) {
+        asked = from;
+        from += skew;
         var t = from <= start ? start : start + (from - start + every - 1) / every * every;
         return new PassIter(t, now - lag < stop ? now - lag : stop);
     }
@@ -265,10 +276,13 @@ module PassFeed {
     // One uninterrupted tally up to `to` of every reading, however late it came.
     function whole(to) {
         var late = lag;
+        var moved = skew;
         lag = 0;
+        skew = 0;
         var t = new Tally(start, to, Source.usualRestingHr(), Source.maxHr(), null);
         t.consume(feed(start, to), 100000);
         lag = late;
+        skew = moved;
         return t;
     }
 
@@ -314,11 +328,17 @@ module PassFeed {
 class PassIter {
     var _t;
     var _last;
+    var _again = null;
     function initialize(t, last) {
         _t = t;
         _last = last;
     }
     function next() {
+        var again = _again;
+        if (again != null) {
+            _again = null;
+            return new FakeSample(again, 140);
+        }
         while (_t <= _last) {
             var t = _t;
             _t += PassFeed.every;
@@ -328,7 +348,9 @@ class PassIter {
                 if (s >= PassFeed.holes[i][0] && s < PassFeed.holes[i][1]) { held = false; }
             }
             if (held) {
-                return new FakeSample(t, !PassFeed.varied || (t - PassFeed.start) / PassFeed.every % 5 == 0 ? 165 : 110);
+                if (PassFeed.twice) { _again = t; }
+                var bpm = !PassFeed.varied || (t - PassFeed.start) / PassFeed.every % 5 == 0 ? 165 : 110;
+                return new FakeSample(t, PassFeed.blank == t - PassFeed.start ? null : bpm);
             }
         }
         return null;
@@ -494,6 +516,53 @@ function appSampleLimitedPassesCountEachSecondOnce(logger as Test.Logger) as Boo
     var one = PassFeed.whole(Store.get("cs")["at"]);
     Test.assert(passes == 6 && Store.day(d)["c"] == one.covered);
     Test.assert((Store.day(d)["t"] - one.weighted).abs() < 0.05);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appAPassAsksBackOnlyToTheNewestReadingItCounted(logger as Test.Logger) as Boolean {
+    // Reading a whole hold of dense history again on every pass is too dear for the watchdog.
+    var tz = Clock.offset(T0);
+    var d = Clock.day(T0, tz);
+    PassFeed.begin(T0, T0 + 600, 10);
+    Collect.measure(T0 + 317, tz);
+    Collect.measure(T0 + 617, tz);
+    Test.assertEqual(T0 + 310 - Collect.CLOCK_SLACK, PassFeed.asked);
+    // The cursor is a whole hold past the newest reading: nothing further back than that is asked for.
+    PassFeed.begin(T0, T0 + 600, 10);
+    Collect.measure(T0 + 900, tz);
+    Collect.measure(T0 + 1200, tz);
+    Test.assertEqual(T0 + 720 - Zones.HOLD, PassFeed.asked);
+    // A cursor saved before readings' times were: nothing behind it is read or credited.
+    PassFeed.begin(T0, T0 + 900, 60);
+    PassFeed.varied = false;
+    Store.put("cs", {"at" => T0 + 317});
+    Collect.measure(T0 + 617, tz);
+    Test.assertEqual(T0 + 317, PassFeed.asked);
+    Test.assertEqual(617 - 360, Store.day(d)["c"]);
+    Collect.measure(T0 + 917, tz);
+    Test.assertEqual(T0 + 600 - Collect.CLOCK_SLACK, PassFeed.asked);
+    Test.assertEqual(917 - 360, Store.day(d)["c"]);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
+function appTheNewestReadingIsCarriedWhateverItHolds(logger as Test.Logger) as Boolean {
+    // The history begins a few seconds after the time asked for.
+    PassFeed.begin(T0, T0 + 1800, 60);
+    PassFeed.skew = 4;
+    Store.put("cs", {"at" => T0 - 5});
+    PassFeed.run(T0 + 317, 300, T0 + 2117);
+    // The newest reading before a pass has no value.
+    PassFeed.begin(T0, T0 + 900, 10);
+    PassFeed.blank = 310;
+    PassFeed.run(T0 + 317, 300, T0 + 1217);
+    // Two readings at each time.
+    PassFeed.begin(T0, T0 + 1800, 60);
+    PassFeed.twice = true;
+    PassFeed.run(T0 + 317, 300, T0 + 2117);
     PassFeed.end();
     return true;
 }
