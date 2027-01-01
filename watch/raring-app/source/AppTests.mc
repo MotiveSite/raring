@@ -392,9 +392,12 @@ function appSplitPassesLeaveRealGapsEmpty(logger as Test.Logger) as Boolean {
         PassFeed.varied = false;
         PassFeed.holes = [[240, 480], [600, 780], [1500, 2700]];
         var cursor = PassFeed.run(T0 + 300 + at[i], 300, T0 + 3900 + at[i]);
+        // No reading follows the one at the hour, so the pass that first read it counted what had
+        // passed of its hold and the rest waits. A pass exactly on it reads it the next time.
+        var end = 3600 + (at[i] == 0 ? Zones.HOLD : at[i]);
+        Test.assertEqual(T0 + end, cursor);
         // Holes of four, three and twenty minutes, less the hold of the reading before each.
-        Test.assertEqual(T0 + 3600 + Zones.HOLD, cursor);
-        Test.assertEqual(3600 + Zones.HOLD - 180 - 120 - 1140, Store.day(d)["c"]);
+        Test.assertEqual(end - 180 - 120 - 1140, Store.day(d)["c"]);
     }
     PassFeed.end();
     return true;
@@ -450,6 +453,22 @@ function appLateReadingsAreNotCountedTwice(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function appAPassWithNoNewReadingLeavesALateOneToBeRead(logger as Test.Logger) as Boolean {
+    // The app is opened while the reading at 360 s is still on its way: the cursor waits, so the
+    // reading is read when it arrives, and reaches the night's bins.
+    PassFeed.begin(T0, T0 + 3600, 60);
+    var tz = Clock.offset(T0);
+    Test.assertEqual(T0 + 347, Collect.measure(T0 + 347, tz)[0]);
+    PassFeed.lag = 30;
+    Test.assertEqual(T0 + 347, Collect.measure(T0 + 380, tz)[0]);
+    PassFeed.lag = 0;
+    Test.assertEqual(T0 + 410, Collect.measure(T0 + 410, tz)[0]);
+    Test.assertEqual(410, Store.day(Clock.day(T0, tz))["c"]);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
 function appSampleLimitedPassesCountEachSecondOnce(logger as Test.Logger) as Boolean {
     // A dense backlog read a limit at a time, some limits ending between readings of a hold.
     PassFeed.begin(T0, T0 + 1800, 1);
@@ -479,7 +498,7 @@ function appAWorkoutCountsNoReadingFromBeforeItsStart(logger as Test.Logger) as 
     // The ring of overnight bins takes a pass's own readings, not the one carried into it.
     Overnight.open();
     var next = new Tally(T0, T0 + 10, 50, 190, null);
-    next.consume(PassFeed.feed(T0 - Zones.HOLD, T0 + 10), 360);
+    next.consume(PassFeed.feed(T0 - Zones.HOLD, T0 + 60), 360);
     Test.assert(next.covered == 10 && next.samples == 0 && Overnight._n == 0);
     Overnight.close();
     PassFeed.end();

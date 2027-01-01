@@ -74,21 +74,31 @@ class Tally {
         var sum = Overnight._sum;
         var bins = Overnight._n;
         var s = it.next();
+        // The history is oldest first, so what lies before the window is passed over once. A collector
+        // pass (its ring is open) follows one that counted up to `f`: what is left of the last reading's
+        // hold is still to count, once a later reading shows the history got past it. A workout counts
+        // its own readings only.
+        var before = null;
+        while (s != null && s.when.value() < f) {
+            before = s;
+            s = it.next();
+        }
+        if (ring != null && before != null && s != null) {
+            var t = before.when.value();
+            if (t > f - Zones.HOLD) {
+                // Starting the hold late by what the earlier pass took lets the loop below clip it.
+                var next = s.when.value();
+                var late = (next < end ? next : end) - t - Zones.HOLD;
+                at = late > 0 ? f + late : f;
+                held = before.data;
+                last = t;
+            }
+        }
         while (true) {
             var when = end;
             var stop = true;
             if (s != null) {
                 var t = s.when.value();
-                if (t < f) {
-                    // A collector pass (its ring is open) follows an earlier one, so what is left of the last
-                    // reading's hold is still to count. A workout counts its own readings only.
-                    if (ring != null && n == 0 && t > f - Zones.HOLD) {
-                        at = t;
-                        held = s.data;
-                    }
-                    s = it.next();
-                    continue;
-                }
                 if (t < end) {
                     when = t;
                     stop = n >= limit;
@@ -99,8 +109,6 @@ class Tally {
                 var sec = when - at;
                 if (!stop && sec > wide) { wide = sec; }
                 if (sec > Zones.HOLD) { sec = Zones.HOLD; }
-                // An earlier pass counted the part before the window.
-                if (at < f) { sec -= f - at; }
                 if (sec > 0 && held != null && held >= Zones.HR_MIN && held <= Zones.HR_MAX) {
                     seen += sec;
                     if (span != null) {
@@ -140,7 +148,7 @@ class Tally {
         Overnight._n = bins;
         to = end;
         samples = n;
-        if (at != null) { last = at; }
+        if (n > 0) { last = at; }
         weighted = w;
         covered = seen;
         low = lo;
