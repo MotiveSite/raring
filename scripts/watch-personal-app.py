@@ -1339,9 +1339,13 @@ def consumer_tests(runner, root, path):
         exclude(prg, (*key_check.FIXTURE_SYMBOLS, 'PersonalServiceTransport', 'personal.connectapi.garmin.com'))
         runner.require(any(key_check.contains(data, CONSUMER_ID) or bytes.fromhex(CONSUMER_ID) in data
                            for data in package_parts(prg)), 'private face identity missing')
-        with key_check.process(['simulator'], cwd=prg.parent) as sim, tempfile.TemporaryFile() as log:
+        # A watch of its own: the suite's earlier launches leave Raring installed on theirs, publishing to the face.
+        watch = prg.parent / 'watch'
+        watch.mkdir(mode=0o700)
+        env = {**os.environ, 'TMPDIR': str(watch)}
+        with key_check.process(['simulator'], env=env, cwd=prg.parent) as sim, tempfile.TemporaryFile() as log:
             key_check.wait_for_listener(sim)
-            result = subprocess.run(['monkeydo', str(prg), runner.DEVICE, '-t'], cwd=prg.parent,
+            result = subprocess.run(['monkeydo', str(prg), runner.DEVICE, '-t'], cwd=prg.parent, env=env,
                                     stdout=log, stderr=subprocess.STDOUT, timeout=90)
             log.seek(0)
             data = log.read()
