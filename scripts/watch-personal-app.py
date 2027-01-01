@@ -35,7 +35,8 @@ STORED_LEADS = {'closed-faults-off': 0, **{f'closed-faults-{lead}': lead for lea
 REMINDER_LEADS = {f'closed-reminder-{lead}': lead for lead in (30, 60, 90)}
 # Whether the SDK delivers a reply depends on where the heap's free blocks fall, which a prober's reading
 # doesn't show: these turns run again with the service holding more, and every size has to deliver.
-# 104 B is a size a reply has failed at between those steps.
+# 104 B is a size a reply has failed at between those steps. The sizes are the added array's: its header and
+# the service's field for it put 48 B more than that in the heap.
 LAYOUT_EXTRA = (0, 104, *range(128, 1025, 128))
 # Short sequences that end in a measured resume, with every saved choice, -1 for none: a finished morning's
 # two-hour recheck, and a morning whose HRV was not ready (204) or failed, at the next pass.
@@ -1619,8 +1620,9 @@ def held_control(runner, root, config, case, plain, held):
 
 def controls(runner, root, cases=CONTROL_CASES):
     """Checks the probed spare against memory held in the unprobed service: for each case, the most it can
-    hold and still deliver everything, and the least it cannot, in 8 B steps. Fails when the two differ by
-    more than a step, and when nothing made a control run out."""
+    hold and still deliver everything, and the least it cannot, in 8 B steps. Fails unless the probed figure
+    is exactly what direct delivery holds (a lower bound may not exceed it), and when nothing made a control
+    run out."""
     measured = suite(runner, root, cases=cases)
     config = Path.home() / '.Garmin/ConnectIQ/simulator.ini'
     summary, failed = {}, []
@@ -1658,9 +1660,8 @@ def controls(runner, root, cases=CONTROL_CASES):
         entry = probed[label]
         at_least = entry.get('checked_by') or any(
             more for value, more in zip(entry['reply_spare_bytes'], entry['spare_is_a_lower_bound']) if value == spare)
-        if spare - passed[1] > FIXTURE.SPARE_STEP or not at_least and passed[1] - spare > FIXTURE.SPARE_STEP:
-            failed.append(f'{case}: the probed spare {spare} and the held control {passed[1]} differ by more than '
-                          f'{FIXTURE.SPARE_STEP} B')
+        if spare > passed[1] or not at_least and spare != passed[1]:
+            failed.append(f'{case}: the probed spare is {spare} and direct delivery holds {passed[1]}')
     measured['controls'] = summary
     for problem in failed:
         print(f'control failed: {problem}', flush=True)
@@ -1669,8 +1670,8 @@ def controls(runner, root, cases=CONTROL_CASES):
 
 
 def floor_control(runner, root, config, case, plain):
-    """The floor checked directly, for a case the prober can't measure: the unprobed service has to deliver
-    every reply while holding SPARE_FLOOR more in its measured turns. Returns None if it doesn't."""
+    """The floor, delivered directly: the unprobed service has to finish the case, every reply delivered and
+    processed, while holding SPARE_FLOOR more in its measured turns. Returns None if it doesn't."""
     try:
         extra = held_control(runner, root, config, case, plain, SPARE_FLOOR - HELD_HEADER)
         if extra is None or min(extra) < SPARE_FLOOR:
@@ -1679,8 +1680,7 @@ def floor_control(runner, root, config, case, plain):
         scan_evidence(str(error).encode())
         print(f'{case}: the held control failed: {error}', flush=True)
         return None
-    print(f'{case}: every reply arrived while the unprobed service held {SPARE_FLOOR} B more: at least the floor, '
-          f'not measured further; goal {SPARE_GOAL} not met', flush=True)
+    print(f'{case}: delivered directly while the unprobed service held {min(extra)} B more', flush=True)
     return {turn.label: {'requests': 0, 'minimum_spare_bytes': SPARE_FLOOR, 'checked_by': 'held control'}
             for turn in CLOSED[case] if turn.measure}
 
@@ -1743,6 +1743,10 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
                     if results[baseline] in bad:
                         continue
                 results[label] = run_stored_case(runner, root, config, case, theme, results.get(baseline))
+                # The probe times one delivery at a time; the floor also has to hold for the whole case.
+                if case.endswith('-spare') and fed(case) == fed(base) and not floor_control(
+                        runner, root, config, base, results[f'{base}-{theme}']):
+                    raise ValueError(f'{label}: the unprobed service does not deliver while holding {SPARE_FLOOR} B more')
             except (ValueError, subprocess.TimeoutExpired) as error:
                 message = str(error) if isinstance(error, ValueError) else 'private case timed out'
                 scan_evidence(message.encode())
@@ -1752,6 +1756,8 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
                     print(f'{label}: the prober could not measure: {message}', flush=True)
                     checked = floor_control(runner, root, config, base_case(case), unprobed)
                     if checked:
+                        print(f'{label}: at least {SPARE_FLOOR} B spare, not measured further; goal {SPARE_GOAL} not met',
+                              flush=True)
                         results[label] = checked
                         continue
                 print(f'{label}: failed: {message}', flush=True)

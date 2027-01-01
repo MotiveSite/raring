@@ -100,9 +100,11 @@ class Controls(unittest.TestCase):
             self.assertEqual((summary['held_and_delivered'], summary['held_and_refused']),
                              (limit // 8 * 8, limit // 8 * 8 + 8), (probed, limit))
 
-    def test_a_probed_figure_more_than_a_step_from_the_held_one_fails(self):
-        for limit, failures in ((1200, 0), (1208, 0), (1192, 0), (1184, 1), (1216, 1), (1016, 1)):
+    def test_a_probed_figure_has_to_be_what_direct_delivery_holds(self):
+        for limit, failures in ((1200, 0), (1208, 1), (1192, 1), (1248, 1), (1016, 1)):
             self.assertEqual(len(self.check(1200, limit)[1]), failures, limit)
+        # One step over the floor on the probe and under it directly.
+        self.assertEqual(len(self.check(1024, 1016)[1]), 1)
 
     def test_a_control_that_never_runs_out_is_not_a_pass(self):
         summary, failed = self.check(1200, 1_000_000)
@@ -146,6 +148,28 @@ class Controls(unittest.TestCase):
             for delivers in (None, 1016):
                 self.assertEqual(self.floor(message, delivers), ({'passed': False}, [1000]))
         self.assertEqual(self.floor('resume: foreground: symbol not found', 1024), ({'passed': False}, []))
+
+    def test_a_probed_case_passes_only_if_the_floor_is_also_delivered_directly(self):
+        def run(runner, root, config, case, theme, twin):
+            return {'representative': {'requests': 6, 'minimum_spare_bytes': 1296}}
+
+        for delivers, passed in ((1024, True), (1016, False), (None, False)):
+            with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                    mock.patch.object(app, 'run_case', side_effect=run), mock.patch.object(app, 'scan_evidence'), \
+                    mock.patch.object(app, 'held_control', return_value=delivers and [delivers]) as held:
+                (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+                outcome = app.suite(Runner, Path(home), ('closed-structured',))
+            self.assertEqual(outcome['closed-structured-spare-light'] != {'passed': False}, passed, delivers)
+            self.assertEqual(held.call_count, 1)
+
+    def test_each_probed_baseline_is_held_once_and_on_its_own_heart_rate_source(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                mock.patch.object(app, 'run_case', side_effect=lambda runner, root, config, case, theme, twin: {'case': case}), \
+                mock.patch.object(app, 'floor_control', return_value=True) as floor:
+            (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+            app.suite(Runner, Path(home), ('closed-faults', 'closed-recheck'))
+        self.assertEqual([(call.args[3], call.args[4]['case']) for call in floor.call_args_list],
+                         [('closed-faults', 'closed-faults'), ('closed-recheck', 'closed-recheck')])
 
     def test_a_control_holds_only_in_its_measured_turn(self):
         with mock.patch.dict(app.CLOSED):
@@ -267,7 +291,7 @@ class Selection(unittest.TestCase):
             return {'fed': app.fed(case)}
 
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
-                mock.patch.object(app, 'run_case', side_effect=run):
+                mock.patch.object(app, 'run_case', side_effect=run), mock.patch.object(app, 'floor_control', return_value=True):
             (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
             outcome = app.suite(Runner, Path(home), ('closed-faults',))
         self.assertTrue(outcome['closed-faults-feed-spare-light']['fed'])
