@@ -537,7 +537,10 @@ module Data {
         if (_stress != null && nowSec - _stressAt < 900 && _stressAt >= midnight) { return _stress; }
         if (!(Toybox has :SensorHistory) || !(SensorHistory has :getStressHistory)) { return null; }
         if (midnight >= nowSec) { return null; }
-        var it = SensorHistory.getStressHistory({:period => new Time.Duration(nowSec - midnight)});
+        // A period shorter than one sample is a fatal Invalid Value, so ask for at
+        // least an hour; the loop skips what came before midnight.
+        var span = nowSec - midnight < 3600 ? 3600 : nowSec - midnight;
+        var it = SensorHistory.getStressHistory({:period => new Time.Duration(span)});
         var s = it == null ? null : it.next();
         var hit = 0;
         var seen = 0;

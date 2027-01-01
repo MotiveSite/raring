@@ -3,6 +3,7 @@ import Toybox.Complications;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 (:test :privateConsumer)
@@ -116,6 +117,19 @@ function faceShowsExertionAndTheAimWhenTheAppCouldNotReadRecovery(logger as Test
         view.onHide();
         DEMO = old;
     }
+}
+
+(:test)
+function stressReadJustAfterMidnightDoesNotCrash(logger as Test.Logger) as Boolean {
+    var now = Time.now().value();
+    // A history period under one sample is a fatal error, not an exception.
+    var ages = [1, 179, 180];
+    for (var i = 0; i < ages.size(); i++) {
+        Data._stress = null;
+        Data.watchStress(now, now - ages[i]);
+    }
+    Data._stress = null;
+    return true;
 }
 
 (:test)

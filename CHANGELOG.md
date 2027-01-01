@@ -4,6 +4,7 @@
 
 - In the watch app, Recovery now compares last night with up to 60 nights before it instead of 59, so a score can differ a little from before. Scores you have already seen stay as they were.
 - In the watch app, a night whose sleep or HRV arrived late, or that was missed while the watch was away from your phone, is now read by itself when you open Raring, even while last night is still on its way. Its missing Recovery score is filled in and sleep debt is worked out again. Recovery scores you have already seen stay as they were. A late night also counts towards Sleep need met for its week, so the figure for a week that has ended can change or appear.
+- Raring Face no longer crashes just after midnight.
 - In the watch app, Bigger picture no longer crashes when you weigh in nearly every day: with more than about 80 days of readings, its overview and Weight pages could run past the watch's time limit.
 - In the watch app, Exertion no longer leaves out some of your heart rate between one check and the next, so the same day can read a little higher than before.
 - In the watch app, Stress's Last hour no longer calls an old gap current, says "Couldn't read history" when it cannot refresh an old chart, and where it read "Gap" now says "No history" with the times when the chart ends early, or "No readings" for a gap inside it.
