@@ -147,8 +147,10 @@ class MorningView extends WatchUi.View {
         // The day heads the page.
         Pages.RecoveryPages.title(dc, lines[0].equals("Today") ? "This morning" : lines[0]);
         if (rows.size() > 1) { Draw.scroll(dc, page, rows.size()); }
+        // A new morning's row can take this page's place while its failures are open.
+        var fails = failed ? Pages.MorningPage.failures(r) : null;
+        failed = fails != null;
         if (failed) {
-            var fails = Pages.MorningPage.failures(r);
             Draw.centre(dc, 70, "Closed app", 22, Draw.ink);
             for (var i = 0; i < fails.size(); i++) { Draw.centre(dc, 108 + 30 * i + 8 * (i / 2), fails[i], 22, Draw.ink); }
             return;

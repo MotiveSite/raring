@@ -554,6 +554,68 @@ function detailsOpenTheClosedFailuresWhenThereAreAny(logger as Test.Logger) as B
     return true;
 }
 
+// This morning with last night's closed failures open, late at night on `d`.
+(:debug)
+function openFailures(net, d) {
+    closedRead(net, local(d, 23, 30), 1, Communications.BLE_REQUEST_TOO_LARGE, null);
+    var view = new Pages.MorningPage.MorningView();
+    var input = new Pages.MorningPage.MorningDelegate(view);
+    Test.assert(pressStart(input) && pressStart(input) && view.failed && wrote(view, "sleep -102"));
+    return view;
+}
+
+// A new morning's row, with no failures, took the page's place: its details, and Back goes on as from them.
+(:debug)
+function assertFellBackToDetails(view) {
+    var input = new Pages.MorningPage.MorningDelegate(view);
+    Test.assertEqual(2, Pages.MorningPage.rows().size());
+    Test.assert(wrote(view, "This morning") && !wrote(view, "Closed app") && !view.failed && view.details && view.page == 0);
+    // Nothing is behind these details, and the morning before still opens its failures.
+    Test.assert(pressStart(input) && view.details && !view.failed);
+    input.onNextPage();
+    Test.assert(view.page == 1 && pressStart(input) && view.failed && wrote(view, "sleep -102"));
+    input.onBack();
+    Test.assert(view.details && !view.failed && view.page == 1);
+    input.onPreviousPage();
+    input.onBack();
+    Test.assert(!view.details && view.page == 0 && wrote(view, "Sleep data"));
+}
+
+(:test)
+function openFailuresGiveWayToTheAppsOwnNewMorning(logger as Test.Logger) as Boolean {
+    var net = heldNights();
+    var d = PersonalReads.today(Nav.clock);
+    try {
+        var view = openFailures(net, d);
+        var t = local(d + 1, 6, 0);
+        gateAt(t);
+        Test.assert(PersonalForegroundReads.opening(t, null));
+        assertFellBackToDetails(view);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}
+
+(:test)
+function openFailuresGiveWayToAClosedPassAfterMidnight(logger as Test.Logger) as Boolean {
+    var net = heldNights();
+    var d = PersonalReads.today(Nav.clock);
+    try {
+        var view = openFailures(net, d);
+        gateAt(local(d + 1, 0, 5));
+        PersonalReads.morning(local(d + 1, 0, 5), null, false, true);
+        assertFellBackToDetails(view);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}
+
 (:test)
 function syncNowKeepsWhatTheClosedReadsEndedOn(logger as Test.Logger) as Boolean {
     var net = heldMorning(6, 0);
