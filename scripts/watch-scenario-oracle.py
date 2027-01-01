@@ -21,6 +21,10 @@ from pathlib import Path
 
 expect = importlib.import_module('watch-expect')
 garmin, plan = expect.garmin, expect.plan
+# The closed app looks at a finished night once more this long after, and reads the night before with it.
+RECHECK = 2 * 3600
+# How long an open may take to read and score what it finds.
+OPEN_DRAIN = 15 * 60
 CATEGORIES = ('run', 'workout rows', 'weekly goals', 'daily effort', 'lifting points', 'score timing',
               'score inputs', 'score value', 'baseline nights', 'nights imported', 'weight')
 
@@ -88,6 +92,46 @@ class Scenario(expect.Truth):
         passes = [t for t in range(data['first_pass'], data['end'] + 1, 300)
                   if not any(a <= t < b for a, b in data['off'])]
         self.runs = sorted(passes + [e[0] for e in data['events'] if e[1] in ('receipt', 'open')])
+        unreachable = data.get('away', []) + [[f['from'], f['to']] for f in data.get('faults', [])]
+        self.opens = [e[0] for e in data['events']
+                      if e[1] == 'open' and not any(a <= e[0] < b for a, b in unreachable)]
+
+    def held(self, day, kind):
+        """When the app first holds `kind` of the night ending on `day`, or None if it never reads it."""
+        # The first import reads NIGHTS dates, the day of setup among them.
+        if day <= self.first - timedelta(days=expect.NIGHTS):
+            return None
+        ready = self.ready(day, (kind,))
+        if ready is None or self.local(ready).date() <= day:
+            return ready
+        # A night that arrives on a later day is read by an open, from two days before setup on. Closed, only
+        # the read of the next day's night takes it along: when that first finds sleep, and at its one recheck.
+        after = day + timedelta(days=1)
+        found, complete = self.due(after, ('sleep',)), self.due(after)
+        closed = [t for t in (found, None if complete is None else complete + RECHECK)
+                  if t is not None and self.local(t).date() == after]
+        opens = [t for t in self.opens if day >= self.first - timedelta(days=2)
+                 and 0 < (self.local(t).date() - day).days < expect.NIGHTS]
+        return min((t for t in closed + opens if t >= ready), default=None)
+
+    def expected_night(self, day, by, drop_late=False):
+        # The watch keeps today and NIGHTS dates before it: an older night is gone when a late one is scored.
+        if day < self.local(by).date() - timedelta(days=expect.NIGHTS):
+            return [None] * 4
+        sleep, hrv, need, low, _ = self.night(day)
+
+        def has(kind):
+            at = self.held(day, kind)
+            return at is not None and at <= by
+
+        slept = has('sleep')
+        return [hrv if has('hrv') else None, low if slept else None, sleep if slept else None,
+                need if slept else None]
+
+    def score(self, got, day, by):
+        # The failures the shared rules can name here are fixed, so a difference is unexplained.
+        documented, labels = super().score(got, day, by)
+        return documented, [] if labels == [] else None
 
     def vouched(self, work):
         receipt = work.get('receipt')
@@ -201,20 +245,21 @@ def judge(root):
         when = truth.day(day)
         ready = truth.ready(when)
         got = trace['scores'].get(day)
-        if ready is None or ready >= data['end']:
-            if ready is None:
+        held = [truth.held(when, kind) for kind in ('sleep', 'hrv')]
+        held = None if None in held else max(held)
+        if held is None or held >= data['end']:
+            if held is None:
                 compare('score timing', got is None,
-                        f"{when}: scored {got and got['rc']} although a reading never arrived")
+                        f"{when}: scored {got and got['rc']} although the app never reads both")
             continue
         compare('score timing', got is not None,
-                f'{when}: never scored, though both readings were readable from {truth.stamp(ready)}',
-                ['late'] if truth.late(when) else None)
+                f'{when}: never scored, though the app could read both readings from {truth.stamp(held)}')
         if got is None:
             continue
         delay = got['at'] - ready
         latency[str(when)] = round(delay / 60)
         compare('score timing', delay >= 0, f'{when}: scored {-delay // 60} min before both readings existed')
-        compare('score timing', got['at'] <= truth.due(when),
+        compare('score timing', got['at'] <= (truth.due(when) if held == ready else held + OPEN_DRAIN),
                 f"{when}: scored {delay // 60} min after the readings were readable "
                 f"({truth.stamp(ready)} to {truth.stamp(got['at'])})")
         sleep, hrv, need, low, _ = truth.night(when)
@@ -225,17 +270,11 @@ def judge(root):
         compare('score value', got['rc'] == documented,
                 f"{when}: Recovery {got['rc']}, the documented formula gives {documented}", labels or None)
 
-        def nights(window, drop_late):
-            return sum(truth.expected_night(when - timedelta(days=back), got['at'], drop_late)[0] is not None
-                       for back in range(1, window + 1))
-
-        held = sum(night[0] is not None for night in trace['bases'].get(day, []))
-        explained = next((labels for window, drop_late, labels in
-                          ((expect.NIGHTS - 1, False, ['59']), (expect.NIGHTS, True, ['late']),
-                           (expect.NIGHTS - 1, True, ['59', 'late'])) if held == nights(window, drop_late)), None)
-        compare('baseline nights', held == nights(expect.NIGHTS, False),
-                f'{when}: scored over {held} of the {nights(expect.NIGHTS, False)} nights readable by then',
-                explained)
+        counted_nights = sum(night[0] is not None for night in trace['bases'].get(day, []))
+        readable = sum(truth.expected_night(when - timedelta(days=back), got['at'])[0] is not None
+                       for back in range(1, expect.NIGHTS + 1))
+        compare('baseline nights', counted_nights == readable,
+                f'{when}: scored over {counted_nights} of the {readable} nights the app held by then')
     counted['scored'] = len(latency)
     counted['minutes_from_readable_to_score'] = latency
 
@@ -245,12 +284,11 @@ def judge(root):
         sleep, hrv, need, low, _ = truth.night(when)
         for field, kind, want, slack in (('hv', 'hrv', hrv, 0), ('sl', 'sleep', sleep, 0),
                                          ('nd', 'sleep', need, 0), ('rh', 'sleep', low, 1)):
-            ready = truth.ready(when, (kind,))
-            if ready is None or ready >= data['end'] - 86400:
+            at = truth.held(when, kind)
+            if at is None or at >= data['end'] - 86400:
                 continue
             compare('nights imported', got.get(field) is not None and abs(got[field] - want) <= slack,
-                    f'{when}: {field}={got.get(field)}, expected {want}, delivered {truth.stamp(ready)}',
-                    ['late'] if got.get(field) is None and truth.late(when, (kind,)) else None)
+                    f'{when}: {field}={got.get(field)}, expected {want}, readable from {truth.stamp(at)}')
 
     for day in days:
         when = truth.day(day)

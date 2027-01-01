@@ -169,17 +169,18 @@ class ScenarioRun {
         Collect.run(t);
         PersonalReads.morning(t, method(:answered), false, true);
         Remind.check(t);
-        watch(t);
+        watch(t, 2);
     }
 
     function answered(code, nights) as Void {}
 
     // Prints each day's Recovery the first time a pass or a reply leaves one, with the nights behind it.
-    function watch(t) {
+    // `back` is how many days before today can have gained a score: an open repairs far ones.
+    function watch(t, back) {
         var today = Clock.day(t, Clock.offset(t));
         var seen = Store.get("scenSeen");
         if (!(seen instanceof Array)) { seen = []; }
-        for (var d = today - 2; d <= today; d++) {
+        for (var d = today - back; d <= today; d++) {
             if (d < ScenarioData.FIRST_DAY || seen.indexOf(d) >= 0) { continue; }
             var dd = Store.readDay(Store.dayKey(d));
             if (dd == null || dd["rc"] == null) { continue; }
@@ -249,7 +250,7 @@ class ScenarioRun {
             _doing = [kind, 2, _doing[2]];
             return;
         }
-        // The next visit fills a recent night that has a sleep window and no resting heart rate.
+        // The next visit reads what earlier nights lack, sleep, HRV and resting heart rate.
         if (step == 2 && kind.equals("open")) {
             PersonalForegroundReads.fill(t, method(:filled), false, true);
             _doing = [kind, 3, _doing[2]];
@@ -260,7 +261,7 @@ class ScenarioRun {
         System.println("SCEN " + kind + " finished imported=" + Store.get("historyImported") + " through=" +
             Store.get("personalThrough"));
         PersonalForegroundReads.clearMorning();
-        watch(t);
+        watch(t, 60);
         Store.flush();
         Store.keep = false;
         _doing = null;

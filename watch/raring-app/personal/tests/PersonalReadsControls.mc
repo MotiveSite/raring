@@ -281,9 +281,10 @@ class PersonalReadsControlRun {
         if (!check(q["end"] == _day && q["revision"] == 3 && Store.get(PersonalReads.STOPPED) == null,
                 "renewal did not rebind the original cursor")) { return; }
         _net.deliver(200, PersonalFixture.token());
-        if (!check(sleepWindow(first + 3, 1), "rolling retention used expired dates")) { return; }
+        // Three days on, the oldest date the watch still keeps is 60 before today.
+        if (!check(sleepWindow(first + 2, 1), "rolling retention used expired dates")) { return; }
         _net.deliver(-403, null);
-        if (!check(_code == -403 && Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 3 && !PersonalReads.stopped(),
+        if (!check(_code == -403 && Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 2 && !PersonalReads.stopped(),
                 "failed renewal read advanced cursor or stopped sync")) { return; }
         tick(60);
         var now = Connect.clock;
@@ -389,8 +390,9 @@ class PersonalReadsControlRun {
         tick(60);
         _day = PersonalReads.today(Connect.clock);
         var yesterday = _day - 1;
-        for (var d = _day - 60; d < yesterday; d++) {
-            Store.putDay(d, {"hv" => d < _day - 30 ? 40 : 64, "rh" => 52, "sl" => 420, "nd" => 420, "nb" => 420});
+        // Today's save drops the oldest of yesterday's sixty prior nights.
+        for (var d = _day - 61; d < yesterday; d++) {
+            Store.putDay(d, {"hv" => d < _day - 31 ? 40 : 64, "rh" => 52, "sl" => 420, "nd" => 420, "nb" => 420});
         }
         var night = {"hv" => 64, "sl" => 420, "nd" => 420, "nb" => 420};
         Collect.settle(yesterday, night, true);
@@ -407,7 +409,7 @@ class PersonalReadsControlRun {
         _net.deliver(200, {"dailyWeightSummaries" => []});
         var recomputed = {"hv" => 64, "sl" => 420, "nd" => 420, "nb" => 420};
         Collect.settle(yesterday, recomputed, true);
-        if (!check(_code == 200 && Store.day(_day)["hv"] == 64 && !Store.day(_day).hasKey("rh") && Store.day(_day - 60) == null &&
+        if (!check(_code == 200 && Store.day(_day)["hv"] == 64 && !Store.day(_day).hasKey("rh") && Store.day(_day - 61) == null &&
                 recomputed["rc"] != null && recomputed["rc"] != _recovery, "retention control did not change the baseline")) { return; }
         if (!check(Store.day(yesterday)["rc"] == _recovery, "unchanged morning reply rewrote saved Recovery")) { return; }
         // History was interrupted after writing today's inputs but before settling them.

@@ -17,7 +17,9 @@ import Toybox.Lang;
 // small, and they read few days.
 (:background :glance)
 module Store {
-    const KEEP_DAYS = 60;
+    // One more than the import reads, so that today's Recovery has Score.HISTORY nights before it.
+    const KEEP_DAYS = 61;
+    const IMPORT_DAYS = 60;
     const USUAL = "usual";
     var fake = null;
     var keep = false;

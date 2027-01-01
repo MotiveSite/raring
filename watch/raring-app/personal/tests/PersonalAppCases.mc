@@ -171,7 +171,8 @@ module PersonalAppCases {
             Store.put("personalMorning", day);
             Store.put("fx", NOW);
             Store.putDay(day, {"hv" => 51, "sl" => 420, "nd" => 480, "mu" => 1});
-            Store.putDay(day - 1, {"rh" => 69, "hv" => 50, "sl" => 420});
+            // The nights before the first import ended are whole, so today's is the only one missing.
+            for (var i = 1; i <= 3; i++) { Store.putDay(day - i, {"rh" => 69, "hv" => 50, "sl" => 420, "nd" => 480}); }
             // Weight already read with the old key, so opening asks for nothing before the new one is saved.
             var weighed = {};
             for (var d = day - Weight.DAYS + 1; d <= day; d++) { weighed[d.toString()] = []; }
@@ -569,6 +570,14 @@ module PersonalAppCases {
         }
     }
 
+    // Night 58, which `fill-on-open` leaves for the repair to read.
+    function lateStored(d) {
+        var late = PersonalExpected.day(58);
+        var got = Store.day(d);
+        return got != null && got["sl"] == late["sl"] && got["nd"] == late["nd"] && got["hv"] == late["hv"] &&
+            got["rh"] == PersonalExpected.heart(58) && got["rh"] != null;
+    }
+
     function observeFill() {
         var day = PersonalReads.today(NOW);
         if (_stage == 0 && Nav.boot == null && PersonalAppHost._opened) {
@@ -582,7 +591,7 @@ module PersonalAppCases {
             } else {
                 _stage = 3;
             }
-        } else if (_stage == 1 && gets == 7 && Store.get("gh") == null) {
+        } else if (_stage == 1 && gets == 10 && Store.get("gh") == null) {
             _stage = 2;
             // Night 52 has no 12-bin window: it stays without an estimate and is not asked for again.
             require(posts == 1 && onlyTried(day - 7) && Store.get("personalSettle") == null && Store.get("fillSettle") == null && !PersonalForegroundReads.fillDue(Nav.now()),
@@ -593,6 +602,7 @@ module PersonalAppCases {
                 Store.day(day - 3)["rh"] == PersonalExpected.heart(56) && PersonalExpected.heart(56) != null &&
                 Store.day(day - 2)["rh"] == PersonalExpected.heart(57) && PersonalExpected.heart(57) != null,
                 "fill stored the wrong estimates");
+            require(lateStored(day - 1), "the late night was not repaired");
             mark("filled");
         // The reopen saves the weight window a range at a time: closing before the job ends loses the range in
         // flight. A failed or missing reply leaves days unsaved, or the job running until the walk's deadline.
@@ -602,6 +612,7 @@ module PersonalAppCases {
                 "the weight window was not all saved");
             require(posts == 0 && gets == 0 && onlyTried(day - 7) && !PersonalForegroundReads.fillDue(Nav.now()) &&
                 !Store.day(day - 7).hasKey("rh"), "a night already tried made a request");
+            require(lateStored(day - 1), "the repaired night did not survive a cold restart");
             mark("quiet");
         }
     }

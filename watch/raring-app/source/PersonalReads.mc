@@ -194,6 +194,16 @@ module PersonalReads {
 module PersonalForegroundReads {
     const CURSOR = "personalHistory";
     const IMPORTED = "personalThrough";
+    // The day the first import ended: nights more than two days older are not asked for again.
+    const FIRST = "nightsFrom";
+    // [key revision, {night => [sleep asks, day of the last, HRV asks, day of the last]}].
+    const ASKS = "nightAsks";
+    // [key revision, {date => [sleep, HRV, heart rate, heart rate failures in a row]}]: when a request
+    // for the date last failed, else null.
+    const FAILS = "nightFails";
+    // Repaired nights whose resting heart rate is still to be tried: they are not scored before it is.
+    const PENDING = "nightPending";
+    const TRIES = 3;
     // Where the steps of a job's own work are scheduled, for tests: an object with invoke(callback).
     // Null means a timer.
     var pace = null;
@@ -219,6 +229,7 @@ module PersonalForegroundReads {
     var _morning = null;
     var _weightAt = null;
     var _retryAt = null;
+    var _repairAt = null;
     // The last morning read this app started, whose gate is handed back if the app is left.
     var _reading = null;
 
@@ -284,6 +295,12 @@ module PersonalForegroundReads {
         var now = Connect.stamp();
         if (_syncAt != null && now >= _syncAt) { resumePriority(); }
         else if (_morningAt != null && now >= _morningAt) { resumeMorning(now); }
+        if (_repairAt != null && now >= _repairAt) {
+            _repairAt = null;
+            // A morning retry about to ask goes first.
+            if (_morningAt != null && _morningAt - now < Connect.GAP) { _repairAt = _morningAt + Connect.GAP; }
+            else { PersonalAppHost.repair(now, false); }
+        }
         if (_weightAt != null && now >= _weightAt) {
             _weightAt = null;
             Weight.visit(now);
@@ -292,6 +309,13 @@ module PersonalForegroundReads {
             _retryAt = null;
             PersonalAppHost.retryWeight(now);
         }
+        scheduleDeadline();
+    }
+
+    // Priority work or the gate kept the repair from starting: try again once either may have cleared.
+    function awaitRepair(now) {
+        var at = Weight.gateAt(now);
+        _repairAt = at > now ? at : now + Connect.GAP;
         scheduleDeadline();
     }
 
@@ -343,6 +367,13 @@ module PersonalForegroundReads {
 
     function recheckMorning() {
         // A finished read frees the slot well before a wake set against its hold.
+        if (_repairAt != null) {
+            var at = Weight.gateAt(Connect.stamp());
+            if (at < _repairAt) {
+                _repairAt = at;
+                scheduleDeadline();
+            }
+        }
         if (_weightAt != null) {
             var at = Weight.gateAt(Connect.stamp());
             if (at < _weightAt) {
@@ -371,6 +402,7 @@ module PersonalForegroundReads {
         _syncAt = null;
         _weightAt = null;
         _retryAt = null;
+        _repairAt = null;
         _watchedJob = null;
         if (_deadlineTimer != null) { _deadlineTimer.stop(); _deadlineTimer = null; }
     }
@@ -383,6 +415,7 @@ module PersonalForegroundReads {
         if (_morningAt != null && (at == null || _morningAt < at)) { at = _morningAt; }
         if (_weightAt != null && (at == null || _weightAt < at)) { at = _weightAt; }
         if (_retryAt != null && (at == null || _retryAt < at)) { at = _retryAt; }
+        if (_repairAt != null && (at == null || _repairAt < at)) { at = _repairAt; }
         if (_watchedJob != null) {
             var expires = _watchedJob.expiresAt();
             if (at == null || expires < at) { at = expires; }
@@ -452,19 +485,137 @@ module PersonalForegroundReads {
 
     function fillNights(now) {
         var d = PersonalReads.today(now);
-        return new PersonalAllDay(d - FILL_DAYS + 1, d, Clock.offset(now));
+        var nights = new PersonalAllDay(d - FILL_DAYS + 1, d, Clock.offset(now));
+        nights.also(Store.get(PENDING));
+        var r = PersonalReads.record();
+        if (r != null) { nights.avoid(fails(r["revision"]), now); }
+        return nights;
+    }
+
+    // Half 0 of a night is its sleep and need, half 1 its HRV.
+    function lacks(dd, half) {
+        return dd == null || (half == 0 ? dd["sl"] == null || dd["nd"] == null : dd["hv"] == null);
+    }
+
+    function asks(revision) {
+        var kept = Store.get(ASKS);
+        return kept instanceof Array && kept[0] == revision ? kept[1] : {};
+    }
+
+    function fails(revision) {
+        var kept = Store.get(FAILS);
+        return kept instanceof Array && kept[0] == revision ? kept[1] : {};
+    }
+
+    // Notes that the request of `kind` (0 sleep, 1 HRV, 2 heart rate) for the dates failed at `at`; null clears it.
+    function failed(revision, today, from, to, kind, at) {
+        var old = fails(revision);
+        var keys = old.keys();
+        var kept = {};
+        for (var i = 0; i < keys.size(); i++) {
+            if (keys[i] > today - Store.KEEP_DAYS) { kept[keys[i]] = old[keys[i]]; }
+        }
+        for (var d = from; d <= to; d++) {
+            var n = kept[d];
+            if (n == null) {
+                if (at == null) { continue; }
+                n = [null, null, null, 0];
+            }
+            n[kind] = at;
+            if (kind == 2) { n[3] = at == null ? 0 : n[3] + 1; }
+            if (n[0] == null && n[1] == null && n[2] == null) { kept.remove(d); }
+            else { kept[d] = n; }
+        }
+        if (kept.size() > 0) { Store.put(FAILS, [revision, kept]); }
+        else { Store.drop(FAILS); }
+    }
+
+    // The oldest night the repair may still ask for; null while there is none to speak of. Today's is the
+    // morning read's.
+    function firstNight(now) {
+        var imported = Store.get(IMPORTED);
+        if (PersonalReads.record() == null || !(imported instanceof Dictionary) || historyDue(now)) { return null; }
+        var kept = Store.get(FIRST);
+        var first = (kept instanceof Number ? kept : imported["end"]) - 2;
+        var floor = PersonalReads.today(now) - Store.IMPORT_DAYS + 1;
+        return first < floor ? floor : first;
+    }
+
+    // Whether this half of night `d` is missing and may be asked for today.
+    function wanting(asked, d, half, today) {
+        var n = asked[d];
+        return lacks(Store.day(d), half) && (n == null || (n[half * 2] < TRIES && n[half * 2 + 1] != today));
+    }
+
+    // The first and last night of the next request for one half, at most `width` dates; null when none is due.
+    // A date whose request failed isn't among them: it waits its turn in `overdue`.
+    function gap(now, half, width) {
+        var first = firstNight(now);
+        if (first == null) { return null; }
+        var revision = PersonalReads.record()["revision"];
+        var today = PersonalReads.today(now);
+        var asked = asks(revision);
+        var broken = fails(revision);
+        var from = null;
+        var to = null;
+        for (var d = first; d < today && (from == null || d < from + width); d++) {
+            if (!wanting(asked, d, half, today)) { continue; }
+            var n = broken[d];
+            if (n != null && n[half] != null) {
+                if (from != null) { break; }
+                continue;
+            }
+            if (from == null) { from = d; }
+            to = d;
+        }
+        return from == null ? null : [from, to];
+    }
+
+    // The failed request that has waited longest and is still wanted, not one made at `now`: [0 or 1, date],
+    // or [2, the dates of a night] that `heart` still owes an estimate. Null when none.
+    function overdue(now, heart) {
+        var r = PersonalReads.record();
+        if (r == null) { return null; }
+        var first = firstNight(now);
+        var today = PersonalReads.today(now);
+        var asked = asks(r["revision"]);
+        var broken = fails(r["revision"]);
+        var keys = broken.keys();
+        var what = null;
+        var date = 0;
+        var since = 0;
+        for (var i = 0; first != null && i < keys.size(); i++) {
+            var d = keys[i];
+            for (var kind = 0; kind < 2; kind++) {
+                var at = (broken[d] as Array)[kind];
+                if (at == null || at == now || (what != null && (at > since || (at == since && d >= date)))) { continue; }
+                if (d >= first && d < today && wanting(asked, d, kind, today)) {
+                    what = kind;
+                    date = d;
+                    since = at;
+                }
+            }
+        }
+        var night = heart.longestWaiting();
+        if (night != null && (what == null || night[2] < since)) { return [2, night]; }
+        return what == null ? null : [what, date];
     }
 
     function fillDue(now) {
-        return PersonalReads.record() != null && !PersonalReads.stopped() && fillNights(now).wanted(0) != null;
+        if (PersonalReads.record() == null || PersonalReads.stopped()) { return false; }
+        if (gap(now, 0, 1) != null || gap(now, 1, 1) != null) { return true; }
+        var heart = fillNights(now);
+        return heart.wanted(0) != null || overdue(now, heart) != null;
     }
 
-    // Fills the estimate of a recent night that has a sleep window and none: oldest first, once per window.
+    // Reads the sleep and HRV missing from earlier nights, then the estimate of a night that has a sleep
+    // window and none: oldest first, once per window.
     function fill(now, done, held, own) {
         if (!fillDue(now)) { return false; }
         var r = PersonalReads.ready(now, held);
         if (r == null) { return false; }
         var job = new PersonalFill(now, r, done, own);
+        _reading = job;
         watchExpiry(job);
         job.start(r["key"]);
         return true;
@@ -489,7 +640,7 @@ module PersonalForegroundReads {
         var r = PersonalReads.record();
         if (r == null) { return false; }
         if (again || !(q instanceof Dictionary)) {
-            var first = d - Store.KEEP_DAYS + 1;
+            var first = d - Store.IMPORT_DAYS + 1;
             var imported = Store.get(PersonalForegroundReads.IMPORTED);
             if (!again && imported instanceof Dictionary) {
                 if (imported["revision"] == r["revision"] || imported["end"] >= d) { return false; }
@@ -507,7 +658,10 @@ module PersonalForegroundReads {
         r = PersonalReads.ready(now, held);
         if (r == null) { return false; }
         // Read again takes every night again, including those tried before without an estimate.
-        if (again) { Store.drop("pt"); }
+        if (again) {
+            Store.drop("pt");
+            Store.drop(ASKS);
+        }
         var job = new PersonalHistory(now, r, done, progress, own, q);
         watchExpiry(job);
         job.start(r["key"]);
@@ -755,7 +909,9 @@ class PersonalMorning extends PersonalReadJob {
             var pending = Store.get("personalSettle");
             if (pending == null) { pending = [_day, null]; }
             if (_day < pending[0]) { pending[0] = _day; }
-            if (change == PersonalReads.RECOVERY_CHANGED && (pending[1] == null || _day < pending[1])) { pending[1] = _day; }
+            // Catching up by itself never changes a saved score; only today's own revision does.
+            if (change == PersonalReads.RECOVERY_CHANGED && (!_automatic || _day == _end) &&
+                    (pending[1] == null || _day < pending[1])) { pending[1] = _day; }
             Store.put("personalSettle", pending);
         }
         if (change != PersonalReads.UNCHANGED || Store.days().indexOf(_day) < 0) { Store.putDay(_day, dd); }
@@ -771,7 +927,7 @@ class PersonalMorning extends PersonalReadJob {
                 Store.flush();
                 var floor = _end - Store.KEEP_DAYS + 1;
                 for (var d = pending[0] < floor ? floor : pending[0]; d <= _end; d++) {
-                    PersonalReads.settle(d, false, pending[1] != null && d >= pending[1]);
+                    PersonalReads.settle(d, false, pending[1] != null && (_automatic ? d == pending[1] : d >= pending[1]));
                 }
                 Connect.bump();
                 Store.drop("personalSettle");
@@ -1210,6 +1366,10 @@ class PersonalHistory extends PersonalReadJob {
         if (_status == 200 && current()) {
             var end = _q["end"];
             var revision = _q["rebound"] == true && end < PersonalReads.today(_now) ? null : _revision;
+            if (Store.get(PersonalForegroundReads.FIRST) == null) {
+                var prior = Store.get(PersonalForegroundReads.IMPORTED);
+                Store.put(PersonalForegroundReads.FIRST, prior instanceof Dictionary ? prior["end"] : end);
+            }
             Store.put(PersonalForegroundReads.IMPORTED, {"end" => end, "revision" => revision, "days" => _q["days"], "nights" => _nights});
             Store.drop(PersonalForegroundReads.CURSOR);
             PersonalAppHost.settleImport(Connect.stamp());
@@ -1225,6 +1385,8 @@ class PersonalHistory extends PersonalReadJob {
 // keeps the date it read last for the night that continues into the next.
 class PersonalAllDay {
     private var _first;
+    private var _nights = [];
+    private var _to;
     private var _last;
     private var _tz;
     private var _held = null;
@@ -1242,6 +1404,11 @@ class PersonalAllDay {
     private var _now;
     private var _day;
     private var _done;
+    // The fill's failed requests, the moment of the run asking, and the night whose failed dates it tries again.
+    private var _fails = null;
+    private var _run = null;
+    private var _again = null;
+    private var _unscored = [];
     // The readings binned and the windows searched in one callback.
     const PAIRS = 240;
     const WINDOWS = 80;
@@ -1250,11 +1417,65 @@ class PersonalAllDay {
         _first = first;
         _last = last;
         _tz = tz;
+        for (var d = first; d <= last; d++) { _nights.add(d); }
+    }
+
+    // Adds the listed nights older than the range.
+    function also(nights) {
+        for (var i = 0; nights instanceof Array && i < nights.size(); i++) {
+            if (nights[i] < _first) { _nights.add(nights[i]); }
+        }
+    }
+
+    function avoid(fails, now) {
+        _fails = fails;
+        _run = now;
+    }
+
+    // Lets `wanted` name the dates of `night` whose requests failed before.
+    function retry(night) { _again = night; }
+
+    private function failedAt(d) {
+        var n = _fails == null ? null : _fails[d];
+        return n == null ? null : n[2];
+    }
+
+    // A date that has failed twice no longer holds the later nights back.
+    private function stuck(d) { return failedAt(d) != null && _fails[d][3] > 1; }
+
+    // Whether a night's window waits on a date that failed.
+    private function waits(s) {
+        for (var d = s[0]; d <= s[1]; d++) {
+            var at = failedAt(d);
+            if (at != null && (at == _run || _again == null || d < _again[0] || d > _again[1])) { return true; }
+        }
+        return false;
+    }
+
+    // [first date, last date, last failure] of the night owed an estimate that failed longest ago, not in
+    // this run; null when none has failed. A night goes to the back each time one of its dates fails.
+    function longestWaiting() {
+        var night = null;
+        var since = 0;
+        for (var i = 0; i < _nights.size(); i++) {
+            var s = span(_nights[i]);
+            if (s == null) { continue; }
+            var last = null;
+            for (var d = s[0]; d <= s[1]; d++) {
+                var at = failedAt(d);
+                if (at != null && (last == null || at > last)) { last = at; }
+            }
+            if (last != null && last != _run && (night == null || last < since)) {
+                night = s;
+                since = last;
+            }
+        }
+        return night == null ? null : [night[0], night[1], since];
     }
 
     function request(job, d) { job.get(:hr, "/wellness-service/wellness/dailyHeartRate?date=" + Clock.iso(d)); }
 
-    // The nights of the last 14 whose all-day heart rate gave no estimate, as [night, window start, window end]:
+    // The kept nights whose all-day heart rate gave no estimate, as [night, window start, window end]:
     // a foreground-only key, which the service never loads. A night is tried for the window it had, so a
     // window that arrives late or is corrected is read again, and one that is unchanged is not.
     private function record() {
@@ -1277,7 +1498,7 @@ class PersonalAllDay {
         var old = record();
         var kept = [];
         for (var i = 0; i < old.size(); i++) {
-            if (old[i][0] != d && old[i][0] > _last - PersonalForegroundReads.FILL_DAYS) { kept.add(old[i]); }
+            if (old[i][0] != d && old[i][0] > _last - Store.KEEP_DAYS) { kept.add(old[i]); }
         }
         kept.add([d, ws, we]);
         _tried = kept;
@@ -1298,7 +1519,8 @@ class PersonalAllDay {
         _held = null;
         _values = null;
         var last = date;
-        for (var d = _first; d <= _last; d++) {
+        for (var i = 0; i < _nights.size(); i++) {
+            var d = _nights[i];
             var s = span(d);
             if (s != null && s[0] <= date && date <= s[1]) {
                 if (s[1] > last) { last = s[1]; }
@@ -1327,9 +1549,10 @@ class PersonalAllDay {
     // the job has lost that date. Null when no night needs a read.
     function wanted(next) {
         var best = null;
-        for (var d = _first; d <= _last; d++) {
+        for (var i = 0; i < _nights.size(); i++) {
+            var d = _nights[i];
             var s = span(d);
-            if (s == null || s[1] < next) { continue; }
+            if (s == null || s[1] < next || waits(s)) { continue; }
             var c = s[0] == _held ? s[1] : s[0];
             if (best == null || c < best) { best = c; }
         }
@@ -1348,7 +1571,8 @@ class PersonalAllDay {
         _values = values;
         _found = [];
         _todo = [];
-        for (var d = _first; d <= _last; d++) {
+        for (var i = 0; i < _nights.size(); i++) {
+            var d = _nights[i];
             var s = span(d);
             if (s == null || s[1] != date || s[1] < next) { continue; }
             var night = values;
@@ -1410,32 +1634,67 @@ class PersonalAllDay {
 
     private function later(step) { _timer = PersonalForegroundReads.later(_timer, step); }
 
-    // Settles what a fill owes, a day to a timer step: Recovery of every day from the first night it filled
-    // to the last. The journal ("fillSettle", the first of those nights) stays until the last day is done, so
-    // a fill cut short is finished by a later open. False when nothing is owed.
+    // Settles what a fill owes, a day to a timer step: sleep debt and any missing Recovery of every day from
+    // the first night it filled to the last; saved scores stay. The journal ("fillSettle", the first of those
+    // nights) stays until the last day is done, so a fill cut short is finished by a later open. A night still
+    // owed its resting heart rate, and the days after it, wait for it; once its heart rate request has failed
+    // twice it stays unscored by itself, kept only in the pending list, so that no later open settles for it
+    // until its heart rate is found or given up. False when nothing can be settled.
     function settle(now, done) {
         var first = Store.get("fillSettle");
+        var held = Store.get(PersonalForegroundReads.PENDING);
+        var floor = _last - Store.KEEP_DAYS + 1;
+        // A pending night no longer owed a heart rate read is owed its settlement.
+        for (var i = 0; held instanceof Array && i < held.size(); i++) {
+            var d = held[i];
+            if (d >= floor && span(d) == null && (!(first instanceof Number) || d < first)) { first = d; }
+        }
         if (!(first instanceof Number)) { return false; }
         Store.flush();
-        var floor = _last - Store.KEEP_DAYS + 1;
+        var owed = [];
+        _unscored = [];
+        _to = _last;
+        for (var i = 0; held instanceof Array && i < held.size(); i++) {
+            var d = held[i];
+            var s = d >= floor ? span(d) : null;
+            if (s != null) {
+                owed.add(d);
+                if (stuck(s[0]) || stuck(s[1])) { _unscored.add(d); }
+                else if (d <= _to) { _to = d - 1; }
+            }
+        }
+        if (owed.size() > 0) { Store.put(PersonalForegroundReads.PENDING, owed); }
+        else { Store.drop(PersonalForegroundReads.PENDING); }
         _now = now;
         _done = done;
         _day = first < floor ? floor : first;
+        if (_day > _to) { return false; }
         later(method(:settleNext));
         return true;
     }
 
     function settleNext() as Void {
-        if (_day <= _last) {
-            PersonalReads.settle(_day, true, true);
+        if (_day <= _to) {
+            if (_unscored.indexOf(_day) < 0) { PersonalReads.settle(_day, true, false); }
+            else { debtOnly(_day); }
             _day++;
             later(method(:settleNext));
             return;
         }
-        Store.drop("fillSettle");
+        if (_to < _last) { Store.put("fillSettle", _to + 1); }
+        else { Store.drop("fillSettle"); }
         Connect.bump();
         Snap.refresh(_now, false);
         if (_done != null) { _done.invoke(); }
+    }
+
+    private function debtOnly(d) {
+        var dd = Store.readDay(Store.dayKey(d));
+        if (dd == null) { return; }
+        var scored = dd["rc"] != null;
+        Collect.settle(d, dd, true);
+        if (!scored) { dd.remove("rc"); }
+        Store.putDay(d, dd);
     }
 }
 
@@ -1443,6 +1702,15 @@ class PersonalFill extends PersonalReadJob {
     private var _heart;
     private var _date;
     private var _status;
+    // 0 sleep, 1 HRV, 2 heart rate.
+    private var _half = 0;
+    private var _width = 5;
+    private var _from;
+    private var _to;
+    private var _batch;
+    private var _timer;
+    // Replies for single dates the watch couldn't read: a second one ends the run.
+    private var _unread = 0;
 
     function initialize(now, r, done, own) {
         PersonalReadJob.initialize(now, r, done, own);
@@ -1451,18 +1719,168 @@ class PersonalFill extends PersonalReadJob {
 
     function next() {
         if (!current()) { discard(); return; }
+        while (_half < 2) {
+            var window = PersonalForegroundReads.gap(_now, _half, _width);
+            if (window == null) {
+                _half++;
+                _width = 30;
+                // The nights just repaired are owed a heart rate too.
+                if (_half == 2) { _heart = PersonalForegroundReads.fillNights(_now); }
+                continue;
+            }
+            ask(window[0], window[1]);
+            return;
+        }
         _date = _heart.wanted(0);
+        if (_date == null) {
+            // With nothing untried left, what failed before gets its turn, so a bad date holds nothing back.
+            var old = PersonalForegroundReads.overdue(_now, _heart);
+            if (old != null && old[0] < 2) {
+                _half = old[0];
+                ask(old[1], old[1]);
+                return;
+            }
+            if (old != null) {
+                _heart.retry(old[1]);
+                _date = _heart.wanted(0);
+            }
+        }
         if (_date == null) { ended(200); }
         else { _heart.request(self, _date); }
     }
 
+    private function ask(from, to) {
+        _from = from;
+        _to = to;
+        if (_half == 0) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + Clock.iso(_from) + "&endDate=" + Clock.iso(_to)); }
+        else { get(:hrv, "/hrv-service/hrv/daily/" + Clock.iso(_from) + "/" + Clock.iso(_to)); }
+    }
+
+    // A reply the watch can't take: too large for its memory, or not a body it can decode.
+    private function unreadable(code) {
+        return code == Communications.NETWORK_RESPONSE_OUT_OF_MEMORY || code == Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE;
+    }
+
+    // A failure that may belong to the dates asked, unlike the phone, the key or a rate limit.
+    private function dated(code) {
+        return code == Communications.NETWORK_REQUEST_TIMED_OUT || (code >= 400 && code != 401 && code != 403 && code != 429);
+    }
+
+    private function note(from, to, kind, at) {
+        PersonalForegroundReads.failed(_revision, PersonalReads.today(_now), from, to, kind, at);
+        _heart.avoid(PersonalForegroundReads.fails(_revision), _now);
+    }
+
+    // An answer Garmin will give again counts against each night it left missing; anything that may pass doesn't.
+    // A range the watch can't take is halved until the date at fault stands alone.
+    private function answered(code, body) {
+        var large = unreadable(code) || code == Communications.NETWORK_RESPONSE_TOO_LARGE;
+        if (large && _to > _from) {
+            _width = (_to - _from + 1) / 2;
+            next();
+            return;
+        }
+        if (code != 200 && code != 204 && code != 400 && code != 404 && !large) {
+            if (dated(code)) { note(_from, _to, _half, _now); }
+            ended(code);
+            return;
+        }
+        if (large) { _width = _half == 0 ? 5 : 30; }
+        if (unreadable(code)) { _unread++; }
+        // Which date of a range Garmin has no answer for is unknown, so none counts: each is asked by itself later.
+        if (_to > _from && (code == 204 || code == 400 || code == 404)) {
+            note(_from, _to, _half, _now);
+            next();
+            return;
+        }
+        var rows = null;
+        if (code == 200) {
+            rows = _half == 0 ? PersonalForegroundReads.PersonalRanges.sleepRows(body, _from, _to) :
+                PersonalForegroundReads.PersonalRanges.hrv(body, _from, _to);
+        }
+        _batch = rows == null ? {} : rows;
+        _date = _from;
+        commitNext();
+    }
+
+    // A night to a timer step, as the import writes them.
+    function commitNext() as Void {
+        if (!current()) { discard(); return; }
+        if (_date > _to) {
+            _batch = null;
+            asked();
+            note(_from, _to, _half, null);
+            if (_unread > 1) { ended(Communications.NETWORK_RESPONSE_OUT_OF_MEMORY); }
+            else { next(); }
+            return;
+        }
+        var fields = _batch[Store.dayKey(_date)];
+        if (fields != null && PersonalForegroundReads.lacks(Store.day(_date), _half)) { repair(_date, fields); }
+        _date++;
+        _timer = PersonalForegroundReads.later(_timer, method(:commitNext));
+    }
+
+    // Journal what the night is then owed before writing it.
+    private function repair(d, fields) {
+        var dd = Store.dayOrNew(d);
+        if (PersonalReads.merge(dd, fields) == PersonalReads.UNCHANGED) { return; }
+        owe(d);
+        if (dd["rh"] == null) {
+            var pending = Store.get(PersonalForegroundReads.PENDING);
+            if (!(pending instanceof Array)) { pending = []; }
+            if (pending.indexOf(d) < 0) {
+                pending.add(d);
+                Store.put(PersonalForegroundReads.PENDING, pending);
+            }
+        }
+        Store.putDay(d, dd);
+    }
+
+    private function asked() {
+        var today = PersonalReads.today(_now);
+        var old = PersonalForegroundReads.asks(_revision);
+        var keys = old.keys();
+        var kept = {};
+        for (var i = 0; i < keys.size(); i++) {
+            if (keys[i] > today - Store.KEEP_DAYS) { kept[keys[i]] = old[keys[i]]; }
+        }
+        for (var d = _from; d <= _to; d++) {
+            if (!PersonalForegroundReads.lacks(Store.day(d), _half)) { continue; }
+            var n = kept[d];
+            if (n == null) { n = [0, null, 0, null]; }
+            if (n[_half * 2 + 1] != today) {
+                n[_half * 2]++;
+                n[_half * 2 + 1] = today;
+                kept[d] = n;
+            }
+        }
+        if (kept.size() > 0) { Store.put(PersonalForegroundReads.ASKS, [_revision, kept]); }
+        else { Store.drop(PersonalForegroundReads.ASKS); }
+    }
+
+    // The settlement of a night goes in the fill's own journal, never the service's.
+    private function owe(d) {
+        var first = Store.get("fillSettle");
+        if (!(first instanceof Number) || d < first) { Store.put("fillSettle", d); }
+    }
+
     function received(kind, code, body) {
+        if (kind != :hr) { answered(code, body); return; }
         if (_heart.refused(code, body)) {
+            note(_date, _date, 2, null);
             _heart.lose(_date);
             next();
             return;
         }
-        if (code != 200) { ended(code); return; }
+        if (code != 200) {
+            // No estimate is given up for these: the date is tried again after the others.
+            if (code == 204 || unreadable(code) || dated(code)) { note(_date, _date, 2, _now); }
+            if (unreadable(code)) { _unread++; }
+            if (code == 204 || (unreadable(code) && _unread < 2)) { next(); }
+            else { ended(code); }
+            return;
+        }
+        note(_date, _date, 2, null);
         _heart.take(_date, body, 0, method(:taken));
     }
 
@@ -1472,10 +1890,8 @@ class PersonalFill extends PersonalReadJob {
         next();
     }
 
-    // Owe the settlement of the night in the fill's own journal, never the service's, before writing its estimate.
     private function commit(d, rh) {
-        var first = Store.get("fillSettle");
-        if (!(first instanceof Number) || d < first) { Store.put("fillSettle", d); }
+        owe(d);
         var dd = Store.dayOrNew(d);
         dd["rh"] = rh;
         Store.putDay(d, dd);
@@ -1484,6 +1900,7 @@ class PersonalFill extends PersonalReadJob {
     function ended(code) {
         if (!current()) { discard(); return; }
         _status = code;
+        _heart.avoid(PersonalForegroundReads.fails(_revision), _now);
         if (!_heart.settle(_now, method(:settled))) { completed(); }
     }
 

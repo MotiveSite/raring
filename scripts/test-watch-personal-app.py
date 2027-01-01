@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Host-side checks of the Personal suite's case selection and spare-memory floor: no simulator needed."""
+import contextlib
 import importlib
 import json
 import os
@@ -308,6 +309,49 @@ class FreeObservations(unittest.TestCase):
 
     def test_an_unmeasured_turn_may_have_none(self):
         self.assertEqual(app.free_observations(Runner, 'turn', '', [], False), [])
+
+
+class PrivateConsumer(unittest.TestCase):
+    def consume(self, summary):
+        """Runs the consumer after an earlier launch left a file on the suite's watch; returns each launch's watch."""
+        class Consumer(Runner):
+            DEVICE = 'invented'
+            FAILURE = r'Error:'
+
+        watches = []
+
+        def see(env):
+            watch = Path((env or os.environ)['TMPDIR'])
+            watches.append((watch, sorted(path.name for path in watch.iterdir())))
+
+        @contextlib.contextmanager
+        def simulator(command, env=None, **_):
+            see(env)
+            yield
+
+        def monkeydo(command, env=None, stdout=None, **_):
+            see(env)
+            stdout.write(f'Executing test faceUsesPrivateAppPublication...\n{summary}\n'.encode())
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as scratch, tempfile.TemporaryDirectory() as shared, \
+                mock.patch.dict(os.environ, {'TMPDIR': shared}), \
+                mock.patch.object(app, 'consumer_scratch'), mock.patch.object(app, 'exclude'), \
+                mock.patch.object(app, 'package_parts', return_value=[b'']), mock.patch.object(app, 'scan_evidence'), \
+                mock.patch.object(app.key_check, 'checked'), mock.patch.object(app.key_check, 'contains', return_value=True), \
+                mock.patch.object(app.key_check, 'process', simulator), \
+                mock.patch.object(app.key_check, 'wait_for_listener'), mock.patch.object(app.subprocess, 'run', monkeydo):
+            Path(shared, 'installed-app').touch()
+            app.consumer_tests(Consumer, Path(scratch), str(Path(scratch, 'tests.prg')))
+            return Path(scratch), watches
+
+    def test_the_face_runs_on_a_watch_the_earlier_launches_never_touched(self):
+        scratch, watches = self.consume('PASSED (passed=1, failed=0, errors=0)')
+        self.assertEqual(watches, [(scratch / 'watch', [])] * 2)
+
+    def test_a_face_error_still_fails(self):
+        with self.assertRaisesRegex(ValueError, 'did not pass'):
+            self.consume('Error: Unhandled Exception\nFAILED (passed=0, failed=0, errors=1)')
 
 
 if __name__ == '__main__':

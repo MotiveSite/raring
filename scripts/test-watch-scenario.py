@@ -47,15 +47,15 @@ def matching_trace(data):
     effort = truth.tally(truth.runs[0] - expect.KEPT_HR, data['end'], REST, MAX, truth.runs)
     for day in range(first, first + data['days']):
         when = truth.day(day)
-        ready = truth.ready(when)
+        held = [truth.held(when, kind) for kind in ('sleep', 'hrv')]
         sleep, hrv, need, low, _ = truth.night(when)
-        if ready is not None and ready < data['end']:
-            at = ready + 300
+        if None not in held and max(held) < data['end']:
+            at = max(held) + 300
             score = truth.score(None, when, at)[0]
             nights = [truth.expected_night(when - timedelta(days=back), at) for back in range(expect.NIGHTS, 0, -1)]
             lines.append(f'SCEN score {day} at={at} rc={score} hv={hrv} rh={low} sl={sleep} nd={need}')
             lines.append(f'SCEN base {day} ' + ''.join(','.join(map(text, n)) + ';' for n in nights))
-        has_hrv, has_sleep = truth.ready(when, ('hrv',)) is not None, truth.ready(when, ('sleep',)) is not None
+        has_sleep, has_hrv = (truth.held(when, kind) is not None for kind in ('sleep', 'hrv'))
         t, c = effort.get(day, [0.0, 0])
         points = expect.lifting((w['seconds'] // 60, truth.vouched(w)) for w in data['workouts']
                                 if truth.local(w['start']).date() == when)
@@ -182,7 +182,44 @@ def check_scenario():
         (root / 'trace.log').write_text('\n'.join(lines) + '\nSCEN row 5 [1, x')
         assert oracle.main(root) == 2
 
-    # The known app failures still fail, under their own label.
+    # A night that arrived a day late is held from the next open, not from when Garmin had it.
+    when = truth.day(late)
+    opened = truth.held(when, 'sleep')
+    assert opened == next(t for t in truth.opens if t >= truth.ready(when, ('sleep',))) > truth.ready(when)
+    closed = copy.deepcopy(data)
+    closed['events'] = [e for e in closed['events'] if e[1] != 'open']
+    assert oracle.Scenario(closed).held(when, 'sleep') is None
+    away = copy.deepcopy(data)
+    away['away'].append([opened, opened + 60])
+    assert oracle.Scenario(away).held(when, 'sleep') > opened
+    # One that is there before the next day's night is taken along by the closed read of that night.
+    early = copy.deepcopy(data)
+    early['arrivals'][str(when)] = dict.fromkeys(('sleep', 'hrv'), truth.midnight(when) + 86400 + 3600)
+    taken = oracle.Scenario(early)
+    assert taken.held(when, 'sleep') == taken.due(when + timedelta(days=1), ('sleep',))
+    # The first import reads 60 dates, setup day among them.
+    assert truth.held(truth.first - timedelta(days=59), 'sleep') and not truth.held(truth.first - timedelta(days=60), 'sleep')
+
+    # A build that loses the late night, counts it before it could have read it, or counts more nights than it
+    # holds, fails.
+    def fails(changed, *categories):
+        code, verdict = scenario_verdict(data, changed)
+        assert code == 1 and all(c in verdict['unexplained_failures'] for c in categories), verdict['failures']
+        assert not verdict['known_app_failures'], verdict['known_app_failures']
+
+    lost = edited(lines, starts(f'SCEN score {late} '), lambda line: None)
+    for name in ('hv', 'sl', 'nd', 'rh'):
+        lost = edited(lost, starts(f'SCEN day {late} '), field(name, 'null'))
+    fails(lost, 'score timing', 'nights imported')
+    extra = ','.join(map(text, truth.expected_night(when, opened))) + ';'
+    fails(edited(lines, starts(f'SCEN base {late + 2} '), lambda line: line + extra), 'baseline nights')
+    fails(edited(lines, starts(f'SCEN base {first} '), lambda line: line + '55,48,420,470;'), 'baseline nights')
+    # Scored days late, its oldest prior nights have left the watch.
+    oldest = when - timedelta(days=60)
+    assert truth.expected_night(oldest, truth.midnight(when) + 43200)[0] and not truth.expected_night(oldest, opened)[0]
+    fails(edited(lines, starts(f'SCEN base {late} '), lambda line: line + '55,48,420,470;'), 'baseline nights')
+
+    # A fixed defect is no excuse; the collector's known one still fails under its own label.
     when = truth.day(first + 2)
     at = truth.ready(when) + 300
     sleep, hrv, need, low, _ = truth.night(when)
@@ -197,11 +234,7 @@ def check_scenario():
         short = expect.recovery([hrv, low, sleep, need], nights)
         if short != truth.score(None, when, at)[0]:
             break
-    code, verdict = scenario_verdict(data, edited(lines, starts(f'SCEN score {day_index} '), field('rc', short)))
-    assert code == 1 and expect.KNOWN['59'] in verdict['known_app_failures']['score value'], verdict['failures']
-    assert not verdict['unexplained_failures'], verdict['failures']
-    code, verdict = scenario_verdict(data, edited(lines, starts(f'SCEN score {late} '), lambda line: None))
-    assert verdict['known_app_failures']['score timing'] == [expect.KNOWN['late']], verdict['failures']
+    fails(edited(lines, starts(f'SCEN score {day_index} '), field('rc', short)), 'score value')
     modelled = truth.window_tally(truth.runs[0] - expect.KEPT_HR, truth.runs, REST, MAX)
     t, c = modelled[first + 2]
     code, verdict = scenario_verdict(data, edited(edited(lines, day, field('t', f'{t:.6f}')), day, field('c', c)))
