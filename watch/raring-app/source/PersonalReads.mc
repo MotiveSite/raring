@@ -840,6 +840,7 @@ class PersonalMorning extends PersonalReadJob {
 
     function start(key) {
         Store.put("ga", -_now);
+        PersonalReads.fresh = false;
         PersonalReads.note(_now, 2, null);
         PersonalReadJob.start(key);
     }
@@ -1014,8 +1015,6 @@ class PersonalSync extends PersonalMorning {
 
     function start(key) {
         keepClosed(_now);
-        // This read answers the app's opening.
-        PersonalReads.fresh = false;
         PersonalMorning.start(key);
     }
 
@@ -1053,8 +1052,6 @@ class PersonalOpening extends PersonalMorning {
 
     function start(key) {
         keepClosed(_now);
-        // This read answers the app's opening.
-        PersonalReads.fresh = false;
         PersonalMorning.start(key);
     }
 
