@@ -4283,7 +4283,7 @@ function syncNowWaitsForTheOpeningCatchUpAndCountsAsAnAttempt(logger as Test.Log
     Test.assert(Menu.sync(now, null) == :syncing && Nav.boot == timer && Nav.after != null);
     catchUpTicks();
     Test.assert(Connect.transport.calls.size() == 6);
-    Test.assert(Store.get("ga") == now && !PersonalReads.due(now, true));
+    Test.assert(Store.get("ga") == now && !PersonalForegroundReads.due(now, true));
     Test.assert(!Connect.hasNight(Store.day(d)) && Store.day(d - 1)["hv"] != null);
     Test.assert(Store.get("gz")[0] == d);
     Source.feed = null;
@@ -4390,7 +4390,7 @@ function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) 
     server.sleepNeed = 480;
     server.hrvCode = 204;
     Source.stepsFeed = 0;
-    Test.assert(PersonalReads.due(now, false));
+    Test.assert(PersonalForegroundReads.due(now, false));
     Test.assert(PersonalReads.morning(now, null, false, true));
     Test.assert(net.count("SleepSummariesByDate") == 2 && net.count("hrv-service") == 1);
     var dd = Store.day(d);
@@ -4399,13 +4399,13 @@ function stillInBedSleepArrivesBeforeHrvAndRecoveryWaits(logger as Test.Logger) 
     var plan = Plan.dashboard(ctx);
     Test.assert(plan[:head].equals("HRV due") && plan[:note].equals("7 h 02 asleep"));
     Test.assert(Plan.nightChecked(Plan.ctx(now, Clock.offset(now))).equals("Not in at 7:00"));
-    Test.assert(!PersonalReads.due(now + PersonalReads.MORNING_GAP - 1, false));
+    Test.assert(!PersonalForegroundReads.due(now + PersonalReads.MORNING_GAP - 1, false));
     gateAt(now + 900);
     server.hrvCode = null;
     Test.assert(PersonalReads.morning(now + 900, null, false, true));
     dd = Store.day(d);
     Test.assert(dd["hv"] == 46 && dd["rc"] instanceof Number && Store.get("personalMorning") == d);
-    Test.assert(!PersonalReads.due(now + 1200, false) && !PersonalReads.due(now + 1200, true));
+    Test.assert(!PersonalForegroundReads.due(now + 1200, false) && !PersonalForegroundReads.due(now + 1200, true));
     Source.stepsFeed = null;
     Source.feed = null;
     return true;
@@ -4421,12 +4421,12 @@ function anEarlyOpenCanReadHrvWithoutSleepOrAWalk(logger as Test.Logger) as Bool
     server.window = [NIGHT, NIGHT + 28800];
     server.slept = 25290;
     server.confirmed = false;
-    Test.assert(PersonalReads.due(now, true));
-    Test.assert(PersonalReads.morning(now, null, true, true));
+    Test.assert(PersonalForegroundReads.due(now, true));
+    Test.assert(openedRead(now));
     var dd = Store.day(d);
     Test.assert(dd["hv"] == 46 && dd["sl"] == null && dd["rc"] == null);
     Test.assert(SnapText.get()["w"] == true && SnapText.get()["r"] == null);
-    Test.assert(!PersonalReads.due(now + PersonalReads.OPEN_GAP - 1, true) && PersonalReads.due(now + PersonalReads.OPEN_GAP, true));
+    Test.assert(!PersonalForegroundReads.due(now + PersonalReads.OPEN_GAP - 1, true) && PersonalForegroundReads.due(now + PersonalReads.OPEN_GAP, true));
     Source.stepsFeed = null;
     Source.feed = null;
     return true;
@@ -4444,7 +4444,7 @@ function napDoesNotReplaceTheMainSleepAndReturnToSleepReconciles(logger as Test.
     server.slept = 21600;
     server.sleepNeed = 480;
     server.confirmed = true;
-    Test.assert(PersonalReads.morning(t, null, true, true));
+    Test.assert(openedRead(t));
     var dd = Store.day(d);
     var firstScore = dd["rc"];
     Test.assert(firstScore instanceof Number && dd["sl"] == 360 && dd["we"] == firstEnd);
@@ -4464,11 +4464,11 @@ function napDoesNotReplaceTheMainSleepAndReturnToSleepReconciles(logger as Test.
     gateAt(t + 10800);
     server.window = [start, firstEnd + 3600];
     server.slept = 27000;
-    Test.assert(PersonalReads.due(t + 10800, false));
+    Test.assert(PersonalForegroundReads.due(t + 10800, false));
     Test.assert(PersonalReads.morning(t + 10800, null, false, true));
     dd = Store.day(d);
     Test.assert(dd["sl"] == 450 && dd["we"] == firstEnd + 3600 && dd["rh"] == null && dd["rc"] > firstScore);
-    Test.assert(!PersonalReads.due(t + 21600, false) && PersonalReads.due(t + 21600, true));
+    Test.assert(!PersonalForegroundReads.due(t + 21600, false) && PersonalForegroundReads.due(t + 21600, true));
     Source.feed = null;
     return true;
 }
@@ -6716,7 +6716,7 @@ function aFirstImportDoesNotWaitForTheRoutineMorningRead(logger as Test.Logger) 
     PersonalAppHost.opening(now);
     PersonalAppHost.resume();
     Test.assertEqual(1, net.calls);
-    Test.assert(Store.get(PersonalForegroundReads.CURSOR) != null && Store.get("ga") == null && PersonalReads.due(now, true));
+    Test.assert(Store.get(PersonalForegroundReads.CURSOR) != null && Store.get("ga") == null && PersonalForegroundReads.due(now, true));
     Test.assert(!PersonalForegroundReads.opening(now, null) && net.calls == 1);
     net.reply.invoke(500, null);
     Test.assert(PersonalAppHost.actions.historyRetry() && PersonalAppHost.retryPace.queue.size() == 1);

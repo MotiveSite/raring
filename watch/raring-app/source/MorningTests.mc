@@ -77,6 +77,14 @@ function closedRead(net, t, n, code, body) {
 
 // [stage, code, time] of the row's first and latest failure.
 (:debug)
+function openedRead(now) {
+    var r = PersonalForegroundReads.due(now, true) ? PersonalReads.ready(now) : null;
+    if (r == null) { return false; }
+    new PersonalMorning(now, r, null, true, true, false).start(r["key"]);
+    return true;
+}
+
+(:debug)
 function assertFailures(r, first, latest) {
     Test.assertEqual(17, r.size());
     var want = [first, latest];
@@ -140,11 +148,11 @@ function closedPassesAskEveryOtherPassInTheMorningAndHourlyOtherwise(logger as T
     for (var i = 0; i < at.size(); i++) {
         var c = at[i];
         Store.put("ga", local(d, c[0], c[1]));
-        Test.assertEqual(c[4], PersonalReads.due(local(d, c[2], c[3]), false));
+        Test.assertEqual(c[4], PersonalForegroundReads.due(local(d, c[2], c[3]), false));
     }
     // An ask still out, or one that never ended, holds nothing up.
     Store.put("ga", -local(d, 5, 0));
-    Test.assert(PersonalReads.due(local(d, 5, 5), false));
+    Test.assert(PersonalForegroundReads.due(local(d, 5, 5), false));
     return true;
 }
 

@@ -414,7 +414,7 @@ function weightReadLeavesTheSlotForAnImminentMorningRead(logger as Test.Logger) 
     Connect.transport = net;
     Nav.clock = T0 + PersonalReads.OPEN_GAP - 1;
     Connect.clock = Nav.clock;
-    Test.assert(!PersonalReads.due(Nav.clock, true) && Weight.morningAt(Nav.clock) == Nav.clock + 1);
+    Test.assert(!PersonalForegroundReads.due(Nav.clock, true) && Weight.morningAt(Nav.clock) == Nav.clock + 1);
     Test.assert(!Weight.start(Nav.clock, Weight.tail(day), net.method(:done)) && net.count == 0);
     Nav.clock++;
     Connect.clock = Nav.clock;
@@ -602,12 +602,12 @@ function previousMorningWakeIsSatisfiedByAnotherAttempt(logger as Test.Logger) a
     var net = reserveImminentMorning();
     Nav.clock++;
     Connect.clock = Nav.clock;
-    Test.assert(PersonalReads.morning(Nav.clock, null, true, true));
+    Test.assert(openedRead(Nav.clock));
     net.deliver(503, null);
     // A delayed callback cannot turn the old intent into the next morning attempt.
     Nav.clock += PersonalReads.OPEN_GAP;
     Connect.clock = Nav.clock;
-    Test.assert(PersonalReads.due(Nav.clock, true));
+    Test.assert(PersonalForegroundReads.due(Nav.clock, true));
     PersonalForegroundReads.expire();
     // The old wake is dropped, and a new one booked from the attempt that was made.
     Test.assert(net.count == 1 && PersonalForegroundReads._morning != null && PersonalForegroundReads._morning.due == Nav.clock);
@@ -710,7 +710,7 @@ function checkQueuedSyncAtWeightExpiry(failCatchUp) {
     var collection = Nav.boot;
     Nav.clock++;
     Connect.clock = Nav.clock;
-    Test.assert(collection != null && PersonalReads.due(Nav.clock, true));
+    Test.assert(collection != null && PersonalForegroundReads.due(Nav.clock, true));
     PersonalForegroundReads.expire();
     Test.assert(net.count == 2 && Store.get("gh") == Nav.clock && Nav.after != null && Nav.boot == collection);
     late.invoke(200, WeightTestData.reply([]));

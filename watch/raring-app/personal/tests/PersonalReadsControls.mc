@@ -67,7 +67,7 @@ class PersonalReadsControlRun {
 
     function tick(seconds) { Connect.clock += seconds; }
     function nothing(t) {
-        return !PersonalReads.morning(t, null, false, true) && !PersonalReads.morning(t, null, true, true) &&
+        return !PersonalReads.morning(t, null, false, true) && !(PersonalForegroundReads.due(t, true) && PersonalReads.ready(t) != null) &&
             !PersonalForegroundReads.sync(t, null, false, true) && !PersonalForegroundReads.weekly(t, null, false, true) &&
             !PersonalForegroundReads.history(t, null, null, false, true, false);
     }
@@ -115,19 +115,19 @@ class PersonalReadsControlRun {
         for (var i = 0; i < rules.size(); i++) {
             var at = start + rules[i][0];
             Store.put("ga", at);
-            if (!check(PersonalReads.due(at + PersonalReads.OPEN_GAP, true) && !PersonalReads.due(at + PersonalReads.OPEN_GAP - 1, true) &&
-                    !PersonalReads.due(at + rules[i][1] - 1, false) && PersonalReads.due(at + rules[i][1], false),
+            if (!check(PersonalForegroundReads.due(at + PersonalReads.OPEN_GAP, true) && !PersonalForegroundReads.due(at + PersonalReads.OPEN_GAP - 1, true) &&
+                    !PersonalForegroundReads.due(at + rules[i][1] - 1, false) && PersonalForegroundReads.due(at + rules[i][1], false),
                     "asks are not spaced by the time of day")) { return; }
         }
         // An ask that was never answered holds nothing up.
         Store.put("ga", -(start + 5 * 3600));
-        if (!check(PersonalReads.due(start + 5 * 3600 + 1, false), "an unanswered ask held the next one up")) { return; }
+        if (!check(PersonalForegroundReads.due(start + 5 * 3600 + 1, false), "an unanswered ask held the next one up")) { return; }
         Store.putDay(_day, {"rh" => 51, "hv" => 51});
         Store.put("personalMorning", _day);
         Store.drop("ga");
-        if (!check(PersonalReads.due(_now, false), "HRV alone was treated as complete")) { return; }
+        if (!check(PersonalForegroundReads.due(_now, false), "HRV alone was treated as complete")) { return; }
         Store.putDay(_day, {"rh" => 51, "hv" => 51, "sl" => 400, "nd" => 480});
-        if (!check(!PersonalReads.due(_now, false), "complete morning polled")) { return; }
+        if (!check(!PersonalForegroundReads.due(_now, false), "complete morning polled")) { return; }
         Store.drop("personalMorning");
 
         if (!check(begin() && _net.count == 1, "first job refused")) { return; }

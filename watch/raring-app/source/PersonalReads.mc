@@ -29,12 +29,12 @@ module PersonalReads {
         return r != null && Store.get(STOPPED) == r["revision"];
     }
 
-    function ready(now, held) {
+    function ready(now) {
         var r = record();
         if (r == null || Connect.backedOff(now)) { return null; }
         var marker = Store.get(STOPPED);
         if (marker == r["revision"]) { return null; }
-        if (held ? !(Store.get("gh") instanceof Number) : !Connect.admit(now)) { return null; }
+        if (!Connect.admit(now)) { return null; }
         if (marker != null) { Store.drop(STOPPED); }
         return r;
     }
@@ -85,7 +85,8 @@ module PersonalReads {
         return at instanceof Number && today(at.abs()) == d ? at : null;
     }
 
-    function due(now, opened) {
+    // Whether the closed app asks now; PersonalForegroundReads.due also answers for the open one.
+    function due(now) {
         if (record() == null || stopped() || Connect.backedOff(now)) { return false; }
         var last = lastAttempt(now);
         var since = last == null ? Clock.DAY : now - last;
@@ -93,9 +94,8 @@ module PersonalReads {
         if (Store.get("personalMorning") == d && Connect.hasRecoveryInputs(Store.readDay(Store.dayKey(d)))) {
             // Revisit a finished night once automatically; Garmin may extend it after another sleep.
             var check = completedAt(d);
-            return check != null && (opened || check > 0) && since >= RECHECK_GAP && now - check.abs() >= RECHECK_GAP;
+            return check != null && check > 0 && since >= RECHECK_GAP && now - check.abs() >= RECHECK_GAP;
         }
-        if (opened) { return fresh || since >= OPEN_GAP; }
         var sec = Clock.secondOf(now, Clock.offset(now));
         return since >= (sec >= MORNING_FROM && sec < MORNING_TO ? MORNING_GAP : OTHER_GAP);
     }
@@ -141,12 +141,12 @@ module PersonalReads {
         Store.put("tm", list);
     }
 
+    // A closed pass, whether or not it asks. The open app's reads go through PersonalForegroundReads.
     function morning(now, done, opened, own) {
-        var r = due(now, opened) ? ready(now, false) : null;
-        // A closed pass, whether or not it asks.
-        if (!opened) { note(now, 4, r != null); }
+        var r = due(now) ? ready(now) : null;
+        note(now, 4, r != null);
         if (r == null) { return false; }
-        new PersonalMorning(now, r, done, own, true, !opened).start(r["key"]);
+        new PersonalMorning(now, r, done, own, true, true).start(r["key"]);
         return true;
     }
 
@@ -430,7 +430,7 @@ module PersonalForegroundReads {
     }
 
     function admitMorning(now, opened) {
-        return PersonalReads.due(now, opened) ? PersonalReads.ready(now, false) : null;
+        return due(now, opened) ? PersonalReads.ready(now) : null;
     }
 
     // The opening chain may add one due Fitness Age read without a second token.
@@ -446,7 +446,7 @@ module PersonalForegroundReads {
     }
 
     function sync(now, done, held, own) {
-        var r = PersonalReads.ready(now, held);
+        var r = PersonalForegroundReads.ready(now, held);
         if (r == null) { return false; }
         var job = new PersonalSync(now, r, done, own);
         _reading = job;
@@ -475,7 +475,7 @@ module PersonalForegroundReads {
 
     function weekly(now, done, held, own) {
         if (!ageDue(now)) { return false; }
-        var r = PersonalReads.ready(now, held);
+        var r = PersonalForegroundReads.ready(now, held);
         if (r == null) { return false; }
         new PersonalWeekly(now, r, done, own).start(r["key"]);
         return true;
@@ -612,7 +612,7 @@ module PersonalForegroundReads {
     // window and none: oldest first, once per window.
     function fill(now, done, held, own) {
         if (!fillDue(now)) { return false; }
-        var r = PersonalReads.ready(now, held);
+        var r = PersonalForegroundReads.ready(now, held);
         if (r == null) { return false; }
         var job = new PersonalFill(now, r, done, own);
         _reading = job;
@@ -655,7 +655,7 @@ module PersonalForegroundReads {
             q = {"end" => d, "first" => first, "next" => first, "phase" => 0, "width" => 5, "dirty" => dirty,
                 "recovery" => recovery, "revision" => r["revision"]};
         }
-        r = PersonalReads.ready(now, held);
+        r = PersonalForegroundReads.ready(now, held);
         if (r == null) { return false; }
         // Read again takes every night again, including those tried before without an estimate.
         if (again) {
@@ -985,6 +985,30 @@ function keepClosed(now) {
     var closed = [r[11], r[12], r[13]];
     if (r.size() > 14) { r[14] = closed; } else { r.add(closed); }
     Store.put("tm", list);
+}
+
+// PersonalReads.due, or for the open app, which asks on opening and then every OPEN_GAP.
+function due(now, opened) {
+    if (!opened) { return PersonalReads.due(now); }
+    if (PersonalReads.record() == null || PersonalReads.stopped() || Connect.backedOff(now)) { return false; }
+    var last = PersonalReads.lastAttempt(now);
+    var since = last == null ? Clock.DAY : now - last;
+    var d = PersonalReads.today(now);
+    if (Store.get("personalMorning") == d && Connect.hasRecoveryInputs(Store.readDay(Store.dayKey(d)))) {
+        var check = PersonalReads.completedAt(d);
+        return check != null && since >= PersonalReads.RECHECK_GAP && now - check.abs() >= PersonalReads.RECHECK_GAP;
+    }
+    return PersonalReads.fresh || since >= PersonalReads.OPEN_GAP;
+}
+
+// PersonalReads.ready, or for a job that already holds the gate, the same without asking for it again.
+function ready(now, held) {
+    if (!held) { return PersonalReads.ready(now); }
+    var r = PersonalReads.record();
+    if (r == null || Connect.backedOff(now) || PersonalReads.stopped() || !(Store.get("gh") instanceof Number)) { return null; }
+    // Dropping an absent key would still invalidate the pages.
+    if (Store.get(PersonalReads.STOPPED) != null) { Store.drop(PersonalReads.STOPPED); }
+    return r;
 }
 
 class PersonalSync extends PersonalMorning {

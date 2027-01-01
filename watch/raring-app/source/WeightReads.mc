@@ -17,13 +17,13 @@ module Weight {
     // A request without a callback can hold the slot for this whole window.
     // Don't start one when the morning read will need that slot.
     function morningAt(now) {
-        if (PersonalReads.due(now, true)) { return now; }
+        if (PersonalForegroundReads.due(now, true)) { return now; }
         var hi = now + Connect.HOLD + 1;
-        if (!PersonalReads.due(hi, true)) { return null; }
+        if (!PersonalForegroundReads.due(hi, true)) { return null; }
         var lo = now;
         while (hi - lo > 1) {
             var mid = lo + (hi - lo) / 2;
-            if (PersonalReads.due(mid, true)) { hi = mid; }
+            if (PersonalForegroundReads.due(mid, true)) { hi = mid; }
             else { lo = mid; }
         }
         return hi;
@@ -116,7 +116,7 @@ module Weight {
     // leaves the cache as it stands until it knows better.
     function admit(now, range, done, visiting) {
         if (DEMO != null || priority(now)) { return false; }
-        var record = PersonalReads.ready(now, false);
+        var record = PersonalReads.ready(now);
         if (record == null) { return false; }
         if (range[1] == PersonalReads.today(now)) {
             Weight.asked(record["revision"], now);

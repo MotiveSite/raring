@@ -135,7 +135,7 @@ module PersonalAppHost {
         resumeImport(now);
         var historyDue = PersonalForegroundReads.historyDue(now);
         PersonalForegroundReads.keepAsking(now);
-        var due = historyDue || PersonalReads.due(now, true) ||
+        var due = historyDue || PersonalForegroundReads.due(now, true) ||
             (actions.connection() == :connected && (PersonalForegroundReads.ageDue(now) || PersonalForegroundReads.fillDue(now)));
         if (!due) {
             Weight.visit(now);
@@ -162,7 +162,7 @@ module PersonalAppHost {
 
     // Once per open: an unanswered morning read must not starve the import.
     function morningFirst(now) {
-        if (_morningWent || !olderImport(now) || !PersonalReads.due(now, true)) { return false; }
+        if (_morningWent || !olderImport(now) || !PersonalForegroundReads.due(now, true)) { return false; }
         _morningWent = PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone));
         // The import follows once this morning's read is back or its hold has run out.
         resumeSoon();
