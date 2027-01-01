@@ -42,8 +42,6 @@ module Collect {
     const ACTIVITIES_PER_RUN = 2;
     // Seconds of heart rate past which a pass with other work leaves today's night and summary to the next one.
     const LONG_READ = 3600;
-    // The history counts back from its own clock, which has moved on since `now` was read.
-    const CLOCK_SLACK = 5;
     // Older saved activities are not read on first run.
     const ACTIVITY_AGE = 14 * 86400;
     // Weighted minutes per 1000 steps heart rate didn't see (numbers, "Exertion" 4).
@@ -74,7 +72,7 @@ module Collect {
 
     // Returns what `beats` read.
     function measure(now, tz) {
-        // "at": counted up to here. "by": when the newest reading counted was taken.
+        // "at": counted up to here. "by" and "hr": the newest reading counted, whose hold may run past it.
         var cs = Store.get("cs");
         if (!(cs instanceof Dictionary)) { cs = {}; }
         var at = cs["at"] instanceof Number ? cs["at"] : null;
@@ -117,12 +115,12 @@ module Collect {
             if (end > now) { end = now; }
             var tally = new Tally(cursor, end, rest, max, null);
             tally.over = end < now;
-            // The newest reading before the cursor may still speak past it. Ask from its time, never
-            // more than a hold back: a whole hold of dense readings is too dear for the watchdog.
             var by = cs["by"];
-            var back = by == null ? cursor : by - CLOCK_SLACK;
-            if (back < cursor - Zones.HOLD) { back = cursor - Zones.HOLD; }
-            var it = Source.hr(back, now);
+            if (by != null) {
+                tally.last = by;
+                tally.value = cs["hr"];
+            }
+            var it = Source.hr(cursor, now);
             var reached = end;
             if (it == null) {
                 if (Log.changed("hr", hour)) { Log.obs("hr", null, "na", "SensorHistory.getHeartRateHistory", now, null); }
@@ -131,7 +129,8 @@ module Collect {
                 if (reached <= cursor) { reached = end; }
             }
             if (!weigh) { break; }
-            if (tally.samples > 0) { cs["by"] = tally.last; }
+            cs["by"] = tally.last;
+            cs["hr"] = tally.value;
             var dd = Store.dayOrNew(d);
             dd["t"] = Score.num(dd["t"]) + tally.weighted;
             dd["c"] = Score.num(dd["c"]) + tally.covered;
@@ -148,8 +147,7 @@ module Collect {
             if (end == now) {
                 // Time the watch has handed over no reading for yet is read again: its history
                 // can trail the clock. A reading speaks for no longer than Zones.HOLD.
-                var upto = tally.last + Zones.HOLD;
-                if (tally.last > 0) { cursor = upto < end ? upto : end; }
+                if (tally.samples > 0) { cursor = tally.last + Zones.HOLD < end ? tally.last + Zones.HOLD : end; }
                 break;
             }
             cursor = end;
