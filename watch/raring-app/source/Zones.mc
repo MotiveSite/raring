@@ -34,9 +34,10 @@ class Tally {
     var z45 = 0;
     var samples = 0;
     var widest = 0;
-    // When the newest reading in the window was taken, or the window's start when only the one
-    // before it counted.
+    // The newest reading counted: when it was taken and what it read. A collector pass is handed
+    // the one saved with its cursor.
     var last = 0;
+    var value = null;
     // No reading can still arrive for this window: it is a day the collector is leaving behind.
     var over = false;
 
@@ -64,7 +65,7 @@ class Tally {
         var zone = bounds;
         var n = 0;
         var at = null as Lang.Number or Null;
-        var held = null as Lang.Number or Null;
+        var held = value;
         var w = weighted;
         var seen = 0;
         var lo = 0;
@@ -80,10 +81,10 @@ class Tally {
         var s = it.next();
         // The history is oldest first, so what lies before the window is passed over once. A collector
         // pass (its ring is open) follows one that counted up to `f`: what is left of the last reading's
-        // hold is still to count, once a later reading shows the history got past it or the window is
-        // over. A workout counts its own readings only.
+        // hold is still to count, once a later reading in the window shows the history got past it or
+        // the window is over. A workout counts its own readings only.
         // The longest the reading held at `at` still speaks for.
-        var left = 0;
+        var left = last + Zones.HOLD - f;
         while (s != null) {
             var t = s.when.value();
             if (t >= f) { break; }
@@ -91,7 +92,7 @@ class Tally {
             held = s.data;
             s = it.next();
         }
-        if (ring != null && left > 0 && (s != null || over)) { at = f; }
+        if (ring != null && left > 0 && (over || s != null && s.when.value() < end)) { at = f; }
         while (true) {
             var when = end;
             var stop = true;
@@ -146,7 +147,10 @@ class Tally {
         Overnight._n = bins;
         to = end;
         samples = n;
-        if (at != null) { last = at; }
+        if (at != null) {
+            last = at + left - Zones.HOLD;
+            value = held;
+        }
         weighted = w;
         covered = seen;
         low = lo;
