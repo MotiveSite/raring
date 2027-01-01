@@ -132,6 +132,39 @@ function stressReadJustAfterMidnightDoesNotCrash(logger as Test.Logger) as Boole
     return true;
 }
 
+class StressSamples {
+    private var _rows;
+    private var _i = 0;
+    function initialize(rows) { _rows = rows; }
+    function next() {
+        if (_i >= _rows.size()) { return null; }
+        var s = new StressSample(_rows[_i]);
+        _i++;
+        return s;
+    }
+}
+
+class StressSample {
+    var when;
+    var data;
+    function initialize(row) { when = new Time.Moment(row[0]); data = row[1]; }
+}
+
+(:test)
+function stressCountsOnlySamplesFromMidnightToNow(logger as Test.Logger) as Boolean {
+    // Local midnight in Toronto at the new year and on an ordinary day.
+    var midnights = [1798779600, 1799211600];
+    for (var i = 0; i < midnights.size(); i++) {
+        var midnight = midnights[i];
+        var now = midnight + 360;
+        var read = Data.stressBetween(new StressSamples([[now + 1, 90], [now, 80], [midnight, 51], [midnight - 1, 90]]), midnight, now);
+        Test.assert(read[0] == 6 && !read[1]);
+        Test.assert(Data.stressBetween(new StressSamples([[now + 60, 90], [midnight - 60, 90], [midnight, null]]), midnight, now) == null);
+        Test.assert(Data.stressBetween(new StressSamples([]), midnight, now) == null);
+    }
+    return true;
+}
+
 (:test)
 function labelsAlonePromptSetupUntilAValidSummaryArrives(logger as Test.Logger) as Boolean {
     var old = DEMO;
