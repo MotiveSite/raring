@@ -39,8 +39,8 @@ module MorningPage {
     // PersonalMorning's stored stage numbers, in order.
     const STAGES = ["token", "sleep", "HRV", "prior sleep", "prior HRV", "weight"];
 
-    // A stored reply time, or "unknown" for a request that got no reply.
-    function heard(t) { return t == null ? "unknown" : time(Clock.secondOf(t, Clock.offset(t))); }
+    // A stored reply time on the watch's clock.
+    function heard(t) { return time(Clock.secondOf(t, Clock.offset(t))); }
 
     // The closed app's first and latest failed requests before the app read that morning, or null.
     function failures(r) {

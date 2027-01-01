@@ -803,7 +803,7 @@ module LayoutPages {
             if (name == :morningMore || name == :morningFailed) {
                 // The longest lines and the latest screen position a failure can take.
                 Store.put(Pages.MorningPage.KEY, [[d, 14460, 33, 31, 288, 86100, 109, null, null, null, null, -1002, 86100, -1002,
-                    [-1001, 86100, -403], [3, -1002, null], [4, -1001, null]]]);
+                    [-1001, 86100, -403], [3, -1002, local(d, 23, 55)], [4, -1001, local(d, 23, 55)]]]);
             }
             var v = new Pages.MorningPage.MorningView();
             v.details = name == :morningDetail || name == :morningMore || name == :morningFailed;

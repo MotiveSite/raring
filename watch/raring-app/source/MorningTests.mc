@@ -22,8 +22,11 @@ class HeldNet {
     var calls = 0;
     var server;
     function initialize(server) { self.server = server; }
+    // The number of a request the SDK refuses to start.
+    var refuse = null;
     function invoke(url, params, options, callback) {
         calls++;
+        if (refuse == calls) { throw new Lang.InvalidValueException("refused"); }
         queue.add([callback, url, params, options]);
     }
     function deliver() {
@@ -363,20 +366,73 @@ function eachFailureKeepsTheTimeItsOwnReplyArrived(logger as Test.Logger) as Boo
 }
 
 (:test)
-function aRequestNeverSentHasNoFailureTime(logger as Test.Logger) as Boolean {
+function aRequestHeldBackTakesNoPlace(logger as Test.Logger) as Boolean {
+    var net = heldNights();
+    var now = Nav.clock;
+    var d = PersonalReads.today(now);
+    try {
+        // Garmin throttles another read mid-pass: HRV is held back after a good sleep reply.
+        Test.assert(PersonalReads.morning(now, null, false, true));
+        net.at(now + 5, null, null);
+        Store.put("gb", now + 10);
+        net.at(now + 10, null, null);
+        Test.assertEqual(0, net.queue.size());
+        var r = Pages.MorningPage.row(d);
+        Test.assert(r.size() == 14 && r[11] == 429 && r[13] == 429);
+        // A real refusal then takes the first place, and a later held-back request leaves it the latest.
+        Store.drop("gb");
+        closedRead(net, now + 3600, 0, Communications.BLE_REQUEST_TOO_LARGE, null);
+        var sleep = [1, -102, now + 3600];
+        assertFailures(Pages.MorningPage.row(d), sleep, sleep);
+        gateAt(now + 7200);
+        Test.assert(PersonalReads.morning(now + 7200, null, false, true));
+        Store.put("gb", now + 7200);
+        net.at(now + 7200, null, null);
+        Test.assertEqual(0, net.queue.size());
+        r = Pages.MorningPage.row(d);
+        Test.assertEqual(429, r[11]);
+        assertFailures(r, sleep, sleep);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}
+
+(:test)
+function aRequestWithoutItsTokenTakesNoPlace(logger as Test.Logger) as Boolean {
     var net = heldNights();
     var now = Nav.clock;
     var d = PersonalReads.today(now);
     try {
         Test.assert(PersonalReads.morning(now, null, false, true));
         net.at(now + 5, null, null);
-        // Garmin throttles someone else: the next request is refused on the watch, right after a good reply.
-        Store.put("gb", now + 10);
+        Store.drop(PersonalReads.BEARER);
         net.at(now + 10, null, null);
         Test.assertEqual(0, net.queue.size());
         var r = Pages.MorningPage.row(d);
-        assertFailures(r, [2, 429, null], [2, 429, null]);
-        Test.assertEqual("First failed unknown", Pages.MorningPage.failures(r)[0]);
+        Test.assert(r.size() == 14 && r[11] == PersonalReads.INVALID);
+        return true;
+    } finally {
+        Connect.transport = null;
+        Source.feed = null;
+        leaveApp();
+    }
+}
+
+(:test)
+function aRequestTheSdkWillNotStartIsListed(logger as Test.Logger) as Boolean {
+    var net = heldNights();
+    var now = Nav.clock;
+    var d = PersonalReads.today(now);
+    try {
+        // The second request, sleep, is refused as it is made.
+        net.refuse = 2;
+        Test.assert(PersonalReads.morning(now, null, false, true));
+        net.at(now + 5, null, null);
+        var refused = [1, Communications.UNKNOWN_ERROR, now + 5];
+        assertFailures(Pages.MorningPage.row(d), refused, refused);
         return true;
     } finally {
         Connect.transport = null;
@@ -416,19 +472,29 @@ function aFailureAfterMidnightStaysWithItsMorning(logger as Test.Logger) as Bool
 }
 
 (:test)
-function midnightLeavesTheWeightUnasked(logger as Test.Logger) as Boolean {
+function midnightLeavingTheWeightUnaskedTakesNoPlace(logger as Test.Logger) as Boolean {
     var net = heldNights();
     var d = PersonalReads.today(Nav.clock);
     try {
-        var t = local(d, 23, 59) + 20;
-        gateAt(t);
-        Test.assert(PersonalReads.morning(t, null, false, true));
-        for (var i = 0; i < 4; i++) { net.at(t + 5 * i, null, null); }
-        // The prior night's HRV arrives after midnight, so today's weight is never asked.
-        net.at(t + 50, null, null);
-        Test.assertEqual(0, net.queue.size());
-        var r = Pages.MorningPage.row(d);
-        assertFailures(r, [5, Communications.UNKNOWN_ERROR, null], [5, Communications.UNKNOWN_ERROR, null]);
+        for (var day = 0; day < 2; day++) {
+            var failure = null;
+            if (day == 1) {
+                // A real refusal earlier that day, of sleep: the token is held by now.
+                closedRead(net, local(d + day, 6, 0), 0, Communications.BLE_REQUEST_TOO_LARGE, null);
+                failure = [1, -102, local(d + day, 6, 0)];
+            }
+            var t = local(d + day, 23, 59) + 20;
+            gateAt(t);
+            Test.assert(PersonalReads.morning(t, null, false, true));
+            var asks = net.queue[0][1].find(PersonalReads.TOKEN) != null ? 4 : 3;
+            for (var i = 0; i < asks; i++) { net.at(t + 5 * i, null, null); }
+            // The prior night's HRV arrives after midnight, so today's weight is never asked.
+            net.at(t + 50, null, null);
+            Test.assertEqual(0, net.queue.size());
+            var r = Pages.MorningPage.row(d + day);
+            if (failure == null) { Test.assert(r.size() == 14); }
+            else { assertFailures(r, failure, failure); }
+        }
         return true;
     } finally {
         Connect.transport = null;
@@ -534,12 +600,12 @@ function detailsOpenTheClosedFailuresWhenThereAreAny(logger as Test.Logger) as B
     var d = PersonalReads.today(Nav.now());
     var bare = [d - 1, 14460, 1, 1, 1, 20000, 1, null, null, null, null, 200, 30000, null];
     Store.put(Pages.MorningPage.KEY, [bare, [d, 14460, 2, 2, 2, 20000, 2, null, null, null, null, 200, 30000, null, null,
-        [1, -102, local(d, 6, 0)], [5, 500, null]]]);
+        [1, -102, local(d, 6, 0)], [5, 500, local(d, 8, 3)]]]);
     var view = new Pages.MorningPage.MorningView();
     var input = new Pages.MorningPage.MorningDelegate(view);
     Test.assert(pressStart(input) && view.details && !view.failed && !wrote(view, "sleep -102"));
     Test.assert(pressStart(input) && view.failed && wrote(view, "First failed 06:00") && wrote(view, "sleep -102") &&
-        wrote(view, "Latest failed unknown") && wrote(view, "weight 500"));
+        wrote(view, "Latest failed 08:03") && wrote(view, "weight 500"));
     input.onBack();
     Test.assert(view.details && !view.failed);
     view.tap(130, 100);

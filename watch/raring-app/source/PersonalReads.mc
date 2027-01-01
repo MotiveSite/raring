@@ -791,8 +791,9 @@ class PersonalMorning extends PersonalReadJob {
 
     function morningDone(code) {
         // The closed app's first and latest failed request, until the app reads: r[15] and r[16] of the
-        // row, each [stage, code, reply time or null].
-        if (_text && code != 200 && current()) {
+        // row, each [stage, code, reply time]. A request held back unsent has no reply time and is left out;
+        // a reply time also means reply() found the lease current.
+        if (_text && code != 200 && _pending != null) {
             var list = Store.get("tm");
             var r = list[list.size() - 1];
             // A reply after midnight starts the next day's row; the failure stays with the morning asked for.
