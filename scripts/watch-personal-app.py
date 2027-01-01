@@ -203,9 +203,9 @@ def phases(case):
     raise ValueError('unknown foreground walk')
 
 
-# The dates read for the nights 51, 52, 55, 56 and 57 of `fill-on-open` (night n touches dates n - 1 and n):
+# The dates read for the nights 51, 52, 55, 56, 57 and 58 of `fill-on-open` (night n touches dates n - 1 and n):
 # nights 56 and 57 have windows of 12 h and 24 h, the most pairs a reply callback has to bin.
-FILL_DATES = (50, 51, 52, 54, 55, 56, 57)
+FILL_DATES = (50, 51, 52, 54, 55, 56, 57, 58)
 # These phases answer their token request without waiting for a key walk.
 SELF_STARTED = ('resume-import', 'weekly', 'competition-reopen', 'interrupt-midnight', 'resume-midnight', 'fill', 'fill-reopen')
 
@@ -244,8 +244,10 @@ def case_requests(runner, phase):
         return [*(runner.read_request('hr', n, n) for n in (runner.LAST - 1, runner.LAST)), *ordered[age:age + 2],
                 *(request for request in ordered if request.source == 'weight')], {}
     if phase == 'fill':
-        # Nights 51, 52, 55, 56 and 57, oldest first: night 52 has no estimate and a date two nights share is read once.
-        return [token, *(runner.read_request('hr', n, n) for n in FILL_DATES)], {}
+        # Night 58 is missing, so its sleep and HRV come first. Then nights 51, 52, 55, 56, 57 and 58, oldest first:
+        # night 52 has no estimate and a date two nights share is read once.
+        return [token, runner.read_request('sleep', 58, 58), runner.read_request('hrv', 58, 58),
+                *(runner.read_request('hr', n, n) for n in FILL_DATES)], {}
     if phase == 'fill-reopen':
         # Opening reads the recent weights, then every older date not yet read.
         last = runner.LAST

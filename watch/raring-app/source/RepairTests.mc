@@ -12,6 +12,8 @@ class LateNights {
     var code = {};
     // Sleep ranges of more dates than this are too large for the watch; null takes any.
     var widest = null;
+    // Seconds slept on a date, where it differs from 7 h 30.
+    var slept = {};
     // [kind, first, last] of each night request, in order.
     var asked = [];
     var tz;
@@ -20,7 +22,7 @@ class LateNights {
 
     function sleepRow(d) {
         var start = Clock.start(d, tz);
-        return {"calendarDate" => Clock.iso(d), "sleepTimeSeconds" => 27000,
+        return {"calendarDate" => Clock.iso(d), "sleepTimeSeconds" => slept[d] == null ? 27000 : slept[d],
             "sleepNeed" => {"actual" => 480, "baseline" => 470},
             "sleepStartTimestampGMT" => (start - 3600).toLong() * 1000l, "sleepEndTimestampGMT" => (start + 25200).toLong() * 1000l,
             "sleepEndTimestampLocal" => (d.toLong() * 86400 + 25200) * 1000l};
@@ -558,5 +560,47 @@ function aShortcutLaunchKeepsItsPageAndRepairsOnlyAfterCatchingUp(logger as Test
         coldForeground();
     }
     fresh();
+    return true;
+}
+
+(:test)
+function lateNightsUpdateSleepNeedMetForEndedWeeksButNoSavedScoreOrGoal(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var week = Clock.weekStart(d);
+    // One ended week holds too few nights for a share; the one before it has a share that the late nights change.
+    var last = week - 7;
+    var before = week - 14;
+    var missing = [last + 1, last + 2, last + 3, before + 1, before + 2];
+    var server = Repair.setUp(d, 25, missing);
+    for (var i = 0; i < missing.size(); i++) { server.slept[missing[i]] = 14400; }
+    // A day with activity rows makes each week's goals scorable.
+    var read = [last + 4, before + 4];
+    for (var i = 0; i < read.size(); i++) {
+        var dd = Store.day(read[i]);
+        dd["as"] = [];
+        Store.putDay(read[i], dd);
+    }
+    Goals.confirm(before, [[1, 3], [1, 135], [0, 25]]);
+    Goals.confirm(d, [[1, 3], [1, 135], [0, 25]]);
+    Repair.morningDone(d);
+    Test.assert(Plan.Week.sleep(last, week)[0] == null && Plan.Week.sleep(last, week)[1] == 4);
+    Test.assertEqual(93, Plan.Week.sleep(before, week)[0]);
+    var goals = [Plan.Week.goals(last, week), Plan.Week.goals(before, week)];
+    Test.assert(goals[0][0] == null && goals[1][0] == null);
+    var scores = Repair.scores(d - 29, d);
+    Repair.open(local(d, 8, 0));
+    // 4 nights of 7 h 30 and 3 of 4 h against 8 h a night; 5 and 2.
+    Test.assertEqual(75, Plan.Week.sleep(last, week)[0]);
+    Test.assertEqual(81, Plan.Week.sleep(before, week)[0]);
+    Test.assertEqual(goals.toString(), [Plan.Week.goals(last, week), Plan.Week.goals(before, week)].toString());
+    // Days too early to have a baseline hold no score; every score that was saved stays.
+    var after = Repair.scores(d - 29, d);
+    var kept = 0;
+    for (var i = 0; i < after.size(); i++) {
+        if (scores[i] == null) { continue; }
+        Test.assertEqual(scores[i], after[i]);
+        kept++;
+    }
+    Test.assert(kept > 5 && Store.day(last + 1)["rc"] != null);
     return true;
 }
