@@ -39,14 +39,17 @@ module MorningPage {
     // PersonalMorning's stored stage numbers, in order.
     const STAGES = ["token", "sleep", "HRV", "prior sleep", "prior HRV", "weight"];
 
+    // A stored reply time, or "unknown" for a request that got no reply.
+    function heard(t) { return t == null ? "unknown" : time(Clock.secondOf(t, Clock.offset(t))); }
+
     // The closed app's first and latest failed requests before the app read that morning, or null.
     function failures(r) {
         if (r.size() < 17 || r[15] == null) { return null; }
         var first = r[15];
         var latest = r[16];
-        var out = ["First failed " + time(first[2]), STAGES[first[0]] + " " + first[1]];
+        var out = ["First failed " + heard(first[2]), STAGES[first[0]] + " " + first[1]];
         if (latest[0] != first[0] || latest[1] != first[1] || latest[2] != first[2]) {
-            out.add("Latest failed " + time(latest[2]));
+            out.add("Latest failed " + heard(latest[2]));
             out.add(STAGES[latest[0]] + " " + latest[1]);
         }
         return out;
