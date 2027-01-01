@@ -504,12 +504,12 @@ def overnight_plateau(first, last):
     return [(when, 57 if BINNING_DIP[0] <= when < BINNING_DIP[1] else 66) for when in range(start, last, 60)]
 
 
-def overnight_binning(previous):
+def overnight_binning(previous, clock=BINNING_CLOCK):
     """The ring a closed case starts with when the service bins the rest of the night itself,
     its newest bin, the estimate once the passes have read up to the clock, and the bin the ring ends at.
 
     The ring holds this morning's night (index WATCH_DAYS - 1) from an hour before its window up to the
-    collector's last pass at `previous` seconds on the clock; the passes then supply the rest."""
+    collector's last pass at `previous` seconds on the clock; the passes up to `clock` then supply the rest."""
     reply = sleep_summary(watch_day(WATCH_DAYS - 1), WATCH_ORIGIN)
     ws, we = reply['sleepStartTimestampGMT'] // 1000, reply['sleepEndTimestampGMT'] // 1000
     seed = overnight_plateau(ws - 3600, CLOCK_BASE + previous)
@@ -517,7 +517,7 @@ def overnight_binning(previous):
     ring = [0] * 720
     for b, value in bins.items():
         ring[b % 720] = value
-    whole = overnight_plateau(ws - 3600, CLOCK_BASE + BINNING_CLOCK)
+    whole = overnight_plateau(ws - 3600, CLOCK_BASE + clock)
     return ring, max(bins), overnight_estimate(whole, ws, we), max(overnight_bins([whole]))
 
 
@@ -531,26 +531,29 @@ def monkey_literal(value):
     return json.dumps(value)
 
 
-# Finds how much more the registered service could hold, in 64 B steps, while
-# the SDK still delivers a reply. It holds a ballast across a probe of the same
-# request (the loopback server answers "probe=1" with the same body and doesn't
-# advance its sequence) and grows the ballast by one step per probe until the
-# SDK stops delivering a successful reply or the service is within 512 B of its heap.
-# - A bisection from 4,096 B was tried first. A refused probe leaves the heap
-#   different for the next one, so it disagreed with the ascending run (16
-#   steps refused in the bisection, delivered in the scan). The ascending run
-#   only ever follows deliveries.
-# - The app calls the transport with its last reply still in memory, so the
-#   first probe goes out as the app calls, with nothing new allocated and its
-#   result ignored.
-# - The request's address and authorization wait in Storage, so a probe in
-#   flight holds only its ballast and the objects a real request holds.
-# - The prober's own code and statics are resident for the whole turn; the
-#   runner measures that charge against an image without them.
+# Finds how much the registered service holds, beyond its unprobed twin, while the SDK still delivers each
+# reply. It holds a ballast across a probe of the same request (the loopback server answers "probe=1" with
+# the same body and doesn't advance its sequence) and grows the ballast until the SDK stops delivering a
+# successful reply. It reports the heap in use as the last delivered probe arrived; the runner takes away
+# what the unprobed twin had in use as the real reply arrived, so the ballast, its header and everything
+# else the prober holds at that moment are measured rather than assumed.
+# - A bisection was tried first. A refused probe leaves the heap different for the next one, so it
+#   disagreed with the ascending run. The ascending run only ever follows deliveries: it starts with an
+#   empty ballast and climbs in steps of SPARE_STEP. The prober itself holds about 1 KB, so a reply it can't
+#   deliver even then has less spare than it can measure, and counts as nothing.
+# - The app calls the transport with its last reply still in memory, so the first probe goes out as the
+#   app calls, with nothing new allocated and its result ignored.
+# - The request's address and authorization wait in Storage, so a probe in flight holds only its ballast
+#   and the objects a real request holds. A real request's address ends "probe=0", the same length.
+SPARE_STEP = 8
+# A reply still delivered at this size has more than the goal to spare. A turn has to finish its probes
+# within the service's 30 s.
+SPARE_LAST = 1216
 SPARE_PROBE = '''(:background)
 module PersonalSpare {
     var active = false;
-    var passed = 0;
+    var passed = -1;
+    var held = 0;
     var ballast = null;
     var _probe;
     var _authorization;
@@ -560,15 +563,16 @@ module PersonalSpare {
         _authorization = options[:headers]["Authorization"];
         _source = source;
         active = true;
-        passed = 0;
-        Communications.makeWebRequest(probe, null, options, reply);
+        passed = -1;
+        held = 0;
+        Communications.makeWebRequest(probe + "1", null, options, reply);
     }
-    function probed(code, reply) as Void {
+    function probed(code, used, reply) as Void {
+        var size = ballast == null ? 0 : ballast.size();
         ballast = null;
         var first = _probe != null;
         if (first) {
-            passed = 0;
-            Storage.setValue("spareRequest", [_probe.substring(0, _probe.length() - 8), _authorization, _source]);
+            Storage.setValue("spareRequest", [_probe, _authorization, _source]);
             _probe = null;
             _authorization = null;
             _source = null;
@@ -577,33 +581,39 @@ module PersonalSpare {
         var address = saved[0];
         var source = saved[2];
         var delivered = code == 200 || (code == 204 && source.equals("hrv"));
-        if (!first && delivered) { passed++; }
+        if (!first && delivered) {
+            passed = size;
+            held = used;
+        }
         var options = {
             :method => source.equals("token") ? Communications.HTTP_REQUEST_METHOD_POST : Communications.HTTP_REQUEST_METHOD_GET,
             :headers => {"Authorization" => saved[1]},
             :responseType => source.equals("hrv") ? Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON :
                 Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN};
-        var next = passed + 1;
-        if ((!first && !delivered) || next > (System.getSystemStats().freeMemory - 512) / 64) {
+        var next = passed < 0 ? 0 : passed + SPARE_STEP;
+        var stop = !first && !delivered ? code : next > SPARE_LAST ? "last" :
+            next > 0 && next > System.getSystemStats().freeMemory - 512 ? "heap" : null;
+        if (stop != null) {
             active = false;
             Storage.deleteValue("spareRequest");
-            System.println("SERVICE spare " + source + " " + passed * 64);
+            System.println("SERVICE spare " + source + " " + passed + " " + held + " " + stop);
+            address += "0";
         } else {
-            ballast = new [next * 64]b;
-            address += address.find("?") == null ? "?probe=1" : "&probe=1";
+            ballast = new [next]b;
+            address += "1";
         }
         Communications.makeWebRequest(address, null, options, reply);
     }
 }
-'''
+'''.replace('SPARE_LAST', str(SPARE_LAST)).replace('SPARE_STEP', str(SPARE_STEP))
 
 
-def personal_transport(code, *, background_port=None, measure_spare=False):
+def personal_transport(code, *, background_port=None, measure_spare=False, replay=False):
     """Check each request before its loopback adapter sends it on.
 
-    With measure_spare, the registered service's transport first finds, for each
-    request of a turn that PersonalServiceProbe marks as measured, the most it could
-    hold in addition and still have the SDK deliver the reply."""
+    With replay, the service transport is the memory replay's, whose addresses end in a probe mark. With
+    measure_spare too, it first finds, for each request of a turn that PersonalServiceProbe marks as
+    measured, the most it could hold in addition and still have the SDK deliver the reply."""
     _, begin, rest = code.partition('class PersonalCheckTransport {')
     adapter, end, rest = rest.partition('\nclass PersonalTransportRejection')
     _, reply, rest = rest.partition('class PersonalCheckReply {')
@@ -646,11 +656,12 @@ class PersonalServiceTransport {
         var source = token ? "token" : path.find("/sleep-") == 0 ? "sleep" : path.find("/weight-") == 0 ? "weight" : "hrv";
         var address = ''' + monkey_literal(f'http://127.0.0.1:{background_port}') + ''' + path;
         var reply = new Lang.Method(new PersonalServiceReply(source, callback), :received);
-''' + ('''        if (PersonalServiceProbe.measuring) {
-            PersonalSpare.start(address + (path.find("?") == null ? "?probe=1" : "&probe=1"), options, source, reply);
+''' + ('''        address += path.find("?") == null ? "?probe=" : "&probe=";
+''' if replay else '') + '''''' + ('''        if (PersonalServiceProbe.measuring) {
+            PersonalSpare.start(address, options, source, reply);
             return;
         }
-''' if measure_spare else '') + '''        Communications.makeWebRequest(address, null, options, reply);
+''' if measure_spare else '') + '''        Communications.makeWebRequest(address''' + (' + "0"' if replay else '') + ''', null, options, reply);
     }
 }
 (:background)
@@ -659,12 +670,14 @@ class PersonalServiceReply {
     private var _callback;
     function initialize(source, callback) { _source = source; _callback = callback; }
     function received(code as Number, body as Null or Dictionary or String or PersistedContent.Iterator) as Void {
+        // Before anything else is built, so the probed and unprobed images sample the same moment.
+        var used = System.getSystemStats().usedMemory;
 ''' + ('''        if (PersonalSpare.active) {
             body = null;
-            PersonalSpare.probed(code, method(:received));
+            PersonalSpare.probed(code, used, method(:received));
             return;
         }
-''' if measure_spare else '') + '''        System.println("SERVICE reply " + _source + " " + code + " " + System.getSystemStats().usedMemory);
+''' if measure_spare else '') + '''        System.println("SERVICE reply " + _source + " " + code + " " + used);
         _callback.invoke(code == 507 && _source.equals("sleep") ? Communications.NETWORK_RESPONSE_OUT_OF_MEMORY : code, body);
     }
 }

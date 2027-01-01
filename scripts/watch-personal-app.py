@@ -35,19 +35,30 @@ STORED_LEADS = {'closed-faults-off': 0, **{f'closed-faults-{lead}': lead for lea
 REMINDER_LEADS = {f'closed-reminder-{lead}': lead for lead in (30, 60, 90)}
 # Whether the SDK delivers a reply depends on where the heap's free blocks fall, which a prober's reading
 # doesn't show: these turns run again with the service holding more, and every size has to deliver.
-LAYOUT_EXTRA = tuple(range(0, 1025, 128))
+# 104 B is a size a reply has failed at between those steps. The sizes are the added array's: its header and
+# the service's field for it put 48 B more than that in the heap.
+LAYOUT_EXTRA = (0, 104, *range(128, 1025, 128))
+# Short sequences that end in a measured resume, with every saved choice, -1 for none: a finished morning's
+# two-hour recheck, and a morning whose HRV was not ready (204) or failed, at the next pass.
+SEQUENCE_NAMES = ('closed-recheck', 'closed-hrv-pending', 'closed-hrv-failed')
+SEQUENCE_LEADS = {f'{case}{suffix}': (case, lead) for case in SEQUENCE_NAMES
+                  for suffix, lead in (('', -1), ('-off', 0), ('-30', 30), ('-60', 60), ('-90', 90))}
 LAYOUT = {f'{case}_{extra}': (case, label, extra)
           for label, cases in (('late-night-sync', ('closed-sleep-trial', 'closed-reminder', *REMINDER_LEADS)),
-                               ('resume', ('closed-faults', *STORED_LEADS)))
+                               ('resume', ('closed-faults', *STORED_LEADS, *SEQUENCE_LEADS)))
           for case in cases for extra in LAYOUT_EXTRA}
 # The standing gate sweeps no saved choice and saved Off. The other leads are swept as well when service,
 # reminder or request code changes.
 LEAD_LAYOUT = tuple(name for name, (case, _, _) in LAYOUT.items()
-                    if case in REMINDER_LEADS or STORED_LEADS.get(case))
+                    if case in REMINDER_LEADS or STORED_LEADS.get(case) or SEQUENCE_LEADS.get(case, ('', 0))[1] > 0)
 # closed-reminder's late sync catches a sleep reply the measured spare does not: it depends on heap layout.
 MEMORY_CASES = ('closed-structured', 'closed-empty-ring', 'closed-faults', 'closed-recommendation', 'closed-reminder',
-                *STORED_LEADS, *(name for name in LAYOUT if name not in LEAD_LAYOUT))
-MEMORY_LEAD_CASES = (*MEMORY_CASES, *LEAD_LAYOUT)
+                *STORED_LEADS, *(name for name, (_, lead) in SEQUENCE_LEADS.items() if lead <= 0),
+                *(name for name in LAYOUT if name not in LEAD_LAYOUT))
+MEMORY_LEAD_CASES = (*MEMORY_CASES, *(name for name, (_, lead) in SEQUENCE_LEADS.items() if lead > 0), *LEAD_LAYOUT)
+# A clean morning, the recheck and both HRV sequences, and the longer sequence of failures: what the probed
+# measurement is checked against with memory held in an unprobed service.
+CONTROL_CASES = ('closed-structured', *SEQUENCE_NAMES, 'closed-faults')
 SERVICE_HEAP = 57_344
 # Under load the simulator sometimes restarts without what the previous turn stored, and that turn runs again.
 STORE_LOST = "the simulator lost the previous turn's store"
@@ -102,6 +113,14 @@ CLOSED = {
         Turn('stopped-with-setting', 28800), Turn('service-after-clear', 30600),
     ),
 }
+_RESUME = Turn('resume', FIXTURE.BINNING_CLOCK, 100, 'structured', measure=True, kept=True)
+SEQUENCES = {
+    'closed-recheck': (Turn('morning', FIXTURE.BINNING_CLOCK, 20, 'structured'),
+                       replace_value(_RESUME, second=FIXTURE.BINNING_CLOCK + 7200),
+                       Turn('settled', FIXTURE.BINNING_CLOCK + 7800)),
+    'closed-hrv-pending': (Turn('pending', FIXTURE.BINNING_CLOCK - 600, 20, 'hrv-204'), _RESUME, Turn('settled', 27600)),
+    'closed-hrv-failed': (Turn('failed', FIXTURE.BINNING_CLOCK - 600, 20, 'hrv-500'), _RESUME, Turn('settled', 27600)),
+}
 # The service bins a night's heart rate itself in these: its collector reads minutely samples.
 BINNING = ('closed-faults', 'closed-empty-ring')
 SLEEP_CASES = ('closed-sleep-trial', 'closed-reminder', *REMINDER_LEADS)
@@ -115,9 +134,10 @@ CLOSED.update({f'{case}-nofeed': CLOSED[case] for case in BINNING})
 CLOSED.update({f'{case}-feed-spare': CLOSED[case] for case in BINNING})
 for case in STORED_LEADS:
     CLOSED[case] = CLOSED[f'{case}-feed-spare'] = CLOSED['closed-faults']
+for name, (case, _) in SEQUENCE_LEADS.items():
+    CLOSED[name] = CLOSED[f'{name}-feed-spare'] = SEQUENCES[case]
 # The same turns as the case it repeats, so that the image differs by the extra bytes alone.
-CLOSED.update({name: CLOSED['closed-faults' if case in STORED_LEADS else
-                            'closed-reminder' if case in REMINDER_LEADS else case]
+CLOSED.update({name: CLOSED['closed-reminder' if case in REMINDER_LEADS else case]
                for name, (case, _, _) in LAYOUT.items()})
 
 
@@ -133,18 +153,49 @@ def base_case(case):
 
 def scenario(case):
     base = base_case(case)
+    if base in SEQUENCE_LEADS:
+        return SEQUENCE_LEADS[base][0]
     return 'closed-faults' if base in STORED_LEADS else 'closed-reminder' if base in REMINDER_LEADS else base
+
+
+def stored_lead(case):
+    base = base_case(case)
+    return SEQUENCE_LEADS[base][1] if base in SEQUENCE_LEADS else (STORED_LEADS | REMINDER_LEADS).get(base, -1)
 
 
 def fed(case):
     """Whether the service of a closed case is fed heart rate by test code."""
-    return scenario(case) in BINNING and case.partition('_')[0] in (base_case(case), f'{base_case(case)}-feed-spare')
+    return (scenario(case) in (*BINNING, *SEQUENCE_NAMES)
+            and case.partition('_')[0] in (base_case(case), f'{base_case(case)}-feed-spare'))
+
+
+def held_bytes(case):
+    """What a direct control, `<case>_hold<bytes>`, holds in its measured turns; 0 for any other case."""
+    return int(case.partition('_hold')[2] or 0)
+
+
+def hold_case(case):
+    """Registers a direct control: the unprobed case, its service holding that much more while measured."""
+    base = case.partition('_hold')[0]
+    if base not in CLOSED or held_bytes(case) <= 0 or held_bytes(case) % 8:
+        raise ValueError(f'{case}: not a held-memory control of a closed case')
+    CLOSED[case] = CLOSED[base]
 
 
 def run_turns(case):
-    """The turns of a closed case that run: a layout case stops at the turn it repeats."""
+    """The turns of a closed case that run: a layout case or a control stops at the turn it repeats."""
     turns = CLOSED[case]
-    return turns[:[turn.label for turn in turns].index(LAYOUT[case][1]) + 1] if case in LAYOUT else turns
+    last = LAYOUT[case][1] if case in LAYOUT else None
+    if held_bytes(case):
+        last = [turn.label for turn in turns if turn.measure][-1]
+    return turns[:[turn.label for turn in turns].index(last) + 1] if last else turns
+
+
+def turn_settings(case):
+    """What the foreground leaves for each turn of the service: its number, clock, steps, whether its replies
+    are probed and how much more it holds."""
+    return [[index, turn.second, turn.steps, turn.measure and case.endswith('-spare'),
+             held_bytes(case) if turn.measure else 0] for index, turn in enumerate(CLOSED.get(case, ()))]
 
 
 def phases(case):
@@ -428,23 +479,27 @@ def overlay(name, source, case=None):
 def service_probe(case):
     if case not in CLOSED:
         return ''
-    settings = FIXTURE.monkey_literal([[turn.second, turn.steps, turn.measure and case.endswith('-spare')] for turn in CLOSED[case]])
-    source = '''import Toybox.System;
+    source = '''import Toybox.Lang;
+import Toybox.System;
 (:background)
 module PersonalServiceProbe {
     // Whether the transport measures this turn's replies.
     var measuring = false;
+    // A direct control's extra memory.
+    var held = null;
     var _started;
     function begin() {
         _started = System.getTimer();
         var index = Store.get("fixtureTurn");
         if (index == null) { index = 0; }
-        var turns = ''' + settings + ''';
-        var turn = turns[index];
+        // The foreground left this turn's settings, so the number of turns isn't part of this image.
+        var turn = Store.get("fixtureNext");
+        if (!(turn instanceof Array) || turn[0] != index) { System.println("PERSONAL FAIL no settings for this turn"); }
         Store.put("fixtureTurn", index + 1);
-        Source.stepsFeed = turn[1];
-        measuring = turn[2];
-        var now = 1797379200 + turn[0];
+        Source.stepsFeed = turn[2];
+        measuring = turn[3];
+        if (turn[4] > 0) { held = new [turn[4]]b; }
+        var now = 1797379200 + turn[1];
         Connect.clock = now;
         System.println("SERVICE entry " + index + " " + System.getSystemStats().usedMemory);
         return now;
@@ -472,8 +527,7 @@ module PersonalServiceProbe {
         # The watch's history iterator hands out a sample object and a moment for each minute. This
         # one is both iterator and sample, so the case's image carries as little of its own as it can.
         dip = FIXTURE.BINNING_DIP
-        source = replace(source, 'import Toybox.System;\n', f'''import Toybox.Lang;
-import Toybox.System;
+        source = replace(source, 'import Toybox.System;\n', f'''import Toybox.System;
 import Toybox.Time;
 (:background)
 class PersonalNightIter {{
@@ -497,12 +551,17 @@ class PersonalNightIter {{
 ''')
         source = replace(source, '    function heap(stage) {', '''    function minutely(from, now) { return new PersonalNightIter(from, now); }
     function heap(stage) {''')
-        source = replace(source, '        Source.stepsFeed = turn[1];', '''        Source.stepsFeed = turn[1];
+        source = replace(source, '        Source.stepsFeed = turn[2];', '''        Source.stepsFeed = turn[2];
         Source.feed = new Lang.Method(PersonalServiceProbe, :minutely);''')
     if base_case(case) in SLEEP_CASES:
         source = replace(source, '        Connect.clock = now;', '''        Connect.clock = now;
         Source.scheduleFeed = [1797379200 + 23 * 3600, 1797379200 + 30 * 3600];''')
     return source
+
+
+def measured_second(case):
+    """Seconds on the clock of the turn that completes the night the service bins."""
+    return SEQUENCES['closed-recheck'][1].second if scenario(case) == 'closed-recheck' else FIXTURE.BINNING_CLOCK
 
 
 def previous_collection(case):
@@ -514,8 +573,8 @@ def previous_collection(case):
 def ring_functions(case):
     """The ring a closed case starts with (null for none), where it ends, and what the passes must make of it."""
     base = scenario(case)
-    if base == 'closed-faults':
-        ring, top, estimate, end = FIXTURE.overnight_binning(previous_collection(case))
+    if base in ('closed-faults', *SEQUENCE_NAMES):
+        ring, top, estimate, end = FIXTURE.overnight_binning(previous_collection(case), measured_second(case))
     elif base == 'closed-empty-ring':
         ring, top, estimate, end = None, 0, None, FIXTURE.overnight_binning(previous_collection(case))[3]
     else:
@@ -553,7 +612,8 @@ class PersonalPassiveTransport {
                                                  + '    var requested = null;\n    var replied = null;\n'
                                                  + f'    function baseUrl() {{ return "http://127.0.0.1:{PORT}"; }}\n'
                                                  + f'    function scenario() {{ return {json.dumps(scenario(case))}; }}\n'
-                                                 + f'    function storedLead() {{ return {(STORED_LEADS | REMINDER_LEADS).get(base_case(case), -1)}; }}\n'
+                                                 + f'    function storedLead() {{ return {stored_lead(case)}; }}\n'
+                                                 + f'    function turns() {{ return {FIXTURE.monkey_literal(turn_settings(case))}; }}\n'
                                                  + ring_functions(case)
                                                  + f'    function previousCollection() {{ return {1797379200 + previous_collection(case) if case in CLOSED else 0}; }}\n'
                                                  + f'    function key() {{ return {json.dumps(FIXTURE.API_KEY)}; }}\n'
@@ -568,7 +628,7 @@ class PersonalPassiveTransport {
     if case in CLOSED:
         (source / 'PersonalServiceTransport.mc').write_text(
             FIXTURE.personal_transport((APP / 'tests/PersonalCheck.mc').read_text(), background_port=PORT,
-                                       measure_spare=case.endswith('-spare')))
+                                       measure_spare=case.endswith('-spare'), replay=True))
         (source / 'PersonalServiceProbe.mc').write_text(service_probe(case))
     expected = ['module PersonalExpected {', '    function day(i) {', '        switch (i) {']
     expected.extend(f'            case {i}: return {FIXTURE.monkey_literal(FIXTURE.watch_expected(i))};'
@@ -1036,7 +1096,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
             elapsed = int(finish[3])
             rows = server.measurements
             sizes = [row['bytes'] for row in rows]
-            replies = re.findall(r'SERVICE reply (\w+) (-?\d+) (\d+)', observed)
+            replies = re.findall(r'(?m)^SERVICE reply (\w+) (-?\d+) (\d+)$', observed)
             runner.require([source for source, _, _ in replies] == [row['source'] for row in rows],
                            f'{turn.label}: missing SDK callbacks')
             codes = [int(code) for _, code, _ in replies]
@@ -1046,7 +1106,7 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                                f'{turn.label}: expected a single cue only in the registered slot')
             want = {'get-401': '401', 'token-403': '403', 'token-401': '401', 'structured': '200',
                     'recommendation': '200', 'string-bound': '-400', 'allocation': '-403',
-                    'throttle-429': '429'}.get(turn.reply, 'declined')
+                    'throttle-429': '429', 'hrv-204': '200', 'hrv-500': '500'}.get(turn.reply, 'declined')
             if turn.reply == 'oversize':
                 runner.require(len(codes) == 2 - turn.kept and codes[:-1] == [200] * (1 - turn.kept)
                                and codes[-1] in (-400, -402, -403),
@@ -1064,6 +1124,11 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                 bounds = FIXTURE.STRUCTURED_MORNING_BODY_MIN[int(turn.kept):]
                 runner.require(len(sizes) == len(bounds) and all(size >= lower for size, lower in zip(sizes, bounds))
                                and int(finish[2]) == 2, 'representative two-night job differs')
+            elif turn.reply in ('hrv-204', 'hrv-500'):
+                # 204 still reads yesterday and keeps both nights; a failure keeps today's sleep and stops.
+                count, nights = {'hrv-204': (5, 2), 'hrv-500': (3, 1)}[turn.reply]
+                runner.require(len(rows) == count - turn.kept and int(finish[2]) == nights,
+                               f'{turn.label}: made {len(rows)} requests and kept {finish[2]} nights')
             else:
                 count = {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
                          'recommendation': 3}.get(turn.reply, int(bool(turn.reply))) - turn.kept
@@ -1073,7 +1138,8 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                 runner.require(all(0 < used < SERVICE_HEAP for used in samples), f'{turn.label}: sampled service heap {samples}')
             summary = {'requests': len(rows), 'body_bytes': sizes, 'result': finish[1],
                        'nights': int(finish[2]), 'elapsed_ms': elapsed, 'sampled_heap_bytes': samples,
-                       'sdk_reply_codes': codes}
+                       'sdk_reply_codes': codes, 'reply_kinds': [source for source, _, _ in replies],
+                       'reply_used_bytes': [int(used) for _, _, used in replies]}
             if base_case(case) in SLEEP_CASES:
                 summary['bedtime_reminders_sent'] = sent
             # What the service logged after each reply: free heap once its callback had the reply.
@@ -1085,11 +1151,10 @@ def closed_walk(runner, scratch, prg, server, case, index, turn):
                 (evidence / f'{scratch.name}-{turn.label}-service.txt').write_text(service)
 
             if re.search(r'(?m)^SERVICE spare ', observed):
-                spare = [(kind, int(bytes_)) for kind, bytes_ in re.findall(r'(?m)^SERVICE spare (\w+) (-?\d+)$', observed)]
-                runner.require([kind for kind, _ in spare] == [row['source'] for row in rows],
-                               f'{turn.label}: spare measurements {spare} differ from the replies')
-                summary['reply_kinds'] = [kind for kind, _ in spare]
-                summary['measured_spare'] = [value for _, value in spare]
+                probes = re.findall(r'(?m)^SERVICE spare (\w+) (-?\d+) (\d+) (-?\d+|last|heap)$', observed)
+                runner.require([probe[0] for probe in probes] == [row['source'] for row in rows],
+                               f'{turn.label}: spare measurements {probes} differ from the replies')
+                summary['probes'] = [[int(ballast), int(used), stop] for _, ballast, used, stop in probes]
             return summary
 
 
@@ -1134,7 +1199,7 @@ def launch_closed(runner, root, case, theme, phase):
             super().__init__('morning-recommendation' if turn.reply == 'recommendation' else 'morning', PORT)
             size = (len(morning) if turn.reply == 'structured' else
                     {'oversize': 2, 'string-bound': 2, 'allocation': 2, 'get-401': 2,
-                     'recommendation': 3}.get(turn.reply, int(bool(turn.reply))))
+                     'recommendation': 3, 'hrv-204': 5, 'hrv-500': 3}.get(turn.reply, int(bool(turn.reply))))
             self.expected = morning[int(turn.kept):size]
 
         def payload(self, request, position):
@@ -1153,6 +1218,8 @@ def launch_closed(runner, root, case, theme, phase):
                 # The smaller reply reaches the parser; the larger must be refused by the SDK.
                 payload[0]['inventedOversizeField'] = 'x' * (1024 * 1024 if turn.reply == 'oversize' else 513)
                 return 200, 'application/json', json.dumps(payload, separators=(',', ':')).encode()
+            if turn.reply.startswith('hrv-') and position == sleep + 1:
+                return int(turn.reply[-3:]), 'application/json', b''
             if turn.reply == 'allocation' and position == sleep:
                 return 507, 'text/plain', b''
             if turn.reply == 'get-401' and position == sleep:
@@ -1487,28 +1554,141 @@ def run_case(runner, root, config, case, theme, twin=None):
     return result_by_phase
 
 
-def settle_spare(runner, label, case, results, twin):
-    """Hold every measured reply to the floor, after charging back the prober's resident cost.
+# How a run ends when the service ran out of memory, rather than the harness failing.
+OUT_OF_MEMORY = re.compile(r'finish -40[23]\b|[Oo]ut [Oo]f [Mm]emory|[Mm]emory [Ee]rror')
+UNMEASURABLE = 'less spare than the prober can measure'
+# What the SDK adds to a held byte array; a control reports what it really held.
+HELD_HEADER = 24
 
-    The service holds the prober's code and statics for the whole turn, which the real service
-    doesn't. Their cost is the difference between the entry heap of a turn in this image and in
-    the same turn of the case run without the prober (`twin`). Both builds use the same
-    heart-rate source, so the synthetic iterator's cost is never charged back."""
+
+def settle_spare(runner, label, case, results, twin):
+    """Hold every measured reply to the floor.
+
+    A reply's spare is what the probed service had in use as its largest delivered probe arrived, less what
+    the same turn of the case run without the prober (`twin`) had in use as the real reply arrived: the
+    ballast, its header and the prober itself, as measured. Both builds use the same heart-rate source, so
+    the synthetic iterator's cost is never part of it. A probe still being delivered at the last size leaves
+    more than that. One refused with an empty ballast has less than the prober can measure, which says
+    nothing about the floor: that raises UNMEASURABLE."""
     for turn in CLOSED[case]:
         if not turn.measure:
             continue
-        measured = results[turn.label]
-        runner.require('measured_spare' in measured, f'{label}/{turn.label}: no spare was measured')
-        charge = measured['sampled_heap_bytes'][0] - twin[turn.label]['sampled_heap_bytes'][0]
-        spare = [value + charge for value in measured['measured_spare']]
-        measured['prober_charge_bytes'] = charge
-        measured['unprobed_heap_bytes'] = twin[turn.label]['sampled_heap_bytes']
+        measured, plain = results[turn.label], twin[turn.label]
+        where = f'{label}/{turn.label}'
+        runner.require('probes' in measured, f'{where}: no spare was measured')
+        same = ('reply_kinds', 'sdk_reply_codes', 'body_bytes')
+        runner.require(all(measured[key] == plain[key] for key in same) and
+                       len(measured['probes']) == len(plain['reply_used_bytes']) > 0,
+                       f'{where}: the probed and unprobed turns did not see the same replies')
+        spare, more = [], []
+        for (ballast, used, stop), real, kind in zip(measured['probes'], plain['reply_used_bytes'], plain['reply_kinds']):
+            runner.require(stop in ('last', 'heap', '-402', '-403'),
+                           f'{where}: a {kind} probe was refused for a reason other than memory ({stop})')
+            if ballast < 0:
+                raise ValueError(f'{where}: a {kind} reply has {UNMEASURABLE} ({used - real} B)')
+            spare.append(used - real)
+            more.append(stop in ('last', 'heap'))
         measured['reply_spare_bytes'] = spare
+        measured['spare_is_a_lower_bound'] = more
         measured['minimum_spare_bytes'] = min(spare)
-        print(f'{label}/{turn.label}: spare per reply {spare} (measured {measured["measured_spare"]} + prober {charge}); '
-              f'floor {SPARE_FLOOR}, goal {SPARE_GOAL}', flush=True)
+        measured['unprobed_reply_used_bytes'] = plain['reply_used_bytes']
+        # What the prober itself holds at each real reply, which the figures above already include.
+        measured['prober_resident_bytes'] = [used - real for used, real in
+                                             zip(measured['reply_used_bytes'], plain['reply_used_bytes'])]
+        shown = ', '.join(f'{kind} {value}{"+" if bound else ""}' for kind, value, bound in
+                          zip(plain['reply_kinds'], spare, more))
+        goal = ('met' if min(spare) >= SPARE_GOAL else
+                'unknown' if any(bound and value < SPARE_GOAL for value, bound in zip(spare, more)) else 'not met')
+        print(f'{where}: spare per reply [{shown}] in {FIXTURE.SPARE_STEP} B steps (+ means at least; prober resident '
+              f'{measured["prober_resident_bytes"]} B); floor {SPARE_FLOOR}, goal {SPARE_GOAL} {goal}', flush=True)
         if min(spare) < SPARE_FLOOR:
-            raise ValueError(f'{label}/{turn.label}: a reply has less than {SPARE_FLOOR} B spare: {spare}')
+            raise ValueError(f'{where}: a reply has less than {SPARE_FLOOR} B spare: {spare}')
+
+
+def held_control(runner, root, config, case, plain, held):
+    """Whether the unprobed service delivers every reply while holding `held` bytes more in its measured
+    turn: what it held at each reply beyond its twin, or None when it ran out of memory."""
+    name = f'{case}_hold{held}'
+    hold_case(name)
+    try:
+        results = run_stored_case(runner, root, config, name, 'light', None)
+    except ValueError as error:
+        if not OUT_OF_MEMORY.search(str(error)):
+            raise
+        scan_evidence(str(error).encode())
+        print(f'{name}: ran out of memory: {str(error)[:300]}', flush=True)
+        shutil.rmtree(root / f'{name}-light', ignore_errors=True)
+        return None
+    label = run_turns(name)[-1].label
+    shutil.rmtree(root / f'{name}-light', ignore_errors=True)
+    return [used - real for used, real in zip(results[label]['reply_used_bytes'], plain[label]['reply_used_bytes'])]
+
+
+def controls(runner, root, cases=CONTROL_CASES):
+    """Checks the probed spare against memory held in the unprobed service: for each case, the most it can
+    hold and still deliver everything, and the least it cannot, in 8 B steps. Fails unless the probed figure
+    is exactly what direct delivery holds (a lower bound may not exceed it), and when nothing made a control
+    run out."""
+    measured = suite(runner, root, cases=cases)
+    config = Path.home() / '.Garmin/ConnectIQ/simulator.ini'
+    summary, failed = {}, []
+    for case in cases:
+        twin = f'{case}-nofeed-light' if scenario(case) in BINNING and not fed(case) else f'{case}-light'
+        probed_name = f'{case}-feed-spare-light' if fed(case) else f'{case}-spare-light'
+        plain, probed = measured.get(f'{case}-light'), measured.get(probed_name)
+        label = [turn.label for turn in CLOSED[case] if turn.measure][-1]
+        if not plain or not probed or 'minimum_spare_bytes' not in probed.get(label, {}):
+            failed.append(f'{case}: no measurement to check')
+            continue
+        spare = probed[label]['minimum_spare_bytes']
+        passed, refused = None, None
+        try:
+            held = max(8, (spare - 96) // 8 * 8)
+            while passed is None or refused is None or refused - passed[0] > 8:
+                if passed and refused:
+                    held = (passed[0] + refused) // 16 * 8
+                extra = held_control(runner, root, config, case, plain, held)
+                if extra is None:
+                    refused = held
+                    if passed is None:
+                        runner.require(held > 8, f'{case}: ran out of memory with nothing held')
+                        held = max(8, held - 256)
+                else:
+                    passed = held, min(extra)
+                    held += 192
+                    runner.require(held < 16_384, f'{case}: no held size ran out of memory')
+        except (ValueError, subprocess.TimeoutExpired) as error:
+            failed.append(f'{case}: control inconclusive: {error}')
+            continue
+        summary[case] = {'probed_spare': spare, 'held_and_delivered': passed[1], 'held_and_refused': passed[1] + refused - passed[0]}
+        print(f'{case}/{label}: probed spare {spare}; unprobed service delivered holding {passed[1]} B more and ran out '
+              f'holding {passed[1] + refused - passed[0]} B more (difference {spare - passed[1]} B)', flush=True)
+        entry = probed[label]
+        at_least = entry.get('checked_by') or any(
+            more for value, more in zip(entry['reply_spare_bytes'], entry['spare_is_a_lower_bound']) if value == spare)
+        if spare > passed[1] or not at_least and spare != passed[1]:
+            failed.append(f'{case}: the probed spare is {spare} and direct delivery holds {passed[1]}')
+    measured['controls'] = summary
+    for problem in failed:
+        print(f'control failed: {problem}', flush=True)
+        measured[problem] = {'passed': False}
+    return measured
+
+
+def floor_control(runner, root, config, case, plain):
+    """The floor, delivered directly: the unprobed service has to finish the case, every reply delivered and
+    processed, while holding SPARE_FLOOR more in its measured turns. Returns None if it doesn't."""
+    try:
+        extra = held_control(runner, root, config, case, plain, SPARE_FLOOR - HELD_HEADER)
+        if extra is None or min(extra) < SPARE_FLOOR:
+            return None
+    except (ValueError, subprocess.TimeoutExpired) as error:
+        scan_evidence(str(error).encode())
+        print(f'{case}: the held control failed: {error}', flush=True)
+        return None
+    print(f'{case}: delivered directly while the unprobed service held {min(extra)} B more', flush=True)
+    return {turn.label: {'requests': 0, 'minimum_spare_bytes': SPARE_FLOOR, 'checked_by': 'held control'}
+            for turn in CLOSED[case] if turn.measure}
 
 
 def expand(cases):
@@ -1526,6 +1706,10 @@ def expand(cases):
     return names
 
 
+# The cases whose result comes from a second run.
+RETRIED = []
+
+
 def run_stored_case(runner, root, config, case, theme, twin):
     """Run a case, and once more from scratch if the simulator didn't start or lost its store between turns."""
     try:
@@ -1536,6 +1720,7 @@ def run_stored_case(runner, root, config, case, theme, twin):
         scan_evidence(str(error).encode())
         print(f'{case}-{theme}: {error}; running the case again', flush=True)
         shutil.rmtree(root / f'{case}-{theme}', ignore_errors=True)
+        RETRIED.append(f'{case}-{theme}')
         return run_case(runner, root, config, case, theme, twin)
 
 
@@ -1549,6 +1734,7 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
     if not config.exists():
         config.write_text('UseHttpsRequirements=0\n')
     results = {}
+    retried = len(RETRIED)
     for case in expand(cases):
         for theme in THEMES if case in ('first-save-open', 'first-save-closed', 'history-and-renewal', 'sync-stop-renewal',
                                        'gate-and-results', 'app-publication') else ('light',):
@@ -1563,11 +1749,28 @@ def suite(runner, root, cases=('fresh-install', *(case for case in CLOSED if not
                     if results[baseline] in bad:
                         continue
                 results[label] = run_stored_case(runner, root, config, case, theme, results.get(baseline))
+                # The probe times one delivery at a time; the floor also has to hold for the whole case.
+                if case.endswith('-spare') and fed(case) == fed(base) and not floor_control(
+                        runner, root, config, base, results[f'{base}-{theme}']):
+                    raise ValueError(f'{label}: the unprobed service does not deliver while holding {SPARE_FLOOR} B more')
             except (ValueError, subprocess.TimeoutExpired) as error:
                 message = str(error) if isinstance(error, ValueError) else 'private case timed out'
                 scan_evidence(message.encode())
+                unprobed = results.get(f'{base_case(case)}-{theme}')
+                if (case.endswith('-spare') and unprobed not in (None, {'passed': False}) and
+                        (UNMEASURABLE in message or OUT_OF_MEMORY.search(message))):
+                    print(f'{label}: the prober could not measure: {message}', flush=True)
+                    checked = floor_control(runner, root, config, base_case(case), unprobed)
+                    if checked:
+                        print(f'{label}: at least {SPARE_FLOOR} B spare, not measured further; goal {SPARE_GOAL} not met',
+                              flush=True)
+                        results[label] = checked
+                        continue
                 print(f'{label}: failed: {message}', flush=True)
                 results[label] = {'passed': False}
+    results['retried_after_a_simulator_fault'] = RETRIED[retried:]
+    if RETRIED[retried:]:
+        print(f'passed or failed on a second run, not cleanly: {", ".join(RETRIED[retried:])}', flush=True)
     results['requests'] = sum(phase['requests'] for case in results.values() if isinstance(case, dict)
                               for phase in case.values() if isinstance(phase, dict))
     return results
