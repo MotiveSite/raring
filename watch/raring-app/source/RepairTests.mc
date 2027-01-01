@@ -531,3 +531,32 @@ function theFirstImportStillReadsSixtyDates(logger as Test.Logger) as Boolean {
     Test.assert(Store.get(PersonalForegroundReads.CURSOR)["first"] == d - 59);
     return true;
 }
+
+// Face holds: 1 is Exertion, 3 is Stress.
+(:test)
+function aShortcutLaunchKeepsItsPageAndRepairsOnlyAfterCatchingUp(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var now = local(d, 8, 0);
+    var holds = [1, 3];
+    var topics = [:dashboard, :stress];
+    for (var i = 0; i < holds.size(); i++) {
+        var server = Repair.setUp(d, 10, [d - 3]);
+        Repair.morningDone(d);
+        Goals.confirm(d, [[1, 3], [1, 150], [1, 20]]);
+        Repair.restart();
+        gateAt(now);
+        var pace = pacing();
+        RaringApp.launchState = {:launchedFromComplication => holds[i]};
+        var view = new RaringApp().getInitialView()[0];
+        view.onShow();
+        var page = view.side;
+        Test.assert(view.id == topics[i] && Nav.boot != null && server.asked.size() == 0);
+        catchUpTicks();
+        Test.assert(Nav.boot == null);
+        pace.drain();
+        Test.assert(Repair.recovered(d - 3) && view.id == topics[i] && view.side == page);
+        coldForeground();
+    }
+    fresh();
+    return true;
+}
