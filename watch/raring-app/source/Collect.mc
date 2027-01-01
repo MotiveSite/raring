@@ -137,7 +137,8 @@ module Collect {
             if (end == now) {
                 // Time the watch has handed over no reading for yet is read again: its history
                 // can trail the clock. A reading speaks for no longer than Zones.HOLD.
-                if (tally.last > 0) { cursor = tally.last + Zones.HOLD < end ? tally.last + Zones.HOLD : end; }
+                var upto = tally.last + Zones.HOLD;
+                if (tally.last > 0) { cursor = upto < end ? upto : end; }
                 break;
             }
             cursor = end;
