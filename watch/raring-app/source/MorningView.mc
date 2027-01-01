@@ -36,6 +36,22 @@ module MorningPage {
 
     function time(t) { return t == null ? null : Calendar.hhmm(t); }
 
+    // PersonalMorning's stored stage numbers, in order.
+    const STAGES = ["token", "sleep", "HRV", "prior sleep", "prior HRV", "weight"];
+
+    // The closed app's first and latest failed requests before the app read that morning, or null.
+    function failures(r) {
+        if (r.size() < 17 || r[15] == null) { return null; }
+        var first = r[15];
+        var latest = r[16];
+        var out = ["First failed " + time(first[2]), STAGES[first[0]] + " " + first[1]];
+        if (latest[0] != first[0] || latest[1] != first[1] || latest[2] != first[2]) {
+            out.add("Latest failed " + time(latest[2]));
+            out.add(STAGES[latest[0]] + " " + latest[1]);
+        }
+        return out;
+    }
+
     // Why the day's Exertion has no number, null when it has one.
     function blank(dd) {
         if (Score.exertion(dd) != null) { return null; }
@@ -100,8 +116,17 @@ class MorningView extends WatchUi.View {
     var page = 0;
     // The requests and times behind the answer.
     var details = false;
+    // The closed app's failed requests, behind the details.
+    var failed = false;
 
     function initialize() { View.initialize(); }
+
+    function shown() {
+        var rows = Pages.MorningPage.rows();
+        return rows[rows.size() - 1 - page];
+    }
+
+    function more() { return details && !failed && Pages.MorningPage.failures(shown()) != null; }
 
     function onUpdate(screen) {
         var dc = Draw.begin(screen);
@@ -119,7 +144,14 @@ class MorningView extends WatchUi.View {
         // The day heads the page.
         Pages.RecoveryPages.title(dc, lines[0].equals("Today") ? "This morning" : lines[0]);
         if (rows.size() > 1) { Draw.scroll(dc, page, rows.size()); }
+        if (failed) {
+            var fails = Pages.MorningPage.failures(r);
+            Draw.centre(dc, 70, "Closed app", 22, Draw.ink);
+            for (var i = 0; i < fails.size(); i++) { Draw.centre(dc, 108 + 30 * i + 8 * (i / 2), fails[i], 22, Draw.ink); }
+            return;
+        }
         if (details) {
+            if (more()) { Draw.startHint(dc); }
             var y = 64;
             for (var i = 1; i < lines.size(); i++) {
                 if (lines[i].find("Closed:") == 0 || lines[i].find("Sleep ") == 0) { y += 4; }
@@ -144,22 +176,27 @@ class MorningView extends WatchUi.View {
     }
 
     function open() {
-        if (Pages.MorningPage.rows().size() > 0) { details = true; }
+        if (Pages.MorningPage.rows().size() > 0) {
+            failed = failed || more();
+            details = true;
+        }
         WatchUi.requestUpdate();
         return true;
     }
 
     function back() {
-        if (!details) { return false; }
-        details = false;
+        if (failed) { failed = false; }
+        else if (details) { details = false; }
+        else { return false; }
         WatchUi.requestUpdate();
         return true;
     }
 
-    function tap(x, y) { return !details && y >= 204 && open(); }
+    function tap(x, y) { return (more() || !details && y >= 204) && open(); }
 
     function turn(by) {
         var n = Pages.MorningPage.rows().size();
+        failed = false;
         if (n > 0) { page = (page + by + n) % n; }
         WatchUi.requestUpdate();
     }

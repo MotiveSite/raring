@@ -790,7 +790,7 @@ module LayoutPages {
             return v;
         }
         if (name == :made) { setup(variant, 19, 40, :made, {}); return new PageView(:made); }
-        var mornings = [:morning, :morningDetail, :morningReady, :morningBare];
+        var mornings = [:morning, :morningDetail, :morningReady, :morningBare, :morningMore, :morningFailed];
         var morning = mornings.indexOf(name);
         if (morning >= 0) {
             var d = setup(variant, 9, 20, :empty, {"mornings" => true});
@@ -800,8 +800,14 @@ module LayoutPages {
                     [d, 14460, 33, 31, 109, 30000, 27, 27600, 27700, 27800, null, 200, 30000, null]]);
             }
             if (name == :morningBare) { Store.put(Pages.MorningPage.KEY, [[d - 2, 0, 0, 0, 2, 30000, 0, null, null, null, null, null, null, null]]); }
+            if (name == :morningMore || name == :morningFailed) {
+                // The longest lines and the latest screen position a failure can take.
+                Store.put(Pages.MorningPage.KEY, [[d, 14460, 33, 31, 288, 86100, 109, null, null, null, null, -1002, 86100, -1002,
+                    [-1001, 86100, -403], [3, -1002, 86100], [4, -1001, 86100]]]);
+            }
             var v = new Pages.MorningPage.MorningView();
-            v.details = name == :morningDetail;
+            v.details = name == :morningDetail || name == :morningMore || name == :morningFailed;
+            v.failed = name == :morningFailed;
             return v;
         }
         if (name == :review) { setup(variant, 7, 20, :review, {}); return new Pages.ReviewView(); }
@@ -933,7 +939,7 @@ class LayoutAccount {
 function todayTextKeepsItsSizeAndSpace(logger as Test.Logger) as Boolean {
     Test.assertEqual(0, LayoutPages.check([:today, :todayNight, :todayWeigh, :effort, :fit, :fitSel, :fitEarly, :fitEstimate, :fitLeftOut, :fitNear, :fitExtremes, :made, :morning, :review, :about,
         :checkIn, :account, :accountStopped, :accountOff, :accountPhone, :accountBusy,
-        :morningDetail, :morningReady, :morningBare, :reviewPart, :reviewNone, :reviewNoneSick, :reviewGaps, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
+        :morningDetail, :morningReady, :morningBare, :morningMore, :morningFailed, :reviewPart, :reviewNone, :reviewNoneSick, :reviewGaps, :reviewEdit, :reviewEditing, :reviewZone, :reviewHard,
         :reviewPill, :reviewOff, :checkInNone, :checkInDone, :checkInWait, :checkInLoading]));
     return true;
 }

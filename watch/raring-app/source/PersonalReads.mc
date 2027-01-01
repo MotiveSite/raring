@@ -669,7 +669,9 @@ class PersonalMorning extends PersonalReadJob {
     private var _day;
     private var _end;
     private var _automatic;
-    private var _step = 0;
+    // With _day this also numbers the stored failure stages: 0 token, 1 sleep, 2 HRV, 3 prior sleep,
+    // 4 prior HRV, 5 weight, which is only asked after the prior night.
+    private var _step = -1;
     private var _fields;
     private var _todayComplete = false;
     hidden var _nights = 0;
@@ -694,7 +696,10 @@ class PersonalMorning extends PersonalReadJob {
 
     function next() {
         var date = Clock.iso(_day);
-        if (_step == 0) { get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + date + "&endDate=" + date); }
+        if (_step <= 0) {
+            _step = 0;
+            get(:sleep, "/sleep-service/sleep/dailySleepSummariesByDate?startDate=" + date + "&endDate=" + date);
+        }
         else { get(:hrv, "/hrv-service/hrv/daily/" + date + "/" + date); }
     }
 
@@ -783,9 +788,22 @@ class PersonalMorning extends PersonalReadJob {
     }
 
     function morningDone(code) {
+        // The closed app's first and latest failed request, until the app reads: r[15] and r[16] of the
+        // row, each [stage, code, that row's last answer time].
+        if (_text && code != 200 && current()) {
+            var list = Store.get("tm");
+            var r = list[list.size() - 1];
+            if (r[2] == r[6]) {
+                while (r.size() < 17) { r.add(null); }
+                r[16] = [1 + _step + (_end - _day) * 2, code, r[12]];
+                if (r[15] == null) { r[15] = r[16]; }
+                Store.put("tm", list);
+            }
+        }
         // Closed, weight follows a complete night, so a pending morning asks for nothing more.
         if (_text && _todayComplete && code == 200) {
             _todayComplete = false;
+            _step = 2;
             get(:weight, "/weight-service/weight/range/" + Clock.iso(_end) + "/" + Clock.iso(_end) + "?includeAll=false");
             return;
         }
