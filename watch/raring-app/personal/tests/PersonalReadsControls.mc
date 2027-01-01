@@ -281,9 +281,10 @@ class PersonalReadsControlRun {
         if (!check(q["end"] == _day && q["revision"] == 3 && Store.get(PersonalReads.STOPPED) == null,
                 "renewal did not rebind the original cursor")) { return; }
         _net.deliver(200, PersonalFixture.token());
-        if (!check(sleepWindow(first + 3, 1), "rolling retention used expired dates")) { return; }
+        // Three days on, the oldest date the watch still keeps is 60 before today.
+        if (!check(sleepWindow(first + 2, 1), "rolling retention used expired dates")) { return; }
         _net.deliver(-403, null);
-        if (!check(_code == -403 && Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 3 && !PersonalReads.stopped(),
+        if (!check(_code == -403 && Store.get(PersonalForegroundReads.CURSOR)["next"] == first + 2 && !PersonalReads.stopped(),
                 "failed renewal read advanced cursor or stopped sync")) { return; }
         tick(60);
         var now = Connect.clock;
