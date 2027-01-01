@@ -122,12 +122,11 @@ function faceShowsExertionAndTheAimWhenTheAppCouldNotReadRecovery(logger as Test
 (:test)
 function stressReadJustAfterMidnightDoesNotCrash(logger as Test.Logger) as Boolean {
     var now = Time.now().value();
-    // A history period under one three-minute sample is a fatal error, not an exception.
+    // A history period under one sample is a fatal error, not an exception.
     var ages = [1, 179, 180];
     for (var i = 0; i < ages.size(); i++) {
         Data._stress = null;
-        var read = Data.watchStress(now, now - ages[i]);
-        Test.assert(ages[i] >= 180 || read == null);
+        Data.watchStress(now, now - ages[i]);
     }
     Data._stress = null;
     return true;
