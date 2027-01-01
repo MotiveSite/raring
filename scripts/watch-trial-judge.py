@@ -189,7 +189,6 @@ def judge(data, runs, first_pass, values, published, asof):
     lifting = check('lifting points', 'stored file')
     holds = check('day holds its workouts', 'stored file')
     effort = check('Effort', 'published')
-    pass_known = {}
 
     def lifting_of(day, rows):
         return expect.lifting((w['seconds'] // 60, w['sport'] == plan.TRAINING and w['vouched']) for w in rows
@@ -201,21 +200,18 @@ def judge(data, runs, first_pass, values, published, asof):
     else:
         begin = first_pass - expect.KEPT_HR
         want = truth.tally(begin, cursor, rest, high)
-        model = truth.window_tally(begin, [r for r in runs if r <= cursor] or [cursor], rest, high)
         steps = any(days.get(d, {}).get('s') for d in want)
         for day in sorted(want):
             got = days.get(day, {})
             t, c = got.get('t') or 0, got.get('c') or 0
-            (want_t, want_c), (model_t, model_c) = want[day], model.get(day, [0.0, 0])
-            explained = abs(c - model_c) <= COVER_SLACK and abs(t - model_t) <= expect.slack(model_t, 0.01)
-            pass_known[day] = ['pass'] if explained else None
+            want_t, want_c = want[day]
             coverage.compare(abs(c - want_c) <= COVER_SLACK,
-                             f'{truth.day(day)}: covered {c} s, expected {want_c} s', pass_known[day])
+                             f'{truth.day(day)}: covered {c} s, expected {want_c} s')
             if steps:
                 coverage.lack(f'{truth.day(day)}: steps were seen, which the expected weighted minutes leave out')
             else:
                 coverage.compare(abs(t - want_t) <= expect.slack(want_t, 0.005),
-                                 f'{truth.day(day)}: weighted {t:.1f}, expected {want_t:.1f}', pass_known[day])
+                                 f'{truth.day(day)}: weighted {t:.1f}, expected {want_t:.1f}')
             coverage.detail.setdefault('days', {})[str(truth.day(day))] = {
                 'weighted': round(t, 1), 'expected_weighted': round(want_t, 1), 'covered_s': c,
                 'expected_covered_s': want_c}
@@ -229,8 +225,6 @@ def judge(data, runs, first_pass, values, published, asof):
             at = int(parts[1])
             day = truth.number(truth.local(at).date())
             tallied = truth.tally(begin, at, rest, high).get(day, [0.0, 0])[0]
-            modelled = truth.window_tally(begin, [r for r in runs if r <= at] or [at], rest, high)
-            modelled = modelled.get(day, [0.0, 0])[0]
             low = lifting_of(day, [w for w in work if w['start'] + w['seconds'] + GRACE <= at])
             most = lifting_of(day, [w for w in work if w['start'] + w['seconds'] <= at])
 
@@ -241,11 +235,9 @@ def judge(data, runs, first_pass, values, published, asof):
 
             floor, ceiling = between(tallied, 0.005)
             got = None if parts[2] == '—' else int(parts[2])
-            a, b = between(modelled, 0.01)
             effort.compare(got is not None and floor <= got <= ceiling,
                            f'{truth.day(day)}: published Effort {parts[2]}, expected '
-                           f'{floor}' + (f' to {ceiling}' if ceiling != floor else ''),
-                           ['pass'] if got is not None and a <= got <= b else None)
+                           f'{floor}' + (f' to {ceiling}' if ceiling != floor else ''))
             effort.detail.update(published=got, expected=[floor, ceiling])
 
     for day, got in sorted(days.items()):
@@ -260,7 +252,7 @@ def judge(data, runs, first_pass, values, published, asof):
         if got.get('aw'):
             holds.compare((got.get('t') or 0) >= got['aw'] - 0.5,
                           f"{truth.day(day)}: the day holds {got.get('t') or 0:.1f} weighted minutes, its "
-                          f"workouts alone {got['aw']:.1f}", pass_known.get(day))
+                          f"workouts alone {got['aw']:.1f}")
     if not holds.judged:
         holds.skip('no day holds a workout yet')
 

@@ -202,11 +202,11 @@ def check_scenario():
     assert not verdict['unexplained_failures'], verdict['failures']
     code, verdict = scenario_verdict(data, edited(lines, starts(f'SCEN score {late} '), lambda line: None))
     assert verdict['known_app_failures']['score timing'] == [expect.KNOWN['late']], verdict['failures']
-    modelled = truth.window_tally(truth.runs[0] - expect.KEPT_HR, truth.runs, REST, MAX)
-    t, c = modelled[first + 2]
+    # An app that drops what precedes each pass's first reading fails, as no known failure.
+    t, c = dropped(truth, truth.runs[0] - expect.KEPT_HR, truth.runs)[first + 2]
     code, verdict = scenario_verdict(data, edited(edited(lines, day, field('t', f'{t:.6f}')), day, field('c', c)))
-    assert verdict['known_app_failures']['daily effort'] == [expect.KNOWN['pass']], verdict['failures']
-    assert not verdict['unexplained_failures'], verdict['failures']
+    assert code == 1 and 'daily effort' in verdict['unexplained_failures'], verdict['failures']
+    assert 'daily effort' not in verdict['known_app_failures'], verdict['failures']
 
 
 # ---------------------------------------------------------------- the trial judge
@@ -214,7 +214,29 @@ def check_scenario():
 FIRST = date(2027, 3, 8)
 
 
-def watch(data, asof, first_pass, window=False):
+def dropped(truth, first, runs):
+    """{day number: [weighted minutes, covered seconds]} of a defective app, for the checks to catch: each run
+    drops what precedes the first reading it reads. `first` is where the first run begins."""
+    out, cursor = {}, first
+    for now in runs:
+        start = max(cursor, now - expect.KEPT_HR)
+        while start < now:
+            day = truth.local(start).date()
+            end = min(truth.midnight(day + timedelta(days=1)), now)
+            minutes = truth.samples(start, end)
+            row = out.setdefault(truth.number(day), [0.0, 0])
+            for n, m in enumerate(minutes):
+                seconds = min((minutes[n + 1] if n + 1 < len(minutes) else end) - m, expect.HOLD)
+                row[0] += expect.weight(truth.bpm(m), REST, MAX) * seconds / 60
+                row[1] += seconds
+            if end == now:
+                cursor = min(minutes[-1] + expect.HOLD, end) if minutes else start
+                break
+            start = cursor = end
+    return out
+
+
+def watch(data, asof, first_pass, drops=False):
     """(runs, storage, publications) of an app that holds exactly what the invented world earns at `asof`."""
     truth = expect.Truth(data)
     runs = list(range(first_pass, asof + 1, 300))
@@ -224,7 +246,7 @@ def watch(data, asof, first_pass, window=False):
     values = {'gl': judge.GOALS, 'rv': {'wk': 0, 'set': judge.GOALS}, 'cs': {'at': asof},
               'ls': {'rest': str(REST), 'max': str(MAX)}, 'trialZones': [BOUNDS, BOUNDS]}
     begin = first_pass - expect.KEPT_HR
-    tally = (truth.window_tally(begin, runs, REST, MAX) if window else truth.tally(begin, asof, REST, MAX))
+    tally = (dropped(truth, begin, runs) if drops else truth.tally(begin, asof, REST, MAX))
     days = {n: {'t': t, 'c': c, 'lf': 0.0} for n, (t, c) in tally.items()}
     for back in range(expect.NIGHTS + 1):
         day = today - timedelta(days=back)
@@ -364,12 +386,10 @@ def check_trial():
     found = statuses(data, late_start + 1500, late_start, watch(data, late_start + 1500, late_start))
     assert found['workout rows']['status'] == 'passed' and found['workout rows']['due'] == 2, found
 
-    # The app's known pass-boundary loss fails, and is labelled only when it explains the shortfall exactly.
-    runs = list(range(first_pass + 17, asof, 300))
-    modelled = watch(data, asof, first_pass + 17, window=True)
-    found = statuses(data, asof, first_pass + 17, modelled)
+    # An app that drops what precedes each pass's first reading fails, as no known failure.
+    found = statuses(data, asof, first_pass + 17, watch(data, asof, first_pass + 17, drops=True))
     for name in ('day coverage', 'day holds its workouts'):
-        assert found[name]['status'] == 'failed' and found[name]['known'] == [expect.KNOWN['pass']], found[name]
+        assert found[name]['status'] == 'failed' and not found[name]['known'], found[name]
 
     # Before the night arrives there is no score, but the sleep that has arrived is held.
     morning = truth.world.arrivals[FIRST + timedelta(days=1)]['hrv'] - 1800

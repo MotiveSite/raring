@@ -27,8 +27,7 @@ NIGHTS = 60
 CALIBRATING = 14
 # App failures already confirmed in review. They are still failures; the label only says which one explains
 # the difference.
-KNOWN = {'pass': 'each collector pass drops the time before its first reading',
-         'late': 'a night that syncs on a later day is never imported',
+KNOWN = {'late': 'a night that syncs on a later day is never imported',
          '59': '59 prior nights are kept, 60 are documented'}
 
 
@@ -202,30 +201,6 @@ class Truth:
             row = out.setdefault(self.number(day), [0.0, 0])
             row[0] += weight(self.bpm(m), rest, high) * seconds / 60
             row[1] += seconds
-        return out
-
-    def window_tally(self, first, runs, rest, high):
-        """The same readings, but each run drops what precedes the first one it reads.
-
-        Not a rule: a model of one known defect of the app, used only to say whether it explains a shortfall.
-        `first` is where the first run begins.
-        """
-        out, cursor = {}, first
-        for now in runs:
-            start = max(cursor, now - KEPT_HR)
-            while start < now:
-                day = self.local(start).date()
-                end = min(self.midnight(day + timedelta(days=1)), now)
-                minutes = self.samples(start, end)
-                row = out.setdefault(self.number(day), [0.0, 0])
-                for n, m in enumerate(minutes):
-                    seconds = min((minutes[n + 1] if n + 1 < len(minutes) else end) - m, HOLD)
-                    row[0] += weight(self.bpm(m), rest, high) * seconds / 60
-                    row[1] += seconds
-                if end == now:
-                    cursor = min(minutes[-1] + HOLD, end) if minutes else start
-                    break
-                start = cursor = end
         return out
 
     def read_by(self, runs):
