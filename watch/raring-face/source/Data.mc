@@ -541,20 +541,24 @@ module Data {
         // least an hour; the loop skips what came before midnight.
         var span = nowSec - midnight < 3600 ? 3600 : nowSec - midnight;
         var it = SensorHistory.getStressHistory({:period => new Time.Duration(span)});
+        _stress = stressBetween(it, midnight, nowSec);
+        _stressAt = nowSec;
+        return _stress;
+    }
+
+    function stressBetween(it, midnight, nowSec) {
         var s = it == null ? null : it.next();
         var hit = 0;
         var seen = 0;
         while (s != null) {
-            if (s.when != null && s.when.value() >= midnight && s.data != null) {
+            if (s.when != null && s.when.value() >= midnight && s.when.value() <= nowSec && s.data != null) {
                 seen++;
                 if (s.data >= 51) { hit++; }
             }
             s = it.next();
         }
-        if (seen == 0) { _stressAt = nowSec; _stress = null; return null; }
-        _stressAt = nowSec;
-        _stress = [hit * 3, seen * 180 < (nowSec - midnight) * 3 / 4];
-        return _stress;
+        if (seen == 0) { return null; }
+        return [hit * 3, seen * 180 < (nowSec - midnight) * 3 / 4];
     }
 
     function recording() {
