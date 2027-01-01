@@ -173,11 +173,13 @@ module PersonalAppHost {
         var now = Nav.now();
         if (PersonalForegroundReads.historyDue(now)) {
             if (!morningFirst(now)) { actions.resume(now); }
+            PersonalForegroundReads.awaitRepair(now);
         } else if (!PersonalForegroundReads.opening(now, new Lang.Method(PersonalAppHost, :openingDone))) {
             PersonalForegroundReads.keepAsking(now);
-            if (Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF &&
-                    !PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
-                repair(now, false);
+            if (Clock.secondOf(now, Clock.offset(now)) >= Bed.CUTOFF) {
+                if (PersonalForegroundReads.weekly(now, new Lang.Method(PersonalAppHost, :weeklyDone), false, true)) {
+                    PersonalForegroundReads.awaitRepair(now);
+                } else { repair(now, false); }
             }
         }
         // Last: it waits behind everything above.
@@ -185,10 +187,13 @@ module PersonalAppHost {
         WatchUi.requestUpdate();
     }
 
-    // Earlier nights wait for the import, Sync now, the launch catch-up and a weight read.
+    // Earlier nights wait for the import, Sync now, the launch catch-up, a weight read and the request gate,
+    // and are taken up again in the same open once those clear.
     function repair(now, held) {
-        if (_repaired || Nav.boot != null || Menu.syncing || Weight.reading() || PersonalForegroundReads.historyDue(now)) { return false; }
-        _repaired = PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), held, true);
+        if (_repaired) { return false; }
+        var busy = Nav.boot != null || Menu.syncing || Weight.reading() || PersonalForegroundReads.historyDue(now);
+        if (!busy) { _repaired = PersonalForegroundReads.fill(now, new Lang.Method(PersonalAppHost, :fillDone), held, true); }
+        if (!_repaired && (busy || PersonalForegroundReads.fillDue(now))) { PersonalForegroundReads.awaitRepair(now); }
         return _repaired;
     }
 

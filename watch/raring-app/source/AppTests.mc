@@ -5817,14 +5817,15 @@ function fillTriesAgainLaterWhenTheFailureMayPass(logger as Test.Logger) as Bool
         var run = fillWithADateThatFails(codes[c], null);
         var server = run[0];
         var d = run[1];
-        // The job ends at the first failure; nothing is marked, so the same date is the first one asked again.
+        // The job ends at the first failure; nothing is marked, so the date is asked again. A server error may be
+        // the date's own, so the other night is then read ahead of it.
         Test.assertEqual(1, server.heartAsked.size());
         Test.assert(Store.get("pt") == null && !Store.day(d - 3).hasKey("rh") && Store.get("gh") == null);
         server.heartFails = null;
         gateAt(run[2] + 2000);
         Test.assert(PersonalForegroundReads.fillDue(run[2] + 2000));
         Test.assert(fillNow(run[2] + 2000));
-        Test.assertEqual(Clock.iso(d - 4), server.heartAsked[1]);
+        Test.assertEqual(Clock.iso(d - 4), server.heartAsked[codes[c] == 500 || codes[c] == 503 ? 3 : 1]);
         Test.assertEqual(52, Store.day(d - 3)["rh"]);
         Test.assert(Store.get("pt") == null);
     }

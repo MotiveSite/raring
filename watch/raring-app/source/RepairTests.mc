@@ -12,6 +12,9 @@ class LateNights {
     var code = {};
     // Sleep ranges of more dates than this are too large for the watch; null takes any.
     var widest = null;
+    // date => the code for any sleep range holding it, and for its heart rate.
+    var bad = {};
+    var badHr = {};
     // Seconds slept on a date, where it differs from 7 h 30.
     var slept = {};
     // [kind, first, last] of each night request, in order.
@@ -38,6 +41,7 @@ class LateNights {
             asked.add([:sleep, first, last]);
             if (code[:sleep] != null) { return [code[:sleep], null]; }
             if (widest != null && last - first >= widest) { return [-402, null]; }
+            for (var d = first; d <= last; d++) { if (bad[d] != null) { return [bad[d], null]; } }
             var rows = [];
             for (var d = first; d <= last; d++) { if (noSleep[d] == null) { rows.add(sleepRow(d)); } }
             return [200, rows];
@@ -57,6 +61,7 @@ class LateNights {
         if (url.find("dailyHeartRate") != null) {
             var d = Calendar.parse(date);
             asked.add([:hr, d, d]);
+            if (badHr[d] != null) { return [badHr[d], null]; }
             return code[:hr] != null ? [code[:hr], null] : [200, {"heartRateValues" => dayHeart(d, tz, 52)}];
         }
         if (url.find("fitnessage") != null) { return [200, [{"lastUpdated" => date, "fitnessAge" => 41.4}]]; }
@@ -138,6 +143,13 @@ module Repair {
     }
 
     function open(now) { start(now).drain(); }
+
+    // The app stays open until `now`, when its timer fires.
+    function stay(pace, now) {
+        gateAt(now);
+        PersonalForegroundReads.expire();
+        pace.drain();
+    }
 
     function scores(from, to) {
         var out = [];
@@ -265,7 +277,9 @@ function aRefusedRequestCountsAndARangeTooLargeIsSplit(logger as Test.Logger) as
     server.code[:hrv] = 404;
     Repair.open(local(d, 8, 0));
     Repair.open(local(d, 14, 0));
-    Test.assert(server.times(:sleep, d - 5) == 1 && server.times(:hrv, d - 5) == 1);
+    // The refused range counts against no night; each is then asked by itself, and that counts.
+    Test.assert(server.times(:sleep, d - 5) == 2 && server.times(:hrv, d - 5) == 2);
+    Test.assertEqual(1, Store.get(PersonalForegroundReads.ASKS)[1][d - 5][0]);
     server.code = {};
     server.widest = 2;
     Repair.open(local(d + 1, 8, 0));
@@ -602,5 +616,158 @@ function lateNightsUpdateSleepNeedMetForEndedWeeksButNoSavedScoreOrGoal(logger a
         kept++;
     }
     Test.assert(kept > 5 && Store.day(last + 1)["rc"] != null);
+    return true;
+}
+
+(:test)
+function theRepairFollowsADueFitnessAgeReadInTheSameOpen(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var server = Repair.setUp(d, 10, [d - 3]);
+    Repair.morningDone(d);
+    var now = local(d, 8, 0);
+    Store.put("fx", now - Pages.Reads.WEEK);
+    var pace = Repair.start(now);
+    pace.drain();
+    Test.assert(server.times(:sleep, d - 3) == 0 && PersonalForegroundReads._repairAt != null);
+    Repair.stay(pace, now + Connect.GAP);
+    Test.assert(Repair.recovered(d - 3));
+    Test.assert(PersonalForegroundReads._repairAt == null && Store.get("gh") == null);
+    return true;
+}
+
+(:test)
+function theRepairWaitsOutTheRequestGapABackoffAndSyncNowInTheSameOpen(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var now = local(d, 8, 0);
+    var held = [["gr", now - 1, now - 1 + Connect.GAP], ["gb", now - 10, now - 10 + Connect.BACKOFF]];
+    for (var i = 0; i < held.size(); i++) {
+        var server = Repair.setUp(d, 10, [d - 3]);
+        Repair.morningDone(d);
+        Store.put(held[i][0], held[i][1]);
+        var pace = Repair.start(now);
+        pace.drain();
+        Repair.stay(pace, held[i][2] - 1);
+        Test.assertEqual(0, server.asked.size());
+        Menu.syncing = true;
+        Repair.stay(pace, held[i][2]);
+        Test.assertEqual(0, server.asked.size());
+        Menu.syncing = false;
+        Repair.stay(pace, held[i][2] + Connect.GAP);
+        Test.assert(Repair.recovered(d - 3));
+    }
+    // Leaving drops the wait.
+    var server = Repair.setUp(d, 10, [d - 3]);
+    Repair.morningDone(d);
+    Store.put("gr", now - 1);
+    var pace = Repair.start(now);
+    pace.drain();
+    PersonalAppHost.exit();
+    Repair.stay(pace, now + Connect.GAP);
+    Test.assert(server.asked.size() == 0 && PersonalForegroundReads._repairAt == null);
+    return true;
+}
+
+(:test)
+function aSleepDateThatErrorsHoldsNoOtherNightBack(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var server = Repair.setUp(d, 10, [d - 6, d - 5, d - 4, d - 3]);
+    Repair.morningDone(d);
+    server.bad[d - 6] = 500;
+    Repair.open(local(d, 8, 0));
+    Repair.open(local(d, 14, 0));
+    // One request a failing run: the range, then the bad date alone.
+    Test.assertEqual(2, server.times(:sleep, d - 6));
+    Repair.open(local(d + 1, 8, 0));
+    for (var k = d - 5; k <= d - 3; k++) { Test.assert(Repair.recovered(k)); }
+    Test.assertEqual(3, server.times(:sleep, d - 6));
+    var dd = Store.day(d - 6);
+    Test.assert(dd["sl"] == null && dd["rc"] == null);
+    // A server error uses up no ask, and once it passes the night is read.
+    Test.assert(PersonalForegroundReads.asks(1)[d - 6] == null);
+    server.bad = {};
+    Repair.open(local(d + 2, 8, 0));
+    Test.assert(Repair.recovered(d - 6));
+    Test.assert(Store.get(PersonalForegroundReads.FAILS) == null);
+    return true;
+}
+
+(:test)
+function aSleepDateWithNoUsableReplyCountsAloneAndTheRestAreRead(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var codes = [204, 400, -400, -403];
+    for (var c = 0; c < codes.size(); c++) {
+        var server = Repair.setUp(d, 10, [d - 6, d - 5, d - 4, d - 3]);
+        Repair.morningDone(d);
+        server.bad[d - 6] = codes[c];
+        Repair.open(local(d, 8, 0));
+        Repair.open(local(d, 14, 0));
+        for (var k = d - 5; k <= d - 3; k++) { Test.assert(Repair.recovered(k)); }
+        var asks = Store.get(PersonalForegroundReads.ASKS)[1];
+        Test.assertEqual(1, asks[d - 6][0]);
+        var dd = Store.day(d - 6);
+        Test.assert(asks[d - 5] == null && dd["sl"] == null && dd["rc"] == null);
+        var sent = server.times(:sleep, d - 6);
+        Repair.open(local(d, 20, 0));
+        Test.assertEqual(sent, server.times(:sleep, d - 6));
+    }
+    return true;
+}
+
+(:test)
+function aWatchOutOfMemoryEndsTheRunAtTheSecondDateItCannotRead(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var server = Repair.setUp(d, 10, [d - 7, d - 6, d - 5, d - 4, d - 3]);
+    Repair.morningDone(d);
+    server.code[:sleep] = -403;
+    server.code[:hrv] = -403;
+    Repair.open(local(d, 8, 0));
+    // Five dates, two, one; four, two, one.
+    Test.assertEqual(6, server.asked.size());
+    Test.assert(Store.day(d - 7) == null && Store.day(d - 6) == null && Store.get("gh") == null);
+    return true;
+}
+
+(:test)
+function aHeartRateDateThatKeepsFailingStopsHoldingLaterNightsAndIsScoredOnceItAnswers(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    // The date later answers with readings, or with a refusal that gives the night's estimate up.
+    var ends = [null, 400];
+    for (var i = 0; i < ends.size(); i++) {
+        var server = Repair.setUp(d, 10, [d - 4, d - 3]);
+        Repair.morningDone(d);
+        var saved = Repair.scores(d - 2, d);
+        // Only night d - 4 reads d - 5.
+        server.badHr[d - 5] = 500;
+        Repair.open(local(d, 8, 0));
+        Test.assert(Store.day(d - 3)["rc"] == null);
+        Repair.open(local(d, 14, 0));
+        var dd = Store.day(d - 4);
+        Test.assert(Repair.recovered(d - 3) && dd["rh"] == null && dd["rc"] == null && dd["sdb"] != null);
+        // Nothing is left for a later open to settle before it reads today.
+        Test.assert(Store.get("fillSettle") == null && Store.get(PersonalForegroundReads.PENDING).indexOf(d - 4) == 0);
+        Test.assertEqual(2, server.times(:hr, d - 5));
+        server.badHr = ends[i] == null ? {} : {d - 5 => ends[i]};
+        Repair.morningDone(d + 1);
+        Repair.open(local(d + 1, 8, 0));
+        dd = Store.day(d - 4);
+        Test.assert(dd["rc"] != null && (dd["rh"] == null) == (ends[i] != null));
+        Test.assert(Store.get("fillSettle") == null && Store.get(PersonalForegroundReads.PENDING) == null);
+        Test.assertEqual(saved.toString(), Repair.scores(d - 2, d).toString());
+    }
+    return true;
+}
+
+(:test)
+function twoHeartRateDatesOfOneWindowThatFailedAreBothReadAgain(logger as Test.Logger) as Boolean {
+    var d = Repair.today();
+    var server = Repair.setUp(d, 10, [d - 3]);
+    Repair.morningDone(d);
+    server.badHr[d - 3] = 500;
+    Repair.open(local(d, 8, 0));
+    server.badHr = {d - 4 => 500};
+    Repair.open(local(d, 14, 0));
+    server.badHr = {};
+    Repair.open(local(d + 1, 8, 0));
+    Test.assert(Repair.recovered(d - 3));
     return true;
 }
