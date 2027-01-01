@@ -26,6 +26,8 @@ DEVICE = os.environ.get('WATCH_TEST_DEVICE', 'fenix9prosolar47mm')
 APP_ID = 'd19821b3941b4ed6b00dfba91d68ef4c'
 MODES = ('reference', 'fitness-age', 'history', 'oversize', *fixture.MORNING_MODES, 'opening', 'mismatch', 'weekly',
          'controls', 'controls-resume', 'integration')
+# The background memory gate, the same with the other saved leads, and the check of its measurement.
+MEMORY_MODES = ('memory', 'memory-leads', 'memory-controls')
 LAST = fixture.WATCH_DAYS - 1
 FOREGROUND_HEAP = 768 * 1024
 FAILURE = r'Error:|Watchdog Tripped|[Oo]ut [Oo][Ff] [Mm]emory|[Mm]emory error|PERSONAL FAIL'
@@ -148,7 +150,8 @@ class PersonalHandler(BaseHTTPRequestHandler):
             return
         request = server.expected[position]
         # A probe repeats the next request, with the same reply, to measure the service's spare memory.
-        target, probes = re.subn(r'[?&]probe=1$', '', self.path)
+        # The replay's real requests end "probe=0", so that both are the same length.
+        target = re.sub(r'[?&]probe=[01]$', '', self.path)
         if (self.command, target) != (request.method, request.target):
             self.reject(404)
             return
@@ -168,7 +171,7 @@ class PersonalHandler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(wire)))
         self.end_headers()
-        if not probes:
+        if not self.path.endswith('probe=1'):
             server.measurements.append({'source': request.source, 'bytes': len(wire),
                                         'server_ms': round((monotonic_ns() - started) / 1e6, 3)})
         self.wfile.write(wire)
@@ -452,21 +455,24 @@ def launch(mode):
 
 
 def private_main(mode=None):
-    require(mode is None or mode in MODES or mode in ('memory', 'memory-leads'), 'unknown check mode')
+    require(mode is None or mode in MODES or mode in MEMORY_MODES, 'unknown check mode')
     results = {}
     comparison = {}
     integration_error = None
     selected = MODES if mode is None else ('controls', 'controls-resume') if mode == 'controls' else (mode,)
     root = private_root()
     for name in selected:
-        if name in ('integration', 'memory', 'memory-leads'):
+        if name == 'integration' or name in MEMORY_MODES:
             if mode is None:
                 comparison.update(compare_runs(results))
                 print('independent reader comparisons: passed', flush=True)
             app = importlib.import_module('watch-personal-app')
             runner = sys.modules[__name__]
             cases = {'memory': app.MEMORY_CASES, 'memory-leads': app.MEMORY_LEAD_CASES}.get(name)
-            measurements = app.suite(runner, root) if cases is None else app.suite(runner, root, cases=cases)
+            if name == 'memory-controls':
+                measurements = app.controls(runner, root)
+            else:
+                measurements = app.suite(runner, root) if cases is None else app.suite(runner, root, cases=cases)
             failed = [case for case, checks in measurements.items() if checks == {'passed': False}]
             if failed:
                 integration_error = ValueError(f'{name} cases failed: ' + ', '.join(failed))
@@ -520,6 +526,8 @@ def main():
     if len(args) == 4 and args[0] == '--foreground-phase':
         root = private_root()
         part = importlib.import_module('watch-personal-app')
+        if part.held_bytes(args[1]):
+            part.hold_case(args[1])
         if args[1] in part.CLOSED and args[2] == 'light' and any(turn.label == args[3] for turn in part.CLOSED[args[1]]):
             print(json.dumps(part.launch_closed(sys.modules[__name__], root, args[1], args[2], args[3])))
         elif args[1] in part.INSTALL:
@@ -541,7 +549,7 @@ def main():
         private_main(mode)
         return
     require(len(args) <= 1, 'expected at most one evidence directory')
-    if mode in (None, 'integration', 'memory', 'memory-leads'):
+    if mode in (None, 'integration', *MEMORY_MODES):
         importlib.import_module('watch-personal-app').isolation_preflight(sys.modules[__name__])
     options = []
     if args:

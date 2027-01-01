@@ -21,26 +21,142 @@ class Runner:
             raise ValueError(message)
 
 
-def results(case, spare):
-    """What a measured case reports when its prober costs nothing and every measured reply has `spare`."""
-    return {turn.label: {'measured_spare': [spare], 'sampled_heap_bytes': [1000]}
-            for turn in app.CLOSED[case] if turn.measure}, {turn.label: {'sampled_heap_bytes': [1000]}
-                                                            for turn in app.CLOSED[case] if turn.measure}
+def results(case, spare, *, resident=1000, ballast=768, stop='-403'):
+    """What a measured case and its unprobed twin report when every measured reply has `spare` bytes to spare."""
+    common = {'reply_kinds': ['sleep', 'hrv'], 'sdk_reply_codes': [200, 200], 'body_bytes': [4111, 327]}
+    labels = [turn.label for turn in app.CLOSED[case] if turn.measure]
+    return ({label: {**common, 'probes': [[ballast, 50_000 + spare, stop]] * 2,
+                     'reply_used_bytes': [50_000 + resident] * 2} for label in labels},
+            {label: {**common, 'reply_used_bytes': [50_000] * 2} for label in labels})
 
 
 class SpareFloor(unittest.TestCase):
-    def settle(self, spare):
-        case = 'closed-structured-spare'
-        measured, twin = results(case, spare)
-        app.settle_spare(Runner, case, case, measured, twin)
+    CASE = 'closed-structured-spare'
+
+    def settle(self, spare, **options):
+        measured, twin = results(self.CASE, spare, **options)
+        app.settle_spare(Runner, self.CASE, self.CASE, measured, twin)
+        return measured['representative']
 
     def test_the_floor_itself_passes(self):
         self.assertEqual(app.SPARE_FLOOR, 1024)
-        self.settle(1024)
+        self.assertEqual(self.settle(1024)['minimum_spare_bytes'], 1024)
 
-    def test_one_byte_under_the_floor_fails(self):
+    def test_one_step_under_the_floor_fails(self):
+        self.assertLessEqual(app.FIXTURE.SPARE_STEP, 8)
         with self.assertRaisesRegex(ValueError, 'less than 1024 B spare'):
-            self.settle(1023)
+            self.settle(1024 - app.FIXTURE.SPARE_STEP)
+
+    def test_the_probers_own_memory_is_measured_and_not_added(self):
+        for resident in (0, 888, 1008, 4096):
+            with self.assertRaisesRegex(ValueError, 'less than 1024 B spare'):
+                self.settle(1016, resident=resident)
+            self.assertEqual(self.settle(1032, resident=resident)['prober_resident_bytes'], [resident] * 2)
+
+    def test_a_reply_refused_with_an_empty_ballast_has_nothing_to_spare(self):
+        with self.assertRaisesRegex(ValueError, app.UNMEASURABLE):
+            self.settle(1500, ballast=-1)
+        self.assertEqual(self.settle(1500, ballast=0)['minimum_spare_bytes'], 1500)
+
+    def test_a_probe_still_delivered_at_the_last_size_is_a_lower_bound(self):
+        self.assertEqual(self.settle(3000, stop='last')['spare_is_a_lower_bound'], [True, True])
+        self.assertEqual(self.settle(1200)['spare_is_a_lower_bound'], [False, False])
+
+    def test_a_probe_refused_for_another_reason_is_not_a_measurement(self):
+        with self.assertRaisesRegex(ValueError, 'other than memory'):
+            self.settle(1200, stop='500')
+
+    def test_replies_that_differ_from_the_unprobed_twin_fail(self):
+        measured, twin = results(self.CASE, 1200)
+        twin['representative']['body_bytes'] = [4111, 328]
+        with self.assertRaisesRegex(ValueError, 'did not see the same replies'):
+            app.settle_spare(Runner, self.CASE, self.CASE, measured, twin)
+
+
+class Controls(unittest.TestCase):
+    def check(self, probed, limit):
+        """The controls of one case whose unprobed service runs out above `limit` bytes held."""
+        case = 'closed-recheck'
+        label = 'resume'
+        summaries = {f'{case}-light': {label: {}},
+                     f'{case}-feed-spare-light': {label: {'minimum_spare_bytes': probed, 'reply_spare_bytes': [probed],
+                                                          'spare_is_a_lower_bound': [False]}}}
+        tried = []
+
+        def held(runner, root, config, case_, plain, bytes_):
+            tried.append(bytes_)
+            return [bytes_] if bytes_ <= limit else None
+
+        with mock.patch.object(app, 'suite', return_value=dict(summaries)), \
+                mock.patch.object(app, 'held_control', side_effect=held):
+            measured = app.controls(Runner, Path('/nonexistent'), cases=(case,))
+        self.assertTrue(all(bytes_ % 8 == 0 and bytes_ > 0 for bytes_ in tried))
+        failed = [name for name, value in measured.items() if value == {'passed': False}]
+        return measured['controls'].get(case), failed
+
+    def test_the_held_bytes_are_bracketed_to_one_step(self):
+        for probed, limit in ((1200, 1200), (1200, 1112), (1200, 2400), (1400, 40)):
+            summary, _ = self.check(probed, limit)
+            self.assertEqual((summary['held_and_delivered'], summary['held_and_refused']),
+                             (limit // 8 * 8, limit // 8 * 8 + 8), (probed, limit))
+
+    def test_a_probed_figure_more_than_a_step_from_the_held_one_fails(self):
+        for limit, failures in ((1200, 0), (1208, 0), (1192, 0), (1184, 1), (1216, 1), (1016, 1)):
+            self.assertEqual(len(self.check(1200, limit)[1]), failures, limit)
+
+    def test_a_control_that_never_runs_out_is_not_a_pass(self):
+        summary, failed = self.check(1200, 1_000_000)
+        self.assertIsNone(summary)
+        self.assertEqual(len(failed), 1)
+
+    def test_only_running_out_of_memory_counts_as_a_refusal(self):
+        for message, refused in (('resume: scheduled morning result never arrived (finish -403, 1 B)', True),
+                                 ('resume: scheduled morning result never arrived (finish -402, 1 B)', True),
+                                 ('resume: Out Of Memory Error', True),
+                                 ('resume: foreground: symbol not found', False),
+                                 ('resume: scheduled morning result never arrived (finish -400, 1 B)', False)):
+            with mock.patch.object(app, 'run_stored_case', side_effect=ValueError(message)), \
+                    mock.patch.object(app, 'scan_evidence'), mock.patch.dict(app.CLOSED):
+                arguments = (Runner, Path('/nonexistent'), None, 'closed-recheck', {}, 1024)
+                if refused:
+                    self.assertIsNone(app.held_control(*arguments))
+                else:
+                    with self.assertRaises(ValueError):
+                        app.held_control(*arguments)
+
+    def floor(self, message, delivers):
+        """A spare case the prober can't measure, with a held control that delivers or doesn't."""
+        def run(runner, root, config, case, theme, twin):
+            if case.endswith('-spare'):
+                raise ValueError(message)
+            return {'representative': {'requests': 6}}
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                mock.patch.object(app, 'run_case', side_effect=run), mock.patch.object(app, 'scan_evidence'), \
+                mock.patch.object(app, 'held_control', return_value=[delivers] if delivers else None) as held:
+            (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+            outcome = app.suite(Runner, Path(home), ('closed-structured',))
+        return outcome['closed-structured-spare-light'], [call.args[-1] for call in held.call_args_list]
+
+    def test_the_floor_is_checked_by_holding_it_when_the_prober_cannot_measure(self):
+        for message in (app.UNMEASURABLE, 'resume: scheduled morning result never arrived (finish -403, 1 B)'):
+            result, held = self.floor(message, 1024)
+            self.assertEqual((result['representative']['minimum_spare_bytes'], held), (1024, [1000]))
+            # Ran out of memory, or delivered while really holding less than the floor.
+            for delivers in (None, 1016):
+                self.assertEqual(self.floor(message, delivers), ({'passed': False}, [1000]))
+        self.assertEqual(self.floor('resume: foreground: symbol not found', 1024), ({'passed': False}, []))
+
+    def test_a_control_holds_only_in_its_measured_turn(self):
+        with mock.patch.dict(app.CLOSED):
+            app.hold_case('closed-recheck_hold1024')
+            turns = app.run_turns('closed-recheck_hold1024')
+            self.assertEqual([turn.label for turn in turns], ['morning', 'resume'])
+            self.assertEqual([row[4] for row in app.turn_settings('closed-recheck_hold1024')], [0, 1024, 0])
+            self.assertEqual(app.scenario('closed-recheck_hold1024'), 'closed-recheck')
+            for name in ('closed-recheck_hold4', 'closed-recheck_hold0', 'nothing_hold8'):
+                with self.assertRaises(ValueError):
+                    app.hold_case(name)
 
 
 class Selection(unittest.TestCase):
@@ -54,17 +170,30 @@ class Selection(unittest.TestCase):
             self.assertTrue(app.fed(case) and app.fed(twin))
             self.assertEqual(app.CLOSED[case], app.CLOSED['closed-faults'])
 
+    def test_each_sequence_is_measured_with_every_saved_lead(self):
+        self.assertEqual(set(app.SEQUENCE_NAMES), set(app.SEQUENCES))
+        for base in app.SEQUENCE_NAMES:
+            for suffix, lead in (('', -1), ('-off', 0), ('-30', 30), ('-60', 60), ('-90', 90)):
+                case = base + suffix
+                self.assertIn(case, app.MEMORY_LEAD_CASES)
+                self.assertEqual(case in app.MEMORY_CASES, lead <= 0)
+                self.assertEqual((app.scenario(case), app.stored_lead(case)), (base, lead))
+                self.assertEqual(app.expand((case,)), [case, f'{case}-feed-spare'])
+                self.assertEqual([turn.label for turn in app.CLOSED[case] if turn.measure], ['resume'])
+        self.assertLessEqual(set(app.CONTROL_CASES), set(app.MEMORY_CASES))
+
     def test_the_layout_sweep_repeats_every_lead_at_every_size(self):
-        self.assertLessEqual({0, 1024}, set(app.LAYOUT_EXTRA))
+        self.assertLessEqual({0, 104, 1024}, set(app.LAYOUT_EXTRA))
         self.assertLess(max(b - a for a, b in zip(app.LAYOUT_EXTRA, app.LAYOUT_EXTRA[1:])), 512)
         # Saved Off, no saved choice and each saved lead, for the late sync and then the resume.
         bases = ('closed-sleep-trial', 'closed-reminder', 'closed-reminder-30', 'closed-reminder-60', 'closed-reminder-90',
-                 'closed-faults', 'closed-faults-off', 'closed-faults-30', 'closed-faults-60', 'closed-faults-90')
+                 'closed-faults', 'closed-faults-off', 'closed-faults-30', 'closed-faults-60', 'closed-faults-90',
+                 *app.SEQUENCE_LEADS)
         self.assertEqual(set(app.LAYOUT), {f'{base}_{extra}' for base in bases for extra in app.LAYOUT_EXTRA})
         for case in app.LAYOUT:
             self.assertIn(case, app.MEMORY_LEAD_CASES)
             self.assertEqual(app.expand((case,)), [case])
-            faults = app.scenario(case) == 'closed-faults'
+            faults = app.scenario(case) == 'closed-faults' or app.scenario(case) in app.SEQUENCE_NAMES
             self.assertEqual(app.fed(case), faults)
             turns = app.run_turns(case)
             self.assertEqual(turns[-1].label, 'resume' if faults else 'late-night-sync')
@@ -72,9 +201,10 @@ class Selection(unittest.TestCase):
 
     def test_the_standing_gate_sweeps_no_saved_choice_and_off(self):
         swept = {app.LAYOUT[case][0] for case in app.MEMORY_CASES if case in app.LAYOUT}
-        self.assertEqual(swept, {'closed-reminder', 'closed-sleep-trial', 'closed-faults', 'closed-faults-off'})
+        self.assertEqual(swept, {'closed-reminder', 'closed-sleep-trial', 'closed-faults', 'closed-faults-off',
+                                 *(f'{name}{suffix}' for name in app.SEQUENCE_NAMES for suffix in ('', '-off'))})
         self.assertEqual(sum(case in app.LAYOUT for case in app.MEMORY_CASES), len(swept) * len(app.LAYOUT_EXTRA))
-        self.assertEqual(set(app.MEMORY_LEAD_CASES), set(app.MEMORY_CASES) | set(app.LAYOUT))
+        self.assertEqual(set(app.MEMORY_LEAD_CASES), set(app.MEMORY_CASES) | set(app.LAYOUT) | set(app.SEQUENCE_LEADS))
         self.assertEqual(len(app.MEMORY_LEAD_CASES), len(set(app.MEMORY_LEAD_CASES)))
 
     def test_a_case_the_simulator_failed_to_hold_or_start_runs_once_more(self):
@@ -92,6 +222,15 @@ class Selection(unittest.TestCase):
                         self.assertEqual(app.run_stored_case(Runner, Path(home), None, 'closed-faults', 'light', None),
                                          {'passed': True})
                     self.assertEqual(run.call_count, calls)
+
+    def test_a_second_run_is_named_in_the_results(self):
+        lost = ValueError(f'resume: {app.STORE_LOST}')
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'HOME': home}), \
+                mock.patch.object(app, 'run_case', side_effect=[lost, {}, {}]), mock.patch.object(app, 'scan_evidence'), \
+                mock.patch.object(app, 'expand', lambda cases: ['closed-reminder', 'closed-empty-ring']):
+            (Path(home) / '.Garmin/ConnectIQ').mkdir(parents=True)
+            outcome = app.suite(Runner, Path(home), ())
+        self.assertEqual(outcome['retried_after_a_simulator_fault'], ['closed-reminder-light'])
 
     def test_structured_sleep_reply_has_the_bedtime_fields(self):
         for index in (app.FIXTURE.WATCH_DAYS - 2, app.FIXTURE.WATCH_DAYS - 1):

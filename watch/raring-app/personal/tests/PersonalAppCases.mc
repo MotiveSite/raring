@@ -217,7 +217,14 @@ module PersonalAppCases {
             Source.stepsFeed = 1000;
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
         }
-        if (closed()) { prepareClosed(day); }
+        if (closed()) {
+            prepareClosed(day);
+            // The service reads only the settings of the turn it is about to run.
+            var next = Store.get("fixtureTurn");
+            if (next == null) { next = 0; }
+            var turns = PersonalFixture.turns();
+            if (next < turns.size()) { Store.put("fixtureNext", turns[next]); }
+        }
         if (PersonalFixture.scenario().equals("app-publication")) {
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "rc" => 72, "mu" => 1, "eu" => 1});
         }
@@ -255,6 +262,18 @@ module PersonalAppCases {
         }
     }
 
+    // The short sequences that end in a measured resume.
+    function sequence(scenario) {
+        return scenario.equals("closed-recheck") || scenario.equals("closed-hrv-pending") || scenario.equals("closed-hrv-failed");
+    }
+
+    function keptLead() {
+        var lead = PersonalFixture.storedLead();
+        var want = lead < 0 ? 60 : lead;
+        require(Remind.settings()[0] == want && (Remind.settings()[0] != 0) == (want != 0) &&
+            (Store.get(Remind.SETTINGS) == null) == (lead < 0), "sleep reminder lead did not persist");
+    }
+
     function prepareClosed(day) {
         var scenario = PersonalFixture.scenario();
         var reminder = scenario.equals("closed-reminder");
@@ -271,7 +290,7 @@ module PersonalAppCases {
             }
             Store.put("fx", NOW);
             Store.putDay(day, {"c" => 10000, "t" => 6.0, "s" => 0, "mu" => 1, "eu" => 1});
-            if (scenario.equals("closed-faults")) {
+            if (scenario.equals("closed-faults") || sequence(scenario)) {
                 Store.putDay(day - 1, {"rh" => 51});
                 var lead = PersonalFixture.storedLead();
                 if (lead >= 0) { Store.put(Remind.SETTINGS, [lead, -1]); }
@@ -293,7 +312,7 @@ module PersonalAppCases {
                 Store.put("sleepPlan", {"bv" => day - 1, "bt" => NOW - 10 * 3600});
             }
             if (scenario.equals("closed-structured") || scenario.equals("closed-recommendation") || scenario.equals("closed-faults") ||
-                    scenario.equals("closed-empty-ring")) {
+                    scenario.equals("closed-empty-ring") || sequence(scenario)) {
                 // The watch's own night. For the structured and recommendation cases the ring covers last night's
                 // window and not this morning's; for faults it holds this morning's night up to the last pass,
                 // which the service's passes complete; the empty ring has nothing.
@@ -339,11 +358,10 @@ module PersonalAppCases {
         } else if (scenario.equals("closed-stop-and-settings")) {
             require(PersonalReads.stopped() == (turn >= 3), "closed token classification did not persist");
             require(PersonalReads.record()["revision"] == 17, "closed service replaced the active revision");
+        } else if (sequence(scenario)) {
+            checkSequence(day, scenario, turn);
         } else if (scenario.equals("closed-faults") && turn <= 5) {
-            var lead = PersonalFixture.storedLead();
-            var want = lead < 0 ? 60 : lead;
-            require(Remind.settings()[0] == want && (Remind.settings()[0] != 0) == (want != 0) &&
-                (Store.get(Remind.SETTINGS) == null) == (lead < 0), "sleep reminder lead did not persist");
+            keptLead();
             var row = Store.day(day);
             var prior = Store.day(day - 1);
             require(prior["rh"] == 51 && row["rh"] == null && Store.get("personalMorning") == null && Store.get("gz") == null,
@@ -407,6 +425,37 @@ module PersonalAppCases {
                         "foreground Recovery did not match the service publication");
                 }
             }
+        }
+    }
+
+    // What the turns before this launch left: a whole morning, or one still waiting for today's HRV.
+    function checkSequence(day, scenario, turn) {
+        keptLead();
+        var row = Store.day(day);
+        var prior = Store.day(day - 1);
+        var wanted = PersonalExpected.day(59);
+        var before = PersonalExpected.day(58);
+        var window = PersonalExpected.window(59);
+        require(Store.get("gh") == null && Store.get("gb") == null, "a morning left its lease held or backed off");
+        require(row != null && row["ws"] == window[0] && row["we"] == window[1] && row["rh"] == PersonalFixture.estimate() &&
+            prior["rh"] == 51, "service did not keep this morning's window and resting HR, or replaced the stored one");
+        if (scenario.equals("closed-recheck") || turn >= 2) {
+            wanted["rh"] = PersonalFixture.estimate();
+            before["rh"] = 51;
+            foreachNight(row, wanted);
+            foreachNight(prior, before);
+            var snap = SnapText.get();
+            require(Store.get("personalMorning") == day && row["rc"] instanceof Number && snap != null && snap["w"] == false,
+                "a whole morning was not finished");
+            return;
+        }
+        require(row["sl"] == wanted["sl"] && row["nd"] == wanted["nd"] && row["hv"] == null && row["rc"] == null &&
+            Store.get("personalMorning") == null, "a morning without HRV lost its sleep or was finished");
+        if (scenario.equals("closed-hrv-failed")) {
+            require(prior["sl"] == null && prior["hv"] == null && Store.get("gz") == null,
+                "a failed read changed yesterday or the last read");
+        } else {
+            require(prior["sl"] == before["sl"] && prior["hv"] == before["hv"], "yesterday's night was not read");
         }
     }
 
