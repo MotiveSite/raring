@@ -469,6 +469,21 @@ function appAPassWithNoNewReadingLeavesALateOneToBeRead(logger as Test.Logger) a
 }
 
 (:test)
+function appAHoldEndingADayIsCountedWithoutALaterReading(logger as Test.Logger) as Boolean {
+    // The last reading is 90 s before midnight and the watch is off the wrist after it.
+    var tz = Clock.offset(T0);
+    var d = Clock.day(T0, tz);
+    var midnight = Clock.start(d + 1, tz);
+    PassFeed.begin(midnight - 690, midnight - 90, 60);
+    PassFeed.varied = false;
+    Test.assertEqual(midnight - 60, Collect.measure(midnight - 60, tz)[0]);
+    Test.assertEqual(midnight, Collect.measure(midnight + 240, tz)[0]);
+    Test.assertEqual(690, Store.day(d)["c"]);
+    PassFeed.end();
+    return true;
+}
+
+(:test)
 function appSampleLimitedPassesCountEachSecondOnce(logger as Test.Logger) as Boolean {
     // A dense backlog read a limit at a time, some limits ending between readings of a hold.
     PassFeed.begin(T0, T0 + 1800, 1);

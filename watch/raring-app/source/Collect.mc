@@ -111,6 +111,7 @@ module Collect {
             var end = weigh ? Clock.start(d + 1, tz) : now;
             if (end > now) { end = now; }
             var tally = new Tally(cursor, end, rest, max, null);
+            tally.over = end < now;
             // From one hold back: the reading before the cursor may still speak past it.
             var it = Source.hr(cursor - Zones.HOLD, now);
             var reached = end;

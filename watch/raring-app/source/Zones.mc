@@ -37,6 +37,8 @@ class Tally {
     // When the newest reading in the window was taken, or the window's start when only the one
     // before it counted.
     var last = 0;
+    // No reading can still arrive for this window: it is a day the collector is leaving behind.
+    var over = false;
 
     // `rest` and `max` null leave the weights out (no effort is claimed);
     // `bounds` null leaves the zone seconds out.
@@ -78,20 +80,18 @@ class Tally {
         var s = it.next();
         // The history is oldest first, so what lies before the window is passed over once. A collector
         // pass (its ring is open) follows one that counted up to `f`: what is left of the last reading's
-        // hold is still to count, once a later reading shows the history got past it. A workout counts
-        // its own readings only.
+        // hold is still to count, once a later reading shows the history got past it or the window is
+        // over. A workout counts its own readings only.
         // The longest the reading held at `at` still speaks for.
         var left = 0;
         while (s != null) {
             var t = s.when.value();
-            if (t >= f) {
-                if (ring != null && left > 0) { at = f; }
-                break;
-            }
+            if (t >= f) { break; }
             left = t + Zones.HOLD - f;
             held = s.data;
             s = it.next();
         }
+        if (ring != null && left > 0 && (s != null || over)) { at = f; }
         while (true) {
             var when = end;
             var stop = true;
