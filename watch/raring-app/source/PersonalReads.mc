@@ -799,9 +799,7 @@ class PersonalReadJob {
     function discard() {
         _active = false;
         _pending = null;
-        var done = _done;
         _done = null;
-        if (done != null) { abandoned(done); }
     }
 
     function finish() {
@@ -813,7 +811,6 @@ class PersonalReadJob {
         return done;
     }
 
-    function abandoned(done) {}
     function allowed() { return true; }
     function next() {}
     function received(kind, code, body) {}
@@ -843,12 +840,11 @@ class PersonalMorning extends PersonalReadJob {
 
     function start(key) {
         Store.put("ga", -_now);
-        PersonalReads.fresh = false;
         PersonalReads.note(_now, 2, null);
         PersonalReadJob.start(key);
     }
 
-    function allowed() { return !_automatic || PersonalReads.today(Connect.stamp()) == _end; }
+    function allowed() { return PersonalReads.today(Connect.stamp()) == _end; }
 
     function next() {
         var date = Clock.iso(_day);
@@ -1018,8 +1014,13 @@ class PersonalSync extends PersonalMorning {
 
     function start(key) {
         keepClosed(_now);
+        // This read answers the app's opening.
+        PersonalReads.fresh = false;
         PersonalMorning.start(key);
     }
+
+    // The user's own read goes on past midnight; an automatic one stops there.
+    function allowed() { return true; }
 
     // Sync now reads the recent weights after the nights.
     function morningDone(code) {
@@ -1037,7 +1038,9 @@ class PersonalSync extends PersonalMorning {
 
     function discard() {
         PersonalForegroundReads.unwatchExpiry(self);
+        var done = _done;
         PersonalMorning.discard();
+        if (done != null) { abandoned(done); }
     }
 
     function abandoned(done) { done.invoke(null, _nights); }
@@ -1050,6 +1053,8 @@ class PersonalOpening extends PersonalMorning {
 
     function start(key) {
         keepClosed(_now);
+        // This read answers the app's opening.
+        PersonalReads.fresh = false;
         PersonalMorning.start(key);
     }
 
@@ -1372,7 +1377,9 @@ class PersonalHistory extends PersonalReadJob {
     function discard() {
         PersonalForegroundReads.stage = null;
         PersonalForegroundReads.unwatchExpiry(self);
+        var done = _done;
         PersonalReadJob.discard();
+        if (done != null) { abandoned(done); }
     }
 
     // No reply at all.
@@ -1935,7 +1942,9 @@ class PersonalFill extends PersonalReadJob {
 
     function discard() {
         PersonalForegroundReads.unwatchExpiry(self);
+        var done = _done;
         PersonalReadJob.discard();
+        if (done != null) { abandoned(done); }
     }
 
     function abandoned(done) { done.invoke(null); }

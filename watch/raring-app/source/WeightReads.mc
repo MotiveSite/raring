@@ -245,6 +245,12 @@ module Weight {
             Weight.follow = null;
         }
 
+        function discard() {
+            var done = _done;
+            PersonalReadJob.discard();
+            if (done != null) { abandoned(done); }
+        }
+
         function abandoned(done) {
             PersonalForegroundReads.unwatchExpiry(self);
             unanswered(null);
